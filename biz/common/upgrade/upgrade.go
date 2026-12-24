@@ -142,11 +142,18 @@ func StartWithResult(ctx context.Context, opt Options) (StartResult, error) {
 
 	if opt.RestartService && len(strings.TrimSpace(opt.ServiceName)) > 0 {
 		logger.Logger(ctx).Infof("upgrade: restarting service: %s", opt.ServiceName)
-		// 参考 cmd/frpp/shared/cmd.go：使用 utils.ControlSystemService
-		if err := utils.ControlSystemService(opt.ServiceName, opt.ServiceArgs, "restart", func() {}); err != nil {
+		res, err := utils.RestartSystemService(ctx, utils.RestartOptions{
+			ServiceName: opt.ServiceName,
+			Delay:       utils.DefaultRestartDelay,
+			ExePath:     opt.TargetPath,
+		})
+		if err != nil {
 			// 二进制已经替换成功，这里的重启失败不应导致整体 upgrade 失败（尤其是非 root 场景）
 			logger.Logger(ctx).WithError(err).Warnf("restart service failed, please restart manually or run with sudo: %s", opt.ServiceName)
 			return StartResult{}, nil
+		}
+		if res.Dispatched {
+			return StartResult{Dispatched: true}, nil
 		}
 	}
 

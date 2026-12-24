@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"os"
 
 	"github.com/VaalaCat/frp-panel/cmd/frpp/shared"
 	"github.com/VaalaCat/frp-panel/utils/logger"
@@ -19,5 +20,7 @@ func main() {
 
 	rootCmd := shared.BuildCommand(fs)
 	shared.SetMasterCommandIfNonePresent(rootCmd)
-	rootCmd.Execute()
+	if err := rootCmd.Execute(); err != nil {
+		os.Exit(1)
+	}
 }

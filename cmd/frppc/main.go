@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+
 	"github.com/VaalaCat/frp-panel/cmd/frpp/shared"
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/utils/logger"
@@ -21,9 +23,12 @@ func main() {
 		shared.NewStartServiceCmd(),
 		shared.NewStopServiceCmd(),
 		shared.NewRestartServiceCmd(),
+		shared.NewRestartWorkerCmd(),
 		shared.NewVersionCmd(),
 	)
 
 	shared.SetClientCommandIfNonePresent(rootCmd)
-	rootCmd.Execute()
+	if err := rootCmd.Execute(); err != nil {
+		os.Exit(1)
+	}
 }

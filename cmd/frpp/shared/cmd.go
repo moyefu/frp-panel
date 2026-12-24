@@ -58,6 +58,7 @@ func BuildCommand(fs embed.FS) *cobra.Command {
 		NewStartServiceCmd(),
 		NewStopServiceCmd(),
 		NewRestartServiceCmd(),
+		NewRestartWorkerCmd(),
 		NewUpgradeCmd(cfg),
 		NewUpgradeWorkerCmd(),
 		NewVersionCmd(),
@@ -341,15 +342,89 @@ func NewStopServiceCmd() *cobra.Command {
 }
 
 func NewRestartServiceCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:                   "restart",
-		Short:                 "restart frp-panel service",
-		DisableFlagParsing:    true,
-		DisableFlagsInUseLine: true,
-		Run: func(cmd *cobra.Command, args []string) {
-			utils.ControlSystemService(defs.DefaultServiceName, args, "restart", func() {})
+	var (
+		serviceName string
+		wait        bool
+		syncFlag    bool
+		delay       time.Duration
+		logFile     string
+	)
+
+	restartCmd := &cobra.Command{
+		Use:          "restart",
+		Short:        "restart frp-panel service safely (survives tunneled SSH disconnects)",
+		SilenceUsage: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := context.Background()
+			res, err := utils.RestartSystemService(ctx, utils.RestartOptions{
+				ServiceName: serviceName,
+				Delay:       delay,
+				Wait:        wait || syncFlag,
+				LogFile:     logFile,
+			})
+			if err != nil {
+				logger.Logger(ctx).WithError(err).Errorf("restart service [%s] failed", serviceName)
+				return err
+			}
+			if res.Dispatched {
+				if len(res.LogFile) > 0 {
+					logger.Logger(ctx).Infof("restart dispatched for service [%s] via %s; connection may drop briefly (worker log: %s)", serviceName, res.Method, res.LogFile)
+				} else {
+					logger.Logger(ctx).Infof("restart dispatched for service [%s] via %s; connection may drop briefly", serviceName, res.Method)
+				}
+				return nil
+			}
+			logger.Logger(ctx).Infof("service [%s] restarted successfully", serviceName)
+			return nil
 		},
 	}
+
+	restartCmd.Flags().StringVar(&serviceName, "service-name", defs.DefaultServiceName, "service name to restart")
+	restartCmd.Flags().BoolVar(&wait, "wait", false, "wait until restart completes")
+	restartCmd.Flags().BoolVar(&syncFlag, "sync", false, "alias for --wait")
+	restartCmd.Flags().DurationVar(&delay, "delay", utils.DefaultRestartDelay, "delay before detached worker stops service (allows SSH output to flush)")
+	restartCmd.Flags().StringVar(&logFile, "log-file", utils.DefaultRestartLogFile(), "log file path for detached restart worker")
+
+	return restartCmd
+}
+
+func NewRestartWorkerCmd() *cobra.Command {
+	var (
+		serviceName   string
+		delay         time.Duration
+		logFile       string
+		resultFile    string
+		scmHelperName string
+	)
+
+	workerCmd := &cobra.Command{
+		Use:          utils.RestartWorkerSubcommand,
+		Short:        "internal restart worker (do not call manually)",
+		Hidden:       true,
+		SilenceUsage: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return utils.RunRestartWorker(context.Background(), utils.RestartOptions{
+				ServiceName:   serviceName,
+				Delay:         delay,
+				LogFile:       logFile,
+				ResultFile:    resultFile,
+				SCMHelperName: scmHelperName,
+			})
+		},
+	}
+
+	workerCmd.Flags().StringVar(&serviceName, "service-name", defs.DefaultServiceName, "service name to restart")
+	workerCmd.Flags().DurationVar(&delay, "delay", utils.DefaultRestartDelay, "delay before stopping service")
+	workerCmd.Flags().StringVar(&logFile, "log-file", utils.DefaultRestartLogFile(), "worker log file path")
+	workerCmd.Flags().StringVar(&resultFile, "result-file", "", "internal result file path")
+	workerCmd.Flags().StringVar(&scmHelperName, "scm-helper", "", "internal Windows SCM helper service name")
+	_ = workerCmd.Flags().MarkHidden("service-name")
+	_ = workerCmd.Flags().MarkHidden("delay")
+	_ = workerCmd.Flags().MarkHidden("log-file")
+	_ = workerCmd.Flags().MarkHidden("result-file")
+	_ = workerCmd.Flags().MarkHidden("scm-helper")
+
+	return workerCmd
 }
 
 func NewUpgradeCmd(cfg conf.Config) *cobra.Command {

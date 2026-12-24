@@ -4,7 +4,6 @@ import (
 	"os"
 
 	"github.com/VaalaCat/frp-panel/cmd/frpp/shared"
-	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/utils/logger"
 	"github.com/fatedier/golib/crypto"
 	"github.com/spf13/cobra"
@@ -15,19 +14,9 @@ func main() {
 	logger.InitLogger()
 	cobra.MousetrapHelpText = ""
 
-	rootCmd := shared.NewRootCmd(
-		shared.NewClientCmd(conf.NewConfig()),
-		shared.NewJoinCmd(),
-		shared.NewInstallServiceCmd(),
-		shared.NewUninstallServiceCmd(),
-		shared.NewStartServiceCmd(),
-		shared.NewStopServiceCmd(),
-		shared.NewRestartServiceCmd(),
-		shared.NewRestartWorkerCmd(),
-		shared.NewVersionCmd(),
-	)
+	rootCmd := shared.BuildAgentCommand()
 
-	shared.SetClientCommandIfNonePresent(rootCmd)
+	shared.SetAgentCommandIfNonePresent(rootCmd)
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
 	}

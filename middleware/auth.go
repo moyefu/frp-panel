@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cast"
 )
 
+// AuthCtx 查询并校验当前账户，保存到请求上下文。
 func AuthCtx(appInstance app.Application) func(*gin.Context) {
 	return func(c *gin.Context) {
 		var uid int64
@@ -22,6 +23,7 @@ func AuthCtx(appInstance app.Application) func(*gin.Context) {
 			logger.Logger(c).Debugf("finish auth user middleware")
 		}()
 
+		// 1. 按凭据中的用户 ID 读取账户。
 		userID, err := cast.ToIntE(c.Value(defs.UserIDKey))
 		if err != nil {
 			logger.Logger(c).WithError(err).Errorf("invalid user id: %v", c.Value(defs.UserIDKey))
@@ -38,6 +40,14 @@ func AuthCtx(appInstance app.Application) func(*gin.Context) {
 			return
 		}
 
+		// 2. API Token 的租户必须与账户当前租户一致。
+		if tenantID, ok := c.Get(apiTokenTenantIDKey); ok && tenantID != u.GetTenantID() {
+			common.ErrUnAuthorized(c, "token invalid")
+			c.Abort()
+			return
+		}
+
+		// 3. 将有效账户交给后续中间件。
 		logger.Logger(c).Debugf("auth middleware authed user is: [%+v]", u)
 
 		if u.Valid() {
@@ -59,9 +69,11 @@ func AuthCtx(appInstance app.Application) func(*gin.Context) {
 	}
 }
 
+// AuthAdmin 校验当前账户的管理员角色。
 func AuthAdmin(c *gin.Context) {
+	// 1. 仅允许管理员继续处理请求。
 	u := common.GetUserInfo(c)
-	if u != nil && u.GetRole() == defs.UserRole_Admin {
+	if u == nil || !u.IsAdmin() {
 		common.ErrUnAuthorized(c, "permission denied")
 		c.Abort()
 		return

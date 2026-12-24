@@ -8,6 +8,7 @@ frp-panel
 out
 cmd/out
 frp-panel*
+/workerd
 dist/
 
 /coverage
@@ -28,3 +29,4 @@ pnpm-global
 TODOs.md
 *.timestamp-*.mjs
 .zed
+docs/superpowers

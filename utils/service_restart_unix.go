@@ -25,7 +25,11 @@ func restartSystemService(ctx context.Context, opts RestartOptions) (RestartResu
 	}
 
 	if s.Platform() == "linux-systemd" {
-		if _, err := s.Status(); errors.Is(err, service.ErrNotInstalled) {
+		installed, err := systemServiceInstalled(s, opts.ServiceName)
+		if err != nil {
+			return RestartResult{}, err
+		}
+		if !installed {
 			return RestartResult{}, fmt.Errorf("service %q is not installed", opts.ServiceName)
 		}
 

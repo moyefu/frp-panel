@@ -11,24 +11,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
         with:
-          node-version: 20
+          package_json_file: www/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
 
       - name: Setup Go
-        uses: actions/setup-go@v4
+        uses: actions/setup-go@v7
         with:
-          go-version: '1.24.x'
+          go-version: "1.27.x"
+          cache-dependency-path: go.sum
 
-      - name: Install npm dependencies
+      - name: Install frontend dependencies
         run: |
           cd www
-          npm install && npm install -g pnpm
+          pnpm install --frozen-lockfile
+
+      - name: Check frontend
+        run: |
+          pnpm --dir www typecheck
+          pnpm --dir www test
 
       - name: Lint frontend
         run: |
@@ -45,12 +56,22 @@ jobs:
           go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
       - name: Setup Protoc
         uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check generated frontend types
+        run: |
+          pnpm --dir www generate:types
+          git diff --exit-code -- www/src/lib/pb
+
+      - name: Test SPA static routes
+        run: go test ./biz/master -count=1
 
       - name: Compile server binaries
         run: bash ./build.sh
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-output
           path: |

@@ -17,6 +17,7 @@ type agentControllerImpl struct {
 	appInstance      app.Application
 	pending          chan struct{}
 	agent            *pb.AgentInfo
+	agentStopped     atomic.Bool
 	pendingReports   chan struct{}
 	reportSequence   atomic.Uint64
 	trafficProcessID string
@@ -39,6 +40,7 @@ func (c *agentControllerImpl) Run(ctx context.Context) {
 	var workers conc.WaitGroup
 	workers.Go(func() { c.runReports(ctx) })
 	workers.Go(func() { c.runAgentMetrics(ctx, nil) })
+	workers.Go(func() { c.runFRPClientWatchdog(ctx) })
 	defer workers.Wait()
 	for {
 		select {

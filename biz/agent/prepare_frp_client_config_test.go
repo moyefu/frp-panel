@@ -126,3 +126,44 @@ func TestSourceApplyFailureKeepsPreviousConfig(t *testing.T) {
 	require.Empty(t, state.ApplyError)
 	require.Same(t, previous, ctrl.Get("client"))
 }
+
+func TestPrepareFRPClientTargetAppliesResilienceDefaults(t *testing.T) {
+	t.Run("defaults when omitted", func(t *testing.T) {
+		target := runningFRPClient("client", 1, `{"serverAddr":"127.0.0.1","serverPort":7000}`)
+		cfg, err := PrepareFRPClientTarget(target)
+		require.NoError(t, err)
+		require.NotNil(t, cfg.Common.LoginFailExit)
+		require.False(t, *cfg.Common.LoginFailExit)
+		require.EqualValues(t, 60, cfg.Common.Transport.DialServerKeepAlive)
+		require.EqualValues(t, 30, cfg.Common.Transport.HeartbeatInterval)
+		require.EqualValues(t, 90, cfg.Common.Transport.HeartbeatTimeout)
+		require.NotNil(t, cfg.Common.Transport.TCPMux)
+		require.True(t, *cfg.Common.Transport.TCPMux)
+	})
+
+	t.Run("preserves explicit heartbeat opt-out", func(t *testing.T) {
+		target := runningFRPClient("client", 1, `{"serverAddr":"127.0.0.1","serverPort":7000,"transport":{"heartbeatInterval":-1}}`)
+		cfg, err := PrepareFRPClientTarget(target)
+		require.NoError(t, err)
+		require.EqualValues(t, -1, cfg.Common.Transport.HeartbeatInterval)
+	})
+
+	t.Run("preserves explicit values", func(t *testing.T) {
+		target := runningFRPClient("client", 1, `{"serverAddr":"127.0.0.1","serverPort":7000,"loginFailExit":true,"transport":{"heartbeatInterval":15,"heartbeatTimeout":45,"dialServerKeepAlive":120}}`)
+		cfg, err := PrepareFRPClientTarget(target)
+		require.NoError(t, err)
+		require.NotNil(t, cfg.Common.LoginFailExit)
+		require.True(t, *cfg.Common.LoginFailExit)
+		require.EqualValues(t, 120, cfg.Common.Transport.DialServerKeepAlive)
+		require.EqualValues(t, 15, cfg.Common.Transport.HeartbeatInterval)
+		require.EqualValues(t, 45, cfg.Common.Transport.HeartbeatTimeout)
+	})
+
+	t.Run("derives timeout from explicit interval", func(t *testing.T) {
+		target := runningFRPClient("client", 1, `{"serverAddr":"127.0.0.1","serverPort":7000,"transport":{"heartbeatInterval":40}}`)
+		cfg, err := PrepareFRPClientTarget(target)
+		require.NoError(t, err)
+		require.EqualValues(t, 40, cfg.Common.Transport.HeartbeatInterval)
+		require.EqualValues(t, 120, cfg.Common.Transport.HeartbeatTimeout)
+	})
+}

@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   build-static:
@@ -54,14 +55,29 @@ jobs:
           files: |
             dist/*
       - name: Setup ko
+        if: github.event_name != 'pull_request'
         uses: ko-build/setup-ko@v0.9
+      - name: Build and push image to GHCR with ko
+        if: github.event_name != 'pull_request'
         env:
-          KO_DOCKER_REPO: docker.io/vaalacat/frp-panel
-      - name: Build image with ko
-        if: ${{ env.username != '' && env.password != '' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO_LOWER=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
+          export KO_DOCKER_REPO="ghcr.io/${REPO_LOWER}"
+          echo "${GITHUB_TOKEN}" | ko login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          ko build ./cmd/frpp --sbom=none --bare --platform=linux/amd64,linux/arm64 -t alpha
+      - name: Build and push image to Docker Hub with ko
+        if: github.event_name != 'pull_request'
         env:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repo: ${{ secrets.DOCKERHUB_REPO }}
         run: |
-          echo "${password}" | ko login docker.io --username ${username} --password-stdin
-          ko build ./cmd/frpp --sbom=none --bare -t alpha
+          if [ -z "${username}" ] || [ -z "${password}" ]; then
+            echo "Docker Hub secrets not configured, skipping Docker Hub push."
+            exit 0
+          fi
+          DOCKER_REPO="${repo:-${username}/frp-panel}"
+          export KO_DOCKER_REPO="docker.io/${DOCKER_REPO}"
+          echo "${password}" | ko login docker.io --username "${username}" --password-stdin
+          ko build ./cmd/frpp --sbom=none --bare --platform=linux/amd64,linux/arm64 -t alpha

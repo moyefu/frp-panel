@@ -4,6 +4,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
 jobs:
   build-static:
     runs-on: ubuntu-latest
@@ -43,14 +48,27 @@ jobs:
         run: bash ./build.sh --current
       - name: Setup ko
         uses: ko-build/setup-ko@v0.9
+      - name: Prepare workerd ko config
+        run: mv .ko.workerd.yaml .ko.yaml
+      - name: Build and push workerd image to GHCR with ko
         env:
-          KO_DOCKER_REPO: docker.io/vaalacat/frp-panel
-      - name: Build image with ko
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO_LOWER=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
+          export KO_DOCKER_REPO="ghcr.io/${REPO_LOWER}"
+          echo "${GITHUB_TOKEN}" | ko login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          ko build ./cmd/frpp --sbom=none --bare --platform=linux/amd64,linux/arm64 -t "${{ github.ref_name }}-workerd" -t latest-workerd
+      - name: Build and push workerd image to Docker Hub with ko
         env:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repo: ${{ secrets.DOCKERHUB_REPO }}
         run: |
-          mv .ko.workerd.yaml .ko.yaml
-          echo "${password}" | ko login docker.io --username ${username} --password-stdin
-          ko build ./cmd/frpp --sbom=none --bare -t ${{ github.ref_name }}-workerd
-          ko build ./cmd/frpp --sbom=none --bare -t latest-workerd
+          if [ -z "${username}" ] || [ -z "${password}" ]; then
+            echo "Docker Hub secrets not configured, skipping Docker Hub push."
+            exit 0
+          fi
+          DOCKER_REPO="${repo:-${username}/frp-panel}"
+          export KO_DOCKER_REPO="docker.io/${DOCKER_REPO}"
+          echo "${password}" | ko login docker.io --username "${username}" --password-stdin
+          ko build ./cmd/frpp --sbom=none --bare --platform=linux/amd64,linux/arm64 -t "${{ github.ref_name }}-workerd" -t latest-workerd

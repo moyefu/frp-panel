@@ -59,6 +59,7 @@ func (c *agentControllerImpl) pullConfig(root context.Context) error {
 		}
 	}
 	c.agent = info
+	c.agentStopped.Store(info.GetDesiredState() == pb.AgentDesiredState_AGENT_DESIRED_STATE_STOPPED)
 	if info.GetDesiredState() == pb.AgentDesiredState_AGENT_DESIRED_STATE_STOPPED {
 		// 整体暂停前仍按完整清单删除已解绑或已删除的本地实例。
 		clientManager.StopAll()

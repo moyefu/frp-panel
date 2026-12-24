@@ -63,6 +63,15 @@ func LoadClientConfig(content []byte, strict bool) (
 	[]v1.VisitorConfigurer,
 	error,
 ) {
+	return LoadClientConfigWithOptions(content, strict, nil)
+}
+
+func LoadClientConfigWithOptions(content []byte, strict bool, preComplete func(*v1.ClientCommonConfig)) (
+	*v1.ClientCommonConfig,
+	[]v1.ProxyConfigurer,
+	[]v1.VisitorConfigurer,
+	error,
+) {
 	var (
 		cliCfg      *v1.ClientCommonConfig
 		proxyCfgs   = make([]v1.ProxyConfigurer, 0)
@@ -92,6 +101,9 @@ func LoadClientConfig(content []byte, strict bool) (
 		})
 	}
 
+	if preComplete != nil {
+		preComplete(cliCfg)
+	}
 	cliCfg.Complete()
 
 	for _, c := range proxyCfgs {

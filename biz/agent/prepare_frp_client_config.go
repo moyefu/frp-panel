@@ -18,8 +18,42 @@ import (
 	"gorm.io/datatypes"
 )
 
+const (
+	defaultManagedDialServerKeepAlive int64 = 60
+	defaultManagedHeartbeatInterval   int64 = 30
+	defaultManagedHeartbeatTimeout    int64 = 90
+)
+
+func applyManagedClientResilienceDefaults(c *v1.ClientCommonConfig) {
+	if c == nil {
+		return
+	}
+	if c.LoginFailExit == nil {
+		c.LoginFailExit = proto.Bool(false)
+	}
+	if c.Transport.DialServerKeepAlive == 0 {
+		c.Transport.DialServerKeepAlive = defaultManagedDialServerKeepAlive
+	}
+	if c.Transport.HeartbeatInterval == 0 && c.Transport.HeartbeatTimeout == 0 {
+		c.Transport.HeartbeatInterval = defaultManagedHeartbeatInterval
+		c.Transport.HeartbeatTimeout = defaultManagedHeartbeatTimeout
+	} else if c.Transport.HeartbeatInterval > 0 && c.Transport.HeartbeatTimeout == 0 {
+		timeout := c.Transport.HeartbeatInterval * 3
+		if timeout < defaultManagedHeartbeatTimeout {
+			timeout = defaultManagedHeartbeatTimeout
+		}
+		c.Transport.HeartbeatTimeout = timeout
+	} else if c.Transport.HeartbeatInterval == 0 && c.Transport.HeartbeatTimeout > 0 {
+		interval := c.Transport.HeartbeatTimeout / 3
+		if interval < 1 {
+			interval = 1
+		}
+		c.Transport.HeartbeatInterval = interval
+	}
+}
+
 func PrepareFRPClientTarget(target *pb.FRPClientInfo) (*defs.FRPClientConfig, error) {
-	common, proxies, visitors, err := utils.LoadClientConfig(target.GetRawConfig(), true)
+	common, proxies, visitors, err := utils.LoadClientConfigWithOptions(target.GetRawConfig(), true, applyManagedClientResilienceDefaults)
 	if err != nil {
 		return nil, err
 	}

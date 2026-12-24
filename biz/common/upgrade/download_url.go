@@ -18,7 +18,11 @@ func buildDownloadURL(opt Options) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	url := fmt.Sprintf("https://github.com/VaalaCat/frp-panel/releases/download/%s/%s", version, asset)
+	release := fmt.Sprintf("download/%s", version)
+	if version == "latest" {
+		release = "latest/download"
+	}
+	url := fmt.Sprintf("https://github.com/moyefu/frp-panel/releases/%s/%s", release, asset)
 	if opt.UseGithubProxy && len(strings.TrimSpace(opt.GithubProxy)) > 0 {
 		url = fmt.Sprintf("%s/%s", strings.TrimRight(strings.TrimSpace(opt.GithubProxy), "/"), url)
 	}

@@ -18,9 +18,14 @@ import {
   getAgentWebSocketURL,
 } from "./agent-deploy"
 import {
+  GITHUB_PROXY_CUSTOM,
+  GITHUB_PROXY_DIRECT,
+  GITHUB_PROXY_PRESETS,
+  agentDockerImage,
   buildAgentInstallCommand,
   buildAgentEnvFile,
   agentReleaseURL,
+  matchGithubProxyPreset,
   resolveAgentReleaseTag,
 } from "./agent-install"
 import type { AgentDeploySettings } from "./agent-deploy"
@@ -594,12 +599,30 @@ test("Windows service install stops old process and stages the executable", () =
 test("release downloads and environment export use current Agent identity", () => {
   assert.equal(
     agentReleaseURL("windows", "arm64", "v2.0.0"),
-    "https://github.com/VaalaCat/frp-panel/releases/download/v2.0.0/frp-panel-windows-arm64.exe"
+    "https://github.com/moyefu/frp-panel/releases/download/v2.0.0/frp-panel-windows-arm64.exe"
   )
   assert.equal(
     agentReleaseURL("linux", "amd64", "latest", "https://mirror.example.com/"),
-    "https://mirror.example.com/https://github.com/VaalaCat/frp-panel/releases/latest/download/frp-panel-linux-amd64"
+    "https://mirror.example.com/https://github.com/moyefu/frp-panel/releases/latest/download/frp-panel-linux-amd64"
   )
+  assert.equal(GITHUB_PROXY_PRESETS[0].url, "https://githubdown.moyefu.cn/")
+  assert.equal(matchGithubProxyPreset(""), GITHUB_PROXY_DIRECT)
+  assert.equal(matchGithubProxyPreset("   "), GITHUB_PROXY_DIRECT)
+  assert.equal(
+    matchGithubProxyPreset("https://githubdown.moyefu.cn"),
+    "https://githubdown.moyefu.cn/"
+  )
+  assert.equal(
+    matchGithubProxyPreset("https://ghfast.top/"),
+    "https://ghfast.top/"
+  )
+  assert.equal(
+    matchGithubProxyPreset("https://custom.example.com/"),
+    GITHUB_PROXY_CUSTOM
+  )
+  assert.equal(agentDockerImage("v0.2.0"), "ghcr.io/moyefu/frp-panel:v0.2.0")
+  assert.equal(agentDockerImage("alpha"), "ghcr.io/moyefu/frp-panel:latest")
+  assert.equal(agentDockerImage(undefined), "ghcr.io/moyefu/frp-panel:latest")
   const env = buildAgentEnvFile({
     agentId: "node-a",
     secret: 'a"$b\\c',

@@ -17,6 +17,7 @@ import {
   getAgentConnectionDefaults,
 } from "@/lib/agent-deploy"
 import type { AgentDeploySettings } from "@/lib/agent-deploy"
+import { agentDockerImage } from "@/lib/agent-install"
 import { CodeBlock } from "@/components/base/code-block"
 import { RequestError } from "@/components/base/request-error"
 import { Button } from "@/components/ui/button"
@@ -79,7 +80,9 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   const [apiDraft, setApiDraft] = useState<string>()
   const [rpcDraft, setRpcDraft] = useState<string>()
   const [pathDraft, setPathDraft] = useState<string>()
-  const [dockerImage, setDockerImage] = useState("")
+  const [dockerImageDraft, setDockerImage] = useState<string>()
+  const dockerImage =
+    dockerImageDraft ?? agentDockerImage(platform.data?.agentReleaseTag)
   const [tokenPurpose, setTokenPurpose] = useState("")
   const [nodeName, setNodeName] = useState("")
   const [ephemeral, setEphemeral] = useState(false)
@@ -215,6 +218,11 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
             <Input
               id={`join-${key}`}
               value={settings[key]}
+              placeholder={
+                key === "dockerImage"
+                  ? "ghcr.io/moyefu/frp-panel:latest"
+                  : undefined
+              }
               required
               aria-invalid={!!issues[key]}
               onChange={(event) => setValue(event.target.value)}

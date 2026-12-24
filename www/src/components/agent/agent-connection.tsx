@@ -14,9 +14,14 @@ import {
 } from "@/lib/agent-deploy"
 import type { AgentDeploySettings } from "@/lib/agent-deploy"
 import {
+  GITHUB_PROXY_CUSTOM,
+  GITHUB_PROXY_DIRECT,
+  GITHUB_PROXY_PRESETS,
+  agentDockerImage,
   agentReleaseURL,
   buildAgentInstallCommand,
   buildAgentEnvFile,
+  matchGithubProxyPreset,
   resolveAgentReleaseTag,
 } from "@/lib/agent-install"
 import {
@@ -63,6 +68,7 @@ export function AgentConnection({
   const [revealed, setRevealed] = useState(false)
   const [installService, setInstallService] = useState(false)
   const [releaseDraft, setReleaseDraft] = useState<string>()
+  const [proxyDraft, setProxyDraft] = useState<string>()
   const [transportDraft, setTransportDraft] = useState<"grpc" | "websocket">()
   const [rpcDrafts, setRPCDrafts] = useState<
     Partial<Record<"grpc" | "websocket", string>>
@@ -81,18 +87,35 @@ export function AgentConnection({
     apiOverridden: draft.apiUrl !== undefined || !!localPreferences.apiUrl,
   })
   const { transport, rpcURLs } = defaults
+  const activeGithubProxy =
+    proxyDraft !== undefined ? proxyDraft : preference.githubProxyUrl
+  const matchedGithubProxy = matchGithubProxyPreset(activeGithubProxy)
+  const githubProxyItems = [
+    ...GITHUB_PROXY_PRESETS.map((preset) => ({
+      value: preset.url,
+      label: preset.label,
+    })),
+    { value: GITHUB_PROXY_DIRECT, label: t("agentAccess.githubProxyDirect") },
+    ...(matchedGithubProxy === GITHUB_PROXY_CUSTOM
+      ? [{ value: GITHUB_PROXY_CUSTOM, label: activeGithubProxy }]
+      : []),
+  ]
+  const resolvedReleaseTag = resolveAgentReleaseTag(
+    defaultReleaseTag,
+    releaseDraft
+  )
   const settings: AgentDeploySettings = {
     method: "run",
     system: "linux",
     architecture: "amd64",
     apiUrl,
     rpcUrl: rpcDrafts[transport] ?? defaults.rpcUrl,
-    dockerImage: "",
+    dockerImage: agentDockerImage(resolvedReleaseTag),
     binaryUrl: agentReleaseURL(
       draft.system ?? "linux",
       draft.architecture ?? "amd64",
-      resolveAgentReleaseTag(defaultReleaseTag, releaseDraft),
-      preference.githubProxyUrl
+      resolvedReleaseTag,
+      activeGithubProxy
     ),
     binaryPath: draft.system === "windows" ? ".\\frp-panel.exe" : "./frp-panel",
     tlsRPC: defaults.tlsRPC,
@@ -148,7 +171,7 @@ export function AgentConnection({
           aria-invalid={!!issues[key]}
           placeholder={
             key === "dockerImage"
-              ? "registry.example.com/frp-panel:version"
+              ? "ghcr.io/moyefu/frp-panel:latest"
               : key === "binaryUrl"
                 ? `https://downloads.example.com/frp-panel-${settings.system}-${settings.architecture}${settings.system === "windows" ? ".exe" : ""}`
                 : undefined
@@ -374,27 +397,66 @@ export function AgentConnection({
             </div>
           )}
           {settings.method === "binary" && (
-            <Field>
-              <FieldLabel className="text-ui" htmlFor="deploy-release">
-                {t("agentAccess.releaseVersion")}
-              </FieldLabel>
-              <Input
-                id="deploy-release"
-                value={releaseDraft ?? defaultReleaseTag}
-                onChange={(event) => {
-                  setReleaseDraft(event.target.value)
-                  setDraft((previous) => {
-                    const next = { ...previous }
-                    delete next.binaryUrl
-                    return next
-                  })
-                }}
-                placeholder={defaultReleaseTag}
-              />
-              <FieldDescription className="text-ui">
-                {t("agentAccess.releaseHint")}
-              </FieldDescription>
-            </Field>
+            <div className="grid items-start gap-3 sm:grid-cols-2">
+              <Field>
+                <FieldLabel className="text-ui" htmlFor="deploy-release">
+                  {t("agentAccess.releaseVersion")}
+                </FieldLabel>
+                <Input
+                  id="deploy-release"
+                  value={releaseDraft ?? defaultReleaseTag}
+                  onChange={(event) => {
+                    setReleaseDraft(event.target.value)
+                    setDraft((previous) => {
+                      const next = { ...previous }
+                      delete next.binaryUrl
+                      return next
+                    })
+                  }}
+                  placeholder={defaultReleaseTag}
+                />
+                <FieldDescription className="text-ui">
+                  {t("agentAccess.releaseHint")}
+                </FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel className="text-ui" htmlFor="deploy-github-proxy">
+                  {t("agentAccess.githubProxy")}
+                </FieldLabel>
+                <Select
+                  value={matchedGithubProxy}
+                  items={githubProxyItems}
+                  onValueChange={(value) => {
+                    if (value === GITHUB_PROXY_DIRECT) setProxyDraft("")
+                    else if (value && value !== GITHUB_PROXY_CUSTOM)
+                      setProxyDraft(value)
+                    else return
+                    setDraft((previous) => {
+                      const next = { ...previous }
+                      delete next.binaryUrl
+                      return next
+                    })
+                  }}
+                >
+                  <SelectTrigger
+                    id="deploy-github-proxy"
+                    className="w-full"
+                    aria-label={t("agentAccess.githubProxy")}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {githubProxyItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
           )}
           {renderTextField(
             settings.method === "run"

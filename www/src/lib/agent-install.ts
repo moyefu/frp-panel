@@ -15,6 +15,36 @@ type AgentInstallInput = {
   settings: AgentDeploySettings
 }
 
+export const GITHUB_REPO = "moyefu/frp-panel"
+export const DEFAULT_DOCKER_IMAGE_REPO = "ghcr.io/moyefu/frp-panel"
+export const GITHUB_PROXY_DIRECT = "direct"
+export const GITHUB_PROXY_CUSTOM = "custom"
+export const GITHUB_PROXY_PRESETS = [
+  { url: "https://githubdown.moyefu.cn/", label: "https://githubdown.moyefu.cn/" },
+  { url: "https://ghfast.top/", label: "https://ghfast.top/" },
+  { url: "https://gh-proxy.com/", label: "https://gh-proxy.com/" },
+  { url: "https://ghproxy.net/", label: "https://ghproxy.net/" },
+] as const
+
+export function normalizeGithubProxyUrl(url?: string): string {
+  const trimmed = url?.trim() ?? ""
+  if (!trimmed) return ""
+  return `${trimmed.replace(/\/+$/, "")}/`
+}
+
+export function matchGithubProxyPreset(url?: string): string {
+  const normalized = normalizeGithubProxyUrl(url)
+  if (!normalized) return GITHUB_PROXY_DIRECT
+  const matched = GITHUB_PROXY_PRESETS.find((preset) => preset.url === normalized)
+  return matched ? matched.url : GITHUB_PROXY_CUSTOM
+}
+
+export function agentDockerImage(version?: string): string {
+  const trimmed = version?.trim() ?? ""
+  const tag = !trimmed || trimmed === "alpha" ? "latest" : trimmed
+  return `${DEFAULT_DOCKER_IMAGE_REPO}:${tag}`
+}
+
 export function resolveAgentReleaseTag(platformTag?: string, draft?: string) {
   return draft?.trim() || platformTag || "alpha"
 }
@@ -30,8 +60,9 @@ export function agentReleaseURL(
     version === "latest"
       ? "latest/download"
       : `download/${encodeURIComponent(version)}`
-  const url = `https://github.com/VaalaCat/frp-panel/releases/${release}/frp-panel-${system}-${architecture}${system === "windows" ? ".exe" : ""}`
-  return githubProxy ? githubProxy.replace(/\/?$/, "/") + url : url
+  const url = `https://github.com/${GITHUB_REPO}/releases/${release}/frp-panel-${system}-${architecture}${system === "windows" ? ".exe" : ""}`
+  const proxy = normalizeGithubProxyUrl(githubProxy)
+  return proxy ? proxy + url : url
 }
 
 export function buildAgentEnvFile({

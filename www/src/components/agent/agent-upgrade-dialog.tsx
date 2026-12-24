@@ -25,6 +25,12 @@ import { ConfigurationLayout } from "@/components/base/configuration-layout"
 import { AgentCombobox } from "./agent-combobox"
 import { platformOptions } from "@/lib/query/platform"
 import {
+  GITHUB_PROXY_CUSTOM,
+  GITHUB_PROXY_DIRECT,
+  GITHUB_PROXY_PRESETS,
+  matchGithubProxyPreset,
+} from "@/lib/agent-install"
+import {
   $connectionPreferences,
   resolveConnectionPreferences,
 } from "@/lib/connection-preferences"
@@ -412,6 +418,71 @@ function AgentUpgradeForm({
               )}
           {source === "release" && (
             <>
+              {(() => {
+                const matched = !useGithubProxy
+                  ? GITHUB_PROXY_DIRECT
+                  : matchGithubProxyPreset(githubProxy)
+                const presetItems = [
+                  ...GITHUB_PROXY_PRESETS.map((preset) => ({
+                    value: preset.url,
+                    label: preset.label,
+                  })),
+                  {
+                    value: GITHUB_PROXY_DIRECT,
+                    label: t("agentAccess.githubProxyDirect"),
+                  },
+                  ...(matched === GITHUB_PROXY_CUSTOM
+                    ? [
+                        {
+                          value: GITHUB_PROXY_CUSTOM,
+                          label: t("agentAccess.githubProxyCustom"),
+                        },
+                      ]
+                    : []),
+                ]
+                return (
+                  <Field data-disabled={locked}>
+                    <FieldLabel
+                      className="text-ui"
+                      htmlFor={`${id}-githubProxyPreset`}
+                    >
+                      {t("agentUpgrade.githubProxyPreset")}
+                    </FieldLabel>
+                    <Select
+                      value={matched}
+                      onValueChange={(value) => {
+                        if (value === GITHUB_PROXY_DIRECT) {
+                          setUseGithubProxy(false)
+                          setGithubProxy("")
+                        } else if (value === GITHUB_PROXY_CUSTOM) {
+                          setUseGithubProxy(true)
+                        } else if (value) {
+                          setUseGithubProxy(true)
+                          setGithubProxy(value)
+                        }
+                      }}
+                      disabled={locked}
+                      items={presetItems}
+                    >
+                      <SelectTrigger
+                        id={`${id}-githubProxyPreset`}
+                        className="w-full"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {presetItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                )
+              })()}
               <Field orientation="horizontal" data-disabled={locked}>
                 <Checkbox
                   id={`${id}-useGithubProxy`}
@@ -427,7 +498,12 @@ function AgentUpgradeForm({
                 </FieldLabel>
               </Field>
               {useGithubProxy &&
-                textField("githubProxy", githubProxy, setGithubProxy)}
+                textField(
+                  "githubProxy",
+                  githubProxy,
+                  setGithubProxy,
+                  "https://githubdown.moyefu.cn/"
+                )}
             </>
           )}
           {textField(

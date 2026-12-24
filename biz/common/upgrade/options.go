@@ -8,7 +8,7 @@ type Options struct {
 	// DownloadURL 自定义下载地址（最高优先级）。若非空，则直接下载该 URL
 	DownloadURL string
 
-	// GithubProxy GitHub 代理前缀，例如 https://ghfast.top/（仅当 UseGithubProxy=true 且 DownloadURL 为空时生效）
+	// GithubProxy GitHub 代理前缀，例如 https://githubdown.moyefu.cn/（仅当 UseGithubProxy=true 且 DownloadURL 为空时生效）
 	GithubProxy string
 
 	// UseGithubProxy 是否启用 GithubProxy

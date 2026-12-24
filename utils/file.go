@@ -26,10 +26,11 @@ func WriteFile(path string, content string) error {
 	}
 	_, err = f.WriteString(content)
 	if err != nil {
+		_ = f.Close()
 		return err
 	}
 
-	return nil
+	return f.Close()
 }
 
 func CreateTarFromZip(zipReader *zip.Reader) ([]byte, error) {

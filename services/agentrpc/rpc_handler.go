@@ -2,6 +2,7 @@ package agentrpc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"time"
@@ -19,6 +20,7 @@ import (
 )
 
 const agentRPCMaxHandlers = 8
+const agentRPCResetAfterFailures = 2
 
 var agentRPCRetryDelay = 3 * time.Second
 
@@ -26,6 +28,27 @@ const agentProtocolVersion = 1
 
 var agentHeartbeatInterval = 10 * time.Second
 var agentControlTimeout = 30 * time.Second
+
+type masterClientResetter interface {
+	Reset() error
+}
+
+type agentControlTimeoutError struct {
+	err error
+}
+
+func (e agentControlTimeoutError) Error() string {
+	return e.err.Error()
+}
+
+func (e agentControlTimeoutError) Unwrap() error {
+	return e.err
+}
+
+func isAgentControlTimeout(err error) bool {
+	var timeoutErr agentControlTimeoutError
+	return errors.As(err, &timeoutErr)
+}
 
 type agentControlStream struct {
 	stream         pb.Master_ConnectClient
@@ -83,10 +106,18 @@ func runAgentRPCAttempt(
 	}
 	attemptCtx, cancelAttempt := context.WithCancel(parent)
 	defer cancelAttempt()
-	handshakeTimer := time.AfterFunc(agentControlTimeout, cancelAttempt)
+	var timedOut atomic.Bool
+	timeoutCancel := func() {
+		timedOut.Store(true)
+		cancelAttempt()
+	}
+	handshakeTimer := time.AfterFunc(agentControlTimeout, timeoutCancel)
 	defer handshakeTimer.Stop()
 	stream, err := client.Connect(attemptCtx)
 	if err != nil {
+		if timedOut.Load() && parent.Err() == nil {
+			return agentControlTimeoutError{err: err}
+		}
 		return err
 	}
 	if stream == nil {
@@ -97,9 +128,15 @@ func runAgentRPCAttempt(
 	defer control.CloseSend()
 
 	if err := sendAgentRegistration(attemptCtx, control, agentID, agentSecret); err != nil {
+		if timedOut.Load() && parent.Err() == nil {
+			return agentControlTimeoutError{err: err}
+		}
 		return err
 	}
 	if err := receiveAgentRegistrationAck(control, agentID); err != nil {
+		if timedOut.Load() && parent.Err() == nil {
+			return agentControlTimeoutError{err: err}
+		}
 		return err
 	}
 	if logManager := appInstance.GetStreamLogHookMgr(); logManager != nil {
@@ -117,9 +154,13 @@ func runAgentRPCAttempt(
 		controller.RequestReport()
 	}
 	var heartbeat conc.WaitGroup
-	heartbeat.Go(func() { sendAgentHeartbeats(attemptCtx, cancelAttempt, control, agentID) })
+	heartbeat.Go(func() { sendAgentHeartbeats(attemptCtx, timeoutCancel, control, agentID) })
 	defer func() { cancelAttempt(); heartbeat.Wait() }()
-	return receiveAgentControlMessages(attemptCtx, cancelAttempt, appInstance, control, agentID, handler)
+	err = receiveAgentControlMessages(attemptCtx, cancelAttempt, appInstance, control, agentID, handler)
+	if err != nil && timedOut.Load() && parent.Err() == nil {
+		return agentControlTimeoutError{err: err}
+	}
+	return err
 }
 
 // sendAgentRegistration 发送注册首包；此时尚未建立控制会话。
@@ -276,12 +317,24 @@ func startAgentRPCHandler(
 	handler func(*app.Context, *pb.MasterMessage) *pb.AgentMessage,
 ) {
 	// 上次尝试取消处理函数并关闭流后，才开始重试。
+	consecutiveFailures := 0
 	for ctx.Err() == nil {
 		err := runAgentRPCAttempt(ctx, session, appInstance, client.Call(), agentID, agentSecret, handler)
 		if ctx.Err() != nil {
 			return
 		}
+		consecutiveFailures++
 		logger.Logger(ctx).WithError(err).Warnf("agent control attempt ended; retrying")
+		if isAgentControlTimeout(err) || consecutiveFailures >= agentRPCResetAfterFailures {
+			if resetter, ok := client.(masterClientResetter); ok {
+				if resetErr := resetter.Reset(); resetErr != nil {
+					logger.Logger(ctx).WithError(resetErr).Warn("cannot reset master RPC connection")
+				} else {
+					logger.Logger(ctx).Warn("reset master RPC connection after control failure")
+					consecutiveFailures = 0
+				}
+			}
+		}
 		if !waitAgentRPCRetry(ctx, retryDelay) {
 			return
 		}

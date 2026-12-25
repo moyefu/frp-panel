@@ -5,7 +5,7 @@ set -e
 usage() {
     echo "Usage: $0 [--platform <platform>] [--bintype <bintype>] [--arch <arch>] [--skip-frontend] [--current]"
     echo "Platforms: windows, linux, darwin, all"
-    echo "Binary Types: full, client, all"
+    echo "Binary Types: full, agent, all"
     echo "Architectures: amd64, arm64, arm, all"
     echo "Example: $0 --platform linux --bintype full --arch amd64"
     exit 1
@@ -62,7 +62,7 @@ echo "Build Date: $BUILD_DATE"
 echo "Git Commit: $GIT_COMMIT"
 echo "Version: $VERSION"
 
-BUILD_LD_FLAGS="-X 'github.com/VaalaCat/frp-panel/conf.buildDate=${BUILD_DATE}' -X 'github.com/VaalaCat/frp-panel/conf.gitCommit=${GIT_COMMIT}' -X 'github.com/VaalaCat/frp-panel/conf.gitVersion=${VERSION}' -X 'github.com/VaalaCat/frp-panel/conf.gitBranch=${GIT_BRANCH}' -X 'github.com/VaalaCat/frp-panel/conf.ReleaseTag=${RELEASE_TAG:-alpha}'"
+BUILD_LD_FLAGS="-s -w -X 'github.com/VaalaCat/frp-panel/conf.buildDate=${BUILD_DATE}' -X 'github.com/VaalaCat/frp-panel/conf.gitCommit=${GIT_COMMIT}' -X 'github.com/VaalaCat/frp-panel/conf.gitVersion=${VERSION}' -X 'github.com/VaalaCat/frp-panel/conf.gitBranch=${GIT_BRANCH}' -X 'github.com/VaalaCat/frp-panel/conf.ReleaseTag=${RELEASE_TAG:-alpha}'"
 
 if [[ "$SKIP_FRONTEND" == "true" ]]; then
     echo "Skipping frontend build"
@@ -87,9 +87,9 @@ build_binary() {
     if [[ "$bintype" == "full" ]]; then
         source_path="cmd/frpp/*.go"
         output_name="frp-panel"
-    elif [[ "$bintype" == "client" ]]; then
+    elif [[ "$bintype" == "agent" || "$bintype" == "client" ]]; then
         source_path="cmd/frppc/*.go"
-        output_name="frp-panel-client"
+        output_name="frp-panel-agent"
     else
         echo "Invalid binary type"
         return 1
@@ -111,7 +111,7 @@ build_binary() {
             for arm_version in 7 6; do
                 local arm_output="${output_name}-${platform}-armv${arm_version}l${exe_ext}"
                 CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" GOARM="$arm_version" \
-                go build -o "dist/${arm_output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+                go build -trimpath -o "dist/${arm_output}" -ldflags "$BUILD_LD_FLAGS" $source_path
             done
             return 0
         fi
@@ -120,7 +120,7 @@ build_binary() {
     # Standard build
     local output="${output_name}-${platform}-${arch}${exe_ext}"
     CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" \
-    go build -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+    go build -trimpath -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
 }
 
 # Architectures array
@@ -134,7 +134,7 @@ fi
 # Binary types array
 BINTYPES=()
 if [[ "$BINTYPE" == "all" ]]; then
-    BINTYPES=("full" "client")
+    BINTYPES=("full" "agent")
 else
     BINTYPES=("$BINTYPE")
 fi

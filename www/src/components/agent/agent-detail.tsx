@@ -141,6 +141,22 @@ function AgentDetailEditor({
     )
   }
 
+  async function performAgentRename(name: string) {
+    if (
+      client.isMutating({ mutationKey: agentUpgradeMutationKey }) ||
+      client.isMutating({ mutationKey: agentMutationKey(agentId) }) ||
+      !node.isSuccess ||
+      node.isFetching ||
+      node.isStale
+    )
+      throw Error("Node record is being refreshed")
+    await mutation.mutateAsync({
+      action: "rename",
+      name,
+      expectedVersion: agent.version,
+    })
+  }
+
   return (
     <PageLayout
       icon={entityIcons.node}
@@ -269,6 +285,7 @@ function AgentDetailEditor({
               dirty: false,
             })}
             onMutation={performAgentMutation}
+            onRename={performAgentRename}
           />
         </TabsContent>
       </Tabs>

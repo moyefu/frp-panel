@@ -155,3 +155,51 @@ func TestCreateAgentRequestFailureDoesNotRetry(t *testing.T) {
 	_, err := CreateAgent(ctx, conf.AgentConfig{APIURL: "http://127.0.0.1:1"}, "token", "host", false)
 	require.ErrorIs(t, err, context.Canceled)
 }
+
+func TestMasterClientResetReplacesConnection(t *testing.T) {
+	listener := wsgrpc.NewWSListener("rpc-reset-test", "ws", 10)
+	server := grpc.NewServer()
+	healthpb.RegisterHealthServer(server, health.NewServer())
+	go server.Serve(listener)
+	defer server.Stop()
+	defer listener.Close()
+
+	var upgrades atomic.Int32
+	router := gin.New()
+	wsHandler := wsgrpc.GinWSHandler(listener, nil)
+	router.GET("/api/v2/wsgrpc", func(c *gin.Context) {
+		upgrades.Add(1)
+		wsHandler(c)
+	})
+	upstream := httptest.NewServer(router)
+	defer upstream.Close()
+
+	info, err := conf.ParseRPCConnInfo("ws" + strings.TrimPrefix(upstream.URL, "http"))
+	require.NoError(t, err)
+	client, err := NewMasterCli(info, nil, false)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	resp, err := healthpb.NewHealthClient(client.conn).Check(ctx, &healthpb.HealthCheckRequest{})
+	cancel()
+	require.NoError(t, err)
+	require.Equal(t, healthpb.HealthCheckResponse_SERVING, resp.GetStatus())
+	require.EqualValues(t, 1, upgrades.Load())
+
+	oldConn := client.conn
+	require.NoError(t, client.Reset())
+	require.NotSame(t, oldConn, client.conn)
+
+	ctx, cancel = context.WithTimeout(context.Background(), 3*time.Second)
+	resp, err = healthpb.NewHealthClient(client.conn).Check(ctx, &healthpb.HealthCheckRequest{})
+	cancel()
+	require.NoError(t, err)
+	require.Equal(t, healthpb.HealthCheckResponse_SERVING, resp.GetStatus())
+	require.EqualValues(t, 2, upgrades.Load())
+
+	require.NoError(t, client.Close())
+	connAfterClose := client.conn
+	require.NoError(t, client.Reset())
+	require.Nil(t, connAfterClose)
+	require.Nil(t, client.conn)
+}

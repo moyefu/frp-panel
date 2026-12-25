@@ -374,7 +374,9 @@
       "delete": "刪除節點",
       "deleteHint": "撤銷節點身分並中斷目前連線，不解除安裝機器上的程式。",
       "stopHint": "將停止全部託管實例，包括本頁未顯示的 WireGuard 和 Worker。節點控制連線與管理能力仍保留。",
-      "syncPending": "等待節點同步。"
+      "syncPending": "等待節點同步。",
+      "nameHint": "修改節點名稱僅更新顯示名稱，不影響節點連線與既有服務。",
+      "renamed": "已將節點重新命名為「{{name}}」。"
     },
     "runtime": {
       "running": "執行中",

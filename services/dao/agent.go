@@ -2,7 +2,9 @@ package dao
 
 import (
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/models"
@@ -27,6 +29,7 @@ type AgentQuery interface {
 type AgentMutation interface {
 	CreateAgent(models.UserInfo, *models.Agent) error
 	UpdateAgentState(models.UserInfo, int64, *models.Agent) error
+	UpdateAgentName(models.UserInfo, int64, *models.Agent) error
 	DeleteAgent(models.UserInfo, string, int64) error
 	UpdateAgentLastSeenAt(string, time.Time) error
 	// UpdateAgentRegistration 保存注册时间和有效控制 IP。
@@ -196,6 +199,36 @@ func (m *agentMutationImpl) UpdateAgentState(user models.UserInfo, expectedVersi
 		}
 		return ErrAgentVersionConflict
 	}
+	agent.Version = expectedVersion + 1
+	return nil
+}
+
+func (m *agentMutationImpl) UpdateAgentName(user models.UserInfo, expectedVersion int64, agent *models.Agent) error {
+	if user == nil || !user.Valid() || agent == nil || agent.AgentID == "" || expectedVersion < 1 {
+		return fmt.Errorf("invalid agent name update")
+	}
+	name := strings.TrimSpace(agent.Name)
+	if name == "" || utf8.RuneCountInString(name) > 255 {
+		return fmt.Errorf("invalid agent name")
+	}
+	db := m.ctx.GetApp().GetDBManager().GetDefaultDB().WithContext(requestDBContext(m.ctx))
+	result := db.Model(&models.Agent{}).
+		Where("tenant_id = ? AND owner_user_id = ? AND agent_id = ? AND version = ?", user.GetTenantID(), user.GetUserID(), agent.AgentID, expectedVersion).
+		Updates(map[string]any{"name": name, "version": expectedVersion + 1})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		var count int64
+		if err := db.Model(&models.Agent{}).Where("tenant_id = ? AND owner_user_id = ? AND agent_id = ?", user.GetTenantID(), user.GetUserID(), agent.AgentID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		return ErrAgentVersionConflict
+	}
+	agent.Name = name
 	agent.Version = expectedVersion + 1
 	return nil
 }

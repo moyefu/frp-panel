@@ -181,6 +181,44 @@ func TestAgentStateUpdateFailureBoundaries(t *testing.T) {
 	require.Error(t, NewMutation(ctx).UpdateAgentState(owner, 1, good))
 }
 
+func TestAgentNameUpdateAndFailureBoundaries(t *testing.T) {
+	ctx, owner := newDaoTestCtx(t)
+	db := ctx.GetApp().GetDBManager().GetDefaultDB()
+	require.NoError(t, db.AutoMigrate(&models.Agent{}))
+	require.NoError(t, NewMutation(ctx).CreateAgent(owner, &models.Agent{AgentID: "agent", Name: "original", Secret: "secret"}))
+
+	update := &models.Agent{
+		AgentID:      "agent",
+		Name:         "  renamed-node  ",
+		Secret:       "must-not-save",
+		DesiredState: pb.AgentDesiredState_AGENT_DESIRED_STATE_STOPPED,
+	}
+	require.NoError(t, NewMutation(ctx).UpdateAgentName(owner, 1, update))
+	require.Equal(t, "renamed-node", update.Name)
+	require.EqualValues(t, 2, update.Version)
+
+	saved, err := NewQuery(ctx).GetAgent(owner, "agent")
+	require.NoError(t, err)
+	require.Equal(t, "renamed-node", saved.Name)
+	require.Equal(t, "secret", saved.Secret)
+	require.Equal(t, pb.AgentDesiredState_AGENT_DESIRED_STATE_RUNNING, saved.DesiredState)
+	require.EqualValues(t, 2, saved.Version)
+
+	// Stale version conflict
+	require.ErrorIs(t, NewMutation(ctx).UpdateAgentName(owner, 1, &models.Agent{AgentID: "agent", Name: "conflict"}), ErrAgentVersionConflict)
+	// Missing / wrong owner / wrong tenant
+	require.ErrorIs(t, NewMutation(ctx).UpdateAgentName(owner, 2, &models.Agent{AgentID: "missing", Name: "x"}), gorm.ErrRecordNotFound)
+	require.ErrorIs(t, NewMutation(ctx).UpdateAgentName(&models.UserEntity{UserID: 99, TenantID: 1}, 2, &models.Agent{AgentID: "agent", Name: "x"}), gorm.ErrRecordNotFound)
+	require.ErrorIs(t, NewMutation(ctx).UpdateAgentName(&models.UserEntity{UserID: 1, TenantID: 99}, 2, &models.Agent{AgentID: "agent", Name: "x"}), gorm.ErrRecordNotFound)
+	// Invalid names
+	require.Error(t, NewMutation(ctx).UpdateAgentName(owner, 2, &models.Agent{AgentID: "agent", Name: "   "}))
+	longName := make([]rune, 256)
+	for i := range longName {
+		longName[i] = 'a'
+	}
+	require.Error(t, NewMutation(ctx).UpdateAgentName(owner, 2, &models.Agent{AgentID: "agent", Name: string(longName)}))
+}
+
 func TestAgentListSortsByLastSeenWithNeverConnectedLast(t *testing.T) {
 	ctx, owner := newDaoTestCtx(t)
 	require.NoError(t, ctx.GetApp().GetDBManager().GetDefaultDB().AutoMigrate(&models.Agent{}))

@@ -989,3 +989,97 @@ func TestRegistrationContinuesWhenHistoryCannotOpen(t *testing.T) {
 	require.ErrorIs(t, err, io.EOF)
 	require.Equal(t, 1, controller.calls)
 }
+
+type resettableMasterClient struct {
+	mu      sync.Mutex
+	index   int
+	clients []pb.MasterClient
+	resets  atomic.Int32
+}
+
+func (c *resettableMasterClient) Call() pb.MasterClient {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.index >= len(c.clients) {
+		return c.clients[len(c.clients)-1]
+	}
+	return c.clients[c.index]
+}
+
+func (c *resettableMasterClient) Reset() error {
+	c.resets.Add(1)
+	c.mu.Lock()
+	if c.index+1 < len(c.clients) {
+		c.index++
+	}
+	c.mu.Unlock()
+	return nil
+}
+
+func TestStartAgentRPCHandlerResetsMasterClientOnControlTimeout(t *testing.T) {
+	oldInterval, oldTimeout := agentHeartbeatInterval, agentControlTimeout
+	agentHeartbeatInterval, agentControlTimeout = 5*time.Millisecond, 30*time.Millisecond
+	defer func() { agentHeartbeatInterval, agentControlTimeout = oldInterval, oldTimeout }()
+
+	firstStream := newAgentControlTestStream()
+	secondStream := newAgentControlTestStream()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	secondStream.sendFunc = func(message *pb.AgentMessage) error {
+		if message.GetEvent() == pb.Event_EVENT_REGISTER_AGENT {
+			ack := registrationAck("agent-1")
+			ack.RequestId = message.GetRequestId()
+			secondStream.recv <- agentControlRecvResult{message: ack}
+			cancel()
+		}
+		return nil
+	}
+	client := &resettableMasterClient{
+		clients: []pb.MasterClient{
+			&agentControlPBClient{stream: firstStream},
+			&agentControlPBClient{stream: secondStream},
+		},
+	}
+
+	startAgentRPCHandler(ctx, new(atomic.Pointer[agentSession]), app.NewApp(), client, "agent-1", "secret", 5*time.Millisecond, nil)
+	require.EqualValues(t, 1, client.resets.Load())
+	require.Equal(t, int32(1), firstStream.closeCount.Load())
+	require.Equal(t, int32(1), secondStream.closeCount.Load())
+}
+
+func TestStartAgentRPCHandlerResetsMasterClientAfterConsecutiveFailures(t *testing.T) {
+	firstStream := newAgentControlTestStream()
+	firstStream.recv <- agentControlRecvResult{err: status.Error(codes.Unavailable, "down-1")}
+	secondStream := newAgentControlTestStream()
+	secondStream.recv <- agentControlRecvResult{err: status.Error(codes.Unavailable, "down-2")}
+	thirdStream := newAgentControlTestStream()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	thirdStream.sendFunc = func(message *pb.AgentMessage) error {
+		if message.GetEvent() == pb.Event_EVENT_REGISTER_AGENT {
+			ack := registrationAck("agent-1")
+			ack.RequestId = message.GetRequestId()
+			thirdStream.recv <- agentControlRecvResult{message: ack}
+			cancel()
+		}
+		return nil
+	}
+
+	attempts := make(chan queuedAgentControlAttempt, 2)
+	attempts <- queuedAgentControlAttempt{stream: firstStream}
+	attempts <- queuedAgentControlAttempt{stream: secondStream}
+	failingFirst := &queuedAgentControlPBClient{
+		attempts: attempts,
+		called:   make(chan int, 2),
+	}
+	client := &resettableMasterClient{
+		clients: []pb.MasterClient{
+			failingFirst,
+			&agentControlPBClient{stream: thirdStream},
+		},
+	}
+
+	startAgentRPCHandler(ctx, new(atomic.Pointer[agentSession]), app.NewApp(), client, "agent-1", "secret", 5*time.Millisecond, nil)
+	require.EqualValues(t, 1, client.resets.Load())
+	require.EqualValues(t, 2, failingFirst.calls.Load())
+}

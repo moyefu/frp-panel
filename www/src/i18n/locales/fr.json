@@ -374,7 +374,9 @@
       "delete": "Supprimer le nœud",
       "deleteHint": "Révoquez cette identité et déconnectez-la. Le programme distant reste installé.",
       "stopHint": "Toutes les instances hébergées seront arrêtées, y compris WireGuard et Worker. La connexion de contrôle et la gestion restent disponibles.",
-      "syncPending": "En attente de la synchronisation du nœud."
+      "syncPending": "En attente de la synchronisation du nœud.",
+      "nameHint": "Le renommage met uniquement à jour le nom affiché et n’affecte pas les connexions ni les services.",
+      "renamed": "Le nœud a été renommé en « {{name}} »."
     },
     "runtime": {
       "running": "En cours",

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/VaalaCat/frp-panel/conf"
@@ -22,11 +23,17 @@ import (
 
 // MasterClient 持有到 Master 的连接，由创建它的运行入口负责关闭。
 type MasterClient struct {
-	conn *grpc.ClientConn
-	cli  pb.MasterClient
+	mu     sync.RWMutex
+	target string
+	opts   []grpc.DialOption
+	closed bool
+	conn   *grpc.ClientConn
+	cli    pb.MasterClient
 }
 
 func (m *MasterClient) Call() pb.MasterClient {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 	return m.cli
 }
 
@@ -56,13 +63,40 @@ func NewMasterCli(info conf.ConnInfo, cred credentials.TransportCredentials, tls
 	if err != nil {
 		return nil, fmt.Errorf("create master RPC client: %w", err)
 	}
-	return &MasterClient{conn: conn, cli: pb.NewMasterClient(conn)}, nil
+	return &MasterClient{target: target, opts: opts, conn: conn, cli: pb.NewMasterClient(conn)}, nil
+}
+
+// Reset 重建底层 gRPC 连接并关闭旧连接，避免半开/僵死 WebSocket 连接持续超时。
+func (m *MasterClient) Reset() error {
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return nil
+	}
+	next, err := grpc.NewClient(m.target, m.opts...)
+	if err != nil {
+		m.mu.Unlock()
+		return fmt.Errorf("recreate master RPC client: %w", err)
+	}
+	old := m.conn
+	m.conn = next
+	m.cli = pb.NewMasterClient(next)
+	m.mu.Unlock()
+	if old != nil {
+		return old.Close()
+	}
+	return nil
 }
 
 // Close 在控制处理函数不再使用连接后关闭底层连接。
 func (m *MasterClient) Close() error {
-	if m.conn != nil {
-		return m.conn.Close()
+	m.mu.Lock()
+	m.closed = true
+	conn := m.conn
+	m.conn = nil
+	m.mu.Unlock()
+	if conn != nil {
+		return conn.Close()
 	}
 	return nil
 }

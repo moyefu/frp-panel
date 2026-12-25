@@ -3,6 +3,7 @@ package master
 import (
 	"context"
 	"net"
+	"time"
 
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/pb"
@@ -10,6 +11,7 @@ import (
 	"github.com/VaalaCat/frp-panel/utils/logger"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
 )
 
 type server struct {
@@ -18,7 +20,17 @@ type server struct {
 }
 
 func newRpcServer(appInstance app.Application, creds credentials.TransportCredentials) *grpc.Server {
-	s := grpc.NewServer(grpc.Creds(creds))
+	s := grpc.NewServer(
+		grpc.Creds(creds),
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
+			MinTime:             15 * time.Second,
+			PermitWithoutStream: true,
+		}),
+		grpc.KeepaliveParams(keepalive.ServerParameters{
+			Time:    30 * time.Second,
+			Timeout: 15 * time.Second,
+		}),
+	)
 	pb.RegisterMasterServer(s, &server{
 		appInstance: appInstance,
 	})

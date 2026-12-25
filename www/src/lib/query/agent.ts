@@ -9,6 +9,7 @@ import {
   listAgents,
   startAgent,
   stopAgent,
+  updateAgent,
 } from "../api/agent"
 import { ApiError } from "../api/request"
 import {
@@ -19,7 +20,7 @@ import {
   StartAgentRequest,
   StopAgentRequest,
 } from "../pb/api_agent"
-import type { AgentInfo } from "../pb/types_agent"
+import { AgentInfo } from "../pb/types_agent"
 import type { ListQuery } from "../list-query"
 import { detailRefetchInterval } from "./client"
 import { usePageVisible } from "./visibility"
@@ -155,17 +156,23 @@ export function agentMutationOptions(client: QueryClient, agentId: string) {
         client.cancelQueries({ queryKey: ["frp", agentId] }),
         client.cancelQueries({ queryKey: ["frpServers"] }),
       ]).then(() => undefined),
-    mutationFn: ({
-      action,
-      expectedVersion,
-    }: {
-      action: "start" | "stop" | "delete"
-      expectedVersion: bigint
-    }) => {
-      const request = { agentId, expectedVersion }
-      if (action === "delete")
+    mutationFn: (
+      params:
+        | { action: "start" | "stop" | "delete"; expectedVersion: bigint }
+        | { action: "rename"; name: string; expectedVersion: bigint }
+    ) => {
+      if (params.action === "rename")
+        return updateAgent(
+          AgentInfo.create({
+            agentId,
+            name: params.name,
+            version: params.expectedVersion,
+          })
+        )
+      const request = { agentId, expectedVersion: params.expectedVersion }
+      if (params.action === "delete")
         return deleteAgent(DeleteAgentRequest.create(request))
-      if (action === "start")
+      if (params.action === "start")
         return startAgent(StartAgentRequest.create(request))
       return stopAgent(StopAgentRequest.create(request))
     },
@@ -176,6 +183,7 @@ export function agentMutationOptions(client: QueryClient, agentId: string) {
           queryKey: ["agents", agentId],
           refetchType: "none",
         }),
+        client.invalidateQueries({ queryKey: ["agents", agentId, "name"] }),
         client.invalidateQueries({ queryKey: ["agents", "list"] }),
         client.invalidateQueries({
           queryKey: ["frp", agentId],

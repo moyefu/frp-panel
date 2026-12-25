@@ -21,6 +21,7 @@ import {
   UpgradeAgentRequest,
 } from "../pb/api_agent"
 import { CommonResponse } from "../pb/common"
+import { AgentInfo } from "../pb/types_agent"
 
 export function getAgentCert(
   req: GetAgentCertRequest,
@@ -172,6 +173,20 @@ export function stopAgent(
     "POST",
     StopAgentRequest,
     StopAgentResponse,
+    req,
+    options
+  )
+}
+
+export function updateAgent(
+  req: AgentInfo,
+  options?: RequestOptions
+): Promise<GetAgentResponse> {
+  return request(
+    "/api/v2/agent/update",
+    "POST",
+    AgentInfo,
+    GetAgentResponse,
     req,
     options
   )

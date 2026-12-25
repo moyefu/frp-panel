@@ -45,6 +45,7 @@ func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 	agentRouter.GET("/:agentID/pty", shell.PTYHandler(appInstance))
 	agentRouter.GET("/:agentID/tunnel/dial", tunnel.DialHandler(appInstance))
 	agentRouter.POST("/create", app.Wrapper(appInstance, agent.CreateAgent))
+	agentRouter.POST("/update", app.Wrapper(appInstance, agent.UpdateAgent))
 	agentRouter.POST("/delete", app.Wrapper(appInstance, agent.DeleteAgent))
 	agentRouter.POST("/status", app.Wrapper(appInstance, agent.GetAgentStatus))
 	agentRouter.POST("/get", app.Wrapper(appInstance, agent.GetAgent))

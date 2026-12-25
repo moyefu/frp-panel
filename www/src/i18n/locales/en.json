@@ -374,7 +374,9 @@
       "delete": "Delete node",
       "deleteHint": "Revoke this identity and disconnect it. The remote program stays installed.",
       "stopHint": "This stops all hosted instances, including WireGuard and Worker. Control connectivity and management remain available.",
-      "syncPending": "Waiting for the node to synchronize."
+      "syncPending": "Waiting for the node to synchronize.",
+      "nameHint": "Renaming only updates the display name and does not affect node connections or services.",
+      "renamed": "Node renamed to “{{name}}”."
     },
     "runtime": {
       "running": "Running",

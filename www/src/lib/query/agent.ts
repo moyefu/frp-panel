@@ -131,7 +131,16 @@ export function agentUpgradeStatusOptions(
     queryKey: ["agents", "upgradeStatus", sorted],
     queryFn: ({ signal }) => getAgentUpgradeStatus(sorted, { signal }),
     enabled: enabled && sorted.length > 0,
-    refetchInterval: enabled && sorted.length > 0 ? (fastPoll ? 2000 : 5000) : false,
+    refetchInterval:
+      enabled && sorted.length > 0
+        ? (query) => {
+            if (fastPoll) return 2000
+            const hasActive = Object.values(query.state.data ?? {}).some(
+              (item) => item.phase !== "succeeded" && item.phase !== "failed"
+            )
+            return hasActive ? 2000 : 5000
+          }
+        : false,
     staleTime: 1000,
   })
 }

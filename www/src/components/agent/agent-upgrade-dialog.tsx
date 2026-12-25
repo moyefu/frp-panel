@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { useStore } from "@nanostores/react"
 import { useTranslation } from "react-i18next"
@@ -182,7 +182,10 @@ function AgentUpgradeForm({
   const upgradeStatus = useQuery(
     agentUpgradeStatusOptions(targets, sessionCurrent && targets.length > 0, true)
   )
-  const progressByAgent = upgradeStatus.data ?? {}
+  const progressByAgent = useMemo(
+    () => upgradeStatus.data ?? {},
+    [upgradeStatus.data]
+  )
   const prevSucceededRef = useRef<Set<string>>(new Set())
   useEffect(() => {
     let anyNewSuccess = false
@@ -652,7 +655,7 @@ function AgentUpgradeForm({
   )
 }
 
-export function formatUpgradeBytes(bytes = 0): string {
+function formatUpgradeBytes(bytes = 0): string {
   if (bytes < 1024) return `${bytes} B`
   const units = ["KiB", "MiB", "GiB"]
   let value = bytes / 1024

@@ -1,5 +1,5 @@
 import { DataTableActions } from "@/components/base/data-table-actions"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useSearchParams } from "react-router"
 import { getReturnTarget } from "@/lib/return-path"
@@ -103,20 +103,12 @@ export function AgentList() {
     () => (agents.data?.agents ?? []).map((agent) => agent.agentId),
     [agents.data?.agents]
   )
-  const [hasActiveUpgrade, setHasActiveUpgrade] = useState(false)
   const upgradeStatus = useQuery(
     agentUpgradeStatusOptions(
       visibleAgentIds,
-      visible && visibleAgentIds.length > 0,
-      hasActiveUpgrade
+      visible && visibleAgentIds.length > 0
     )
   )
-  const activeFlag = Object.values(upgradeStatus.data ?? {}).some(
-    (item) => item.phase !== "succeeded" && item.phase !== "failed"
-  )
-  useEffect(() => {
-    setHasActiveUpgrade(activeFlag)
-  }, [activeFlag])
   const pending = agents.isPending || agents.isFetching
   // 有关键字时升级弹窗仍列出全部节点，所以只在确实没有节点时禁用
   const noNodes = agents.data?.total === 0n && !keyword

@@ -31,7 +31,7 @@ func (c *agentControllerImpl) reportFRPTraffic(ctx context.Context, base *pb.Age
 	}
 	for len(samples) > 0 {
 		count := min(len(samples), 1000)
-		reportCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		reportCtx, cancel := context.WithTimeout(ctx, runtimeReportRPCTimeout)
 		response, err := c.appInstance.GetMasterCli().Call().ReportFRPTraffic(reportCtx, &pb.ReportFRPTrafficRequest{Base: base, SessionId: sessionID, FrpServerId: serverID, ProcessId: c.trafficProcessID, Sequence: c.reportSequence.Add(1), Samples: samples[:count]})
 		cancel()
 		if err != nil {

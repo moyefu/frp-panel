@@ -608,7 +608,24 @@
     "tcpmuxAccessHint": "Reached through the gateway's TCPMUX port and routed by domain. Edit the domains and other fields in the configuration file.",
     "secretKey": "Secret key",
     "secretKeyHint": "Visitors must use the same key.",
-    "privateAccess": "Private ({{protocol}})"
+    "privateAccess": "Private ({{protocol}})",
+    "traffic": {
+      "column": "Traffic",
+      "title": "Traffic",
+      "today": "Today",
+      "range7d": "7 days",
+      "range30d": "30 days",
+      "total": "Total",
+      "inbound": "Inbound",
+      "outbound": "Outbound",
+      "daily": "Daily trend",
+      "empty": "No traffic samples reported in this window",
+      "externalUnsupported": "Traffic stats are unavailable for external gateways",
+      "tooltipToday": "Today: In {{inbound}} / Out {{outbound}}",
+      "tooltipWindow": "7 days: In {{inbound}} / Out {{outbound}}",
+      "shortToday": "Today {{value}}",
+      "short7d": "7d {{value}}"
+    }
   },
   "address": {
     "host": "Host",

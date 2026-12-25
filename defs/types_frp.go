@@ -29,6 +29,6 @@ type FRPServerRuntimeRecord struct {
 	Runtime    *pb.FRPServerRuntimeInfo
 }
 
-const FRPClientRuntimeReportInterval = 30 * time.Second
-const FRPClientRuntimeStaleAfter = 3 * FRPClientRuntimeReportInterval
+const FRPClientRuntimeReportInterval = 15 * time.Second
+const FRPClientRuntimeStaleAfter = 3 * time.Minute
 const FRPServerRuntimeStaleAfter = FRPClientRuntimeStaleAfter

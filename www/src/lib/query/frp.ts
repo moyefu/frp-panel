@@ -1,6 +1,10 @@
 import { queryOptions } from "@tanstack/react-query"
 import { getFRPClientRuntime } from "../api/frp/client"
-import { GetFRPClientRuntimeRequest } from "../pb/api_frp"
+import { getFRPTraffic } from "../api/frp/server"
+import {
+  GetFRPClientRuntimeRequest,
+  GetFRPTrafficRequest,
+} from "../pb/api_frp"
 import type { AgentConnectionInfo } from "../pb/types_agent"
 
 function frpRuntimeOptions(
@@ -54,4 +58,71 @@ export function frpClientReportOptions(
     ...frpRuntimeOptions(agentId, clientId, gate.sessionId),
     enabled: gate.enabled,
   }
+}
+
+/** 网关维度的流量历史：服务列表同一网关下的多行共用同一缓存 key。 */
+export function frpServerTrafficOptions(
+  serverId: string,
+  startDay: string,
+  endDay: string,
+  enabled: boolean
+) {
+  const active = enabled && !!serverId
+  return queryOptions({
+    queryKey: ["frp", "traffic", "server", serverId, startDay, endDay],
+    queryFn: ({ signal }) =>
+      getFRPTraffic(
+        GetFRPTrafficRequest.create({
+          frpServerId: serverId,
+          startDay,
+          endDay,
+          page: 1,
+          pageSize: 1000,
+        }),
+        { signal }
+      ),
+    staleTime: 30_000,
+    refetchInterval: active ? 60_000 : false,
+    enabled: active,
+  })
+}
+
+/** 单个服务的流量历史：详情页按 7 天或 30 天窗口查询。 */
+export function serviceTrafficOptions(
+  serverId: string,
+  clientId: string,
+  proxyId: string,
+  startDay: string,
+  endDay: string,
+  enabled: boolean
+) {
+  const active = enabled && !!serverId && !!clientId && !!proxyId
+  return queryOptions({
+    queryKey: [
+      "frp",
+      "traffic",
+      "service",
+      serverId,
+      clientId,
+      proxyId,
+      startDay,
+      endDay,
+    ],
+    queryFn: ({ signal }) =>
+      getFRPTraffic(
+        GetFRPTrafficRequest.create({
+          frpServerId: serverId,
+          frpClientId: clientId,
+          frpClientProxyId: proxyId,
+          startDay,
+          endDay,
+          page: 1,
+          pageSize: 1000,
+        }),
+        { signal }
+      ),
+    staleTime: 30_000,
+    refetchInterval: active ? 60_000 : false,
+    enabled: active,
+  })
 }

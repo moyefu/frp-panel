@@ -608,7 +608,24 @@
     "tcpmuxAccessHint": "Accessible via le port TCPMUX de la passerelle, routé par domaine. Modifiez les domaines et les autres champs dans le fichier de configuration.",
     "secretKey": "Clé secrète",
     "secretKeyHint": "Les visiteurs doivent utiliser la même clé.",
-    "privateAccess": "Privé ({{protocol}})"
+    "privateAccess": "Privé ({{protocol}})",
+    "traffic": {
+      "column": "Trafic",
+      "title": "Trafic",
+      "today": "Aujourd'hui",
+      "range7d": "7 jours",
+      "range30d": "30 jours",
+      "total": "Total",
+      "inbound": "Entrant",
+      "outbound": "Sortant",
+      "daily": "Tendance quotidienne",
+      "empty": "Aucune donnée de trafic signalée sur cette période",
+      "externalUnsupported": "Les statistiques de trafic ne sont pas disponibles pour les passerelles externes",
+      "tooltipToday": "Aujourd'hui : Entrant {{inbound}} / Sortant {{outbound}}",
+      "tooltipWindow": "7 jours : Entrant {{inbound}} / Sortant {{outbound}}",
+      "shortToday": "Auj. {{value}}",
+      "short7d": "7j {{value}}"
+    }
   },
   "address": {
     "host": "Hôte",

@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/VaalaCat/frp-panel/pb"
@@ -11,12 +12,54 @@ import (
 	"github.com/sourcegraph/conc/pool"
 )
 
+var (
+	runtimeReportRPCTimeout            = 15 * time.Second
+	runtimeReportRetryDelay            = 5 * time.Second
+	runtimeReportStartingFollowUpDelay = 3 * time.Second
+)
+
+func hasStartingProxies(runtime *pb.FRPClientRuntimeInfo) bool {
+	if runtime == nil || !runtime.GetRunning() {
+		return false
+	}
+	for _, proxy := range runtime.GetProxies() {
+		if proxy.GetErr() != "" {
+			continue
+		}
+		switch proxy.GetStatus() {
+		case "", "new", "wait start":
+			return true
+		}
+	}
+	return false
+}
+
 // RequestReport 合并报告触发；失败后由下一次触发重新采样。
 func (c *agentControllerImpl) RequestReport() {
 	select {
 	case c.pendingReports <- struct{}{}:
 	default:
 	}
+}
+
+func (c *agentControllerImpl) scheduleDelayedReport(ctx context.Context, delay time.Duration) {
+	if ctx.Err() != nil || !c.delayedReportScheduled.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			c.delayedReportScheduled.Store(false)
+			return
+		case <-timer.C:
+			c.delayedReportScheduled.Store(false)
+			if ctx.Err() == nil {
+				c.RequestReport()
+			}
+		}
+	}()
 }
 
 func (c *agentControllerImpl) runReports(ctx context.Context) {
@@ -31,6 +74,7 @@ func (c *agentControllerImpl) runReports(ctx context.Context) {
 		}
 		if err := c.reportRuntime(ctx); err != nil && ctx.Err() == nil {
 			logger.Logger(ctx).WithError(err).Warn("cannot report runtime")
+			c.scheduleDelayedReport(ctx, runtimeReportRetryDelay)
 		}
 	}
 }
@@ -50,6 +94,7 @@ func (c *agentControllerImpl) reportRuntime(root context.Context) error {
 	clientManager := c.appInstance.GetFRPClientManager()
 	serverManager := c.appInstance.GetFRPServerManager()
 	workers := pool.New().WithErrors()
+	var startingProxies atomic.Bool
 	for _, id := range clientManager.List() {
 		workers.Go(func() error {
 			if root.Err() != nil {
@@ -59,8 +104,11 @@ func (c *agentControllerImpl) reportRuntime(root context.Context) error {
 			if !ok {
 				return nil
 			}
+			if hasStartingProxies(runtime) {
+				startingProxies.Store(true)
+			}
 			sequence := c.reportSequence.Add(1)
-			ctx, cancel := context.WithTimeout(root, 5*time.Second)
+			ctx, cancel := context.WithTimeout(root, runtimeReportRPCTimeout)
 			defer cancel()
 			resp, err := c.appInstance.GetMasterCli().Call().ReportFRPClientRuntime(ctx, &pb.ReportFRPClientRuntimeRequest{
 				Base: base, SessionId: sessionID, Sequence: sequence, Runtime: runtime,
@@ -84,7 +132,7 @@ func (c *agentControllerImpl) reportRuntime(root context.Context) error {
 				return nil
 			}
 			sequence := c.reportSequence.Add(1)
-			ctx, cancel := context.WithTimeout(root, 5*time.Second)
+			ctx, cancel := context.WithTimeout(root, runtimeReportRPCTimeout)
 			defer cancel()
 			resp, err := c.appInstance.GetMasterCli().Call().ReportFRPServerRuntime(ctx, &pb.ReportFRPServerRuntimeRequest{
 				Base: base, SessionId: sessionID, Sequence: sequence, Runtime: runtime,
@@ -109,7 +157,7 @@ func (c *agentControllerImpl) reportRuntime(root context.Context) error {
 				return nil
 			}
 			sequence := c.reportSequence.Add(1)
-			ctx, cancel := context.WithTimeout(root, 5*time.Second)
+			ctx, cancel := context.WithTimeout(root, runtimeReportRPCTimeout)
 			defer cancel()
 			resp, err := c.appInstance.GetMasterCli().Call().ReportWorkerRuntime(ctx, &pb.ReportWorkerRuntimeRequest{
 				Base: base, SessionId: sessionID, Sequence: sequence, Runtime: runtimeInfo,
@@ -123,5 +171,9 @@ func (c *agentControllerImpl) reportRuntime(root context.Context) error {
 			return nil
 		})
 	}
-	return workers.Wait()
+	err := workers.Wait()
+	if err == nil && startingProxies.Load() {
+		c.scheduleDelayedReport(root, runtimeReportStartingFollowUpDelay)
+	}
+	return err
 }

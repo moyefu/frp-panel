@@ -14,4 +14,4 @@ type WorkerRuntimeRecord struct {
 	Runtime    *pb.WorkerRuntimeInfo
 }
 
-const WorkerRuntimeStaleAfter = 3 * FRPClientRuntimeReportInterval
+const WorkerRuntimeStaleAfter = 3 * time.Minute

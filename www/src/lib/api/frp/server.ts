@@ -13,6 +13,8 @@ import {
   GetFRPServerResponse,
   GetFRPServerRuntimeRequest,
   GetFRPServerRuntimeResponse,
+  GetFRPTrafficRequest,
+  GetFRPTrafficResponse,
   ListFRPServersRequest,
   ListFRPServersResponse,
   PreviewFRPServerConfigConversionRequest,
@@ -132,6 +134,20 @@ export function getFRPServerRuntime(
     "POST",
     GetFRPServerRuntimeRequest,
     GetFRPServerRuntimeResponse,
+    req,
+    options
+  )
+}
+
+export function getFRPTraffic(
+  req: GetFRPTrafficRequest,
+  options?: RequestOptions
+): Promise<GetFRPTrafficResponse> {
+  return request(
+    "/api/v2/frp/traffic/history",
+    "POST",
+    GetFRPTrafficRequest,
+    GetFRPTrafficResponse,
     req,
     options
   )

@@ -608,7 +608,24 @@
     "tcpmuxAccessHint": "透過網關的 TCPMUX 連接埠，依網域轉發。網域等其餘欄位請在設定檔中編輯。",
     "secretKey": "金鑰",
     "secretKeyHint": "訪問者需要填寫同一個金鑰。",
-    "privateAccess": "私有（{{protocol}}）"
+    "privateAccess": "私有（{{protocol}}）",
+    "traffic": {
+      "column": "流量",
+      "title": "流量統計",
+      "today": "今日",
+      "range7d": "近 7 天",
+      "range30d": "近 30 天",
+      "total": "總流量",
+      "inbound": "入站",
+      "outbound": "出站",
+      "daily": "每日趨勢",
+      "empty": "目前時間範圍內暫無流量上報資料",
+      "externalUnsupported": "外部閘道暫不支援流量統計",
+      "tooltipToday": "今日：入站 {{inbound}} / 出站 {{outbound}}",
+      "tooltipWindow": "近 7 天：入站 {{inbound}} / 出站 {{outbound}}",
+      "shortToday": "今日 {{value}}",
+      "short7d": "7天 {{value}}"
+    }
   },
   "address": {
     "host": "主機",

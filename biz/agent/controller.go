@@ -18,8 +18,9 @@ type agentControllerImpl struct {
 	pending          chan struct{}
 	agent            *pb.AgentInfo
 	agentStopped     atomic.Bool
-	pendingReports   chan struct{}
-	reportSequence   atomic.Uint64
+	pendingReports         chan struct{}
+	delayedReportScheduled atomic.Bool
+	reportSequence         atomic.Uint64
 	trafficProcessID string
 }
 

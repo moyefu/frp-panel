@@ -788,7 +788,7 @@ func TestAgentReportsCurrentSnapshotsAndSkipsBusyInstances(t *testing.T) {
 	calls := make(chan *pb.ReportFRPClientRuntimeRequest, 8)
 	master.report = func(ctx context.Context, req *pb.ReportFRPClientRuntimeRequest) (*pb.ReportFRPClientRuntimeResponse, error) {
 		deadline, ok := ctx.Deadline()
-		if !ok || time.Until(deadline) > 5*time.Second {
+		if !ok || time.Until(deadline) > runtimeReportRPCTimeout {
 			return nil, errors.New("missing report deadline")
 		}
 		calls <- proto.Clone(req).(*pb.ReportFRPClientRuntimeRequest)
@@ -928,7 +928,7 @@ func TestAgentReportsFRPServerRuntime(t *testing.T) {
 	calls := make(chan *pb.ReportFRPServerRuntimeRequest, 1)
 	master.reportServer = func(ctx context.Context, req *pb.ReportFRPServerRuntimeRequest) (*pb.ReportFRPServerRuntimeResponse, error) {
 		deadline, ok := ctx.Deadline()
-		if !ok || time.Until(deadline) > 5*time.Second {
+		if !ok || time.Until(deadline) > runtimeReportRPCTimeout {
 			return nil, errors.New("missing report deadline")
 		}
 		calls <- proto.Clone(req).(*pb.ReportFRPServerRuntimeRequest)
@@ -969,7 +969,7 @@ func TestAgentReportsWorkerRuntime(t *testing.T) {
 	calls := make(chan *pb.ReportWorkerRuntimeRequest, 1)
 	master.reportWorker = func(ctx context.Context, req *pb.ReportWorkerRuntimeRequest) (*pb.ReportWorkerRuntimeResponse, error) {
 		deadline, ok := ctx.Deadline()
-		if !ok || time.Until(deadline) > 5*time.Second {
+		if !ok || time.Until(deadline) > runtimeReportRPCTimeout {
 			return nil, errors.New("missing report deadline")
 		}
 		calls <- proto.Clone(req).(*pb.ReportWorkerRuntimeRequest)

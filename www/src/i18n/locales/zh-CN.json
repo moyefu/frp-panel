@@ -608,7 +608,24 @@
     "tcpmuxAccessHint": "通过网关的 TCPMUX 端口，按域名转发。域名等其余字段在配置文件中编辑。",
     "secretKey": "密钥",
     "secretKeyHint": "访问者需要填写同一个密钥。",
-    "privateAccess": "私有（{{protocol}}）"
+    "privateAccess": "私有（{{protocol}}）",
+    "traffic": {
+      "column": "流量",
+      "title": "流量统计",
+      "today": "今日",
+      "range7d": "近 7 天",
+      "range30d": "近 30 天",
+      "total": "总流量",
+      "inbound": "入站",
+      "outbound": "出站",
+      "daily": "每日趋势",
+      "empty": "当前时间范围内暂无流量上报数据",
+      "externalUnsupported": "外部网关暂不支持流量统计",
+      "tooltipToday": "今日：入站 {{inbound}} / 出站 {{outbound}}",
+      "tooltipWindow": "近 7 天：入站 {{inbound}} / 出站 {{outbound}}",
+      "shortToday": "今日 {{value}}",
+      "short7d": "7天 {{value}}"
+    }
   },
   "address": {
     "host": "主机",

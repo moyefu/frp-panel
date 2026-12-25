@@ -1,5 +1,5 @@
 import { DataTableActions } from "@/components/base/data-table-actions"
-import { useId, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useSearchParams, useLocation } from "react-router"
 import { useTranslation } from "react-i18next"
@@ -18,7 +18,10 @@ import {
   serviceMutationKey,
 } from "@/lib/query/service"
 import { agentDetailOptions } from "@/lib/query/agent"
-import { frpClientReportOptions } from "@/lib/query/frp"
+import {
+  frpClientReportOptions,
+  frpServerTrafficOptions,
+} from "@/lib/query/frp"
 import { frpClientDetailOptions } from "@/lib/query/frp-client"
 import { serviceIngressOptions } from "@/lib/query/service"
 import { usePageVisible } from "@/lib/query/visibility"
@@ -35,6 +38,12 @@ import {
   getServiceRuntimeDisplay,
   getServiceRuntimeStatus,
 } from "@/lib/service-runtime"
+import {
+  formatTrafficBytes,
+  resolveFullProxyName,
+  summarizeServiceTraffic,
+  trafficDateWindow,
+} from "@/lib/service-traffic"
 import { decodeConfigText } from "@/lib/api/frp/config"
 import {
   ListFRPClientProxiesRequest,
@@ -216,6 +225,13 @@ export function ServiceList({
       header: t("service.status"),
       cell: (proxy) => (
         <ServiceRow proxy={proxy} active={active && visible} field="status" />
+      ),
+    },
+    {
+      id: "traffic",
+      header: t("service.traffic.column"),
+      cell: (proxy) => (
+        <ServiceRow proxy={proxy} active={active && visible} field="traffic" />
       ),
     },
     ...(!fixedAgentId && !fixedClientId
@@ -626,6 +642,7 @@ function ServiceRow({
     | "target"
     | "access"
     | "status"
+    | "traffic"
     | "actions"
   onConnectorReclaimed?(): void
 }) {
@@ -651,6 +668,15 @@ function ServiceRow({
       proxy.frpClientId,
       node,
       active && (field === "status" || field === "access")
+    )
+  )
+  const trafficWindow = useMemo(() => trafficDateWindow(7), [])
+  const traffic = useQuery(
+    frpServerTrafficOptions(
+      client?.frpServerId ?? "",
+      trafficWindow.startDay,
+      trafficWindow.endDay,
+      active && field === "traffic" && !!client?.frpServerId
     )
   )
   const mutation = useMutation(
@@ -686,6 +712,75 @@ function ServiceRow({
     ) : (
       <span>{t("common.loading")}</span>
     )
+  if (field === "traffic") {
+    if (parent.error) return <span className="color-muted">—</span>
+    if (!client || (!!client.frpServerId && traffic.isPending))
+      return <span>{t("common.loading")}</span>
+    if (!client.frpServerId)
+      return (
+        <Tooltip>
+          <TooltipTrigger render={<span className="color-muted" tabIndex={0} />}>
+            —
+          </TooltipTrigger>
+          <TooltipContent className="text-ui">
+            {t("service.traffic.externalUnsupported")}
+          </TooltipContent>
+        </Tooltip>
+      )
+    if (traffic.error)
+      return (
+        <RequestError
+          error={traffic.error}
+          onRetry={() => {
+            void traffic.refetch()
+          }}
+        />
+      )
+    const summary = summarizeServiceTraffic(
+      traffic.data?.samples,
+      trafficWindow.today,
+      resolveFullProxyName(proxy.name, client.commonConfigJson),
+      proxy.proxyType
+    )
+    if (!summary.hasData) return <span className="color-muted">—</span>
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <div
+              tabIndex={0}
+              className="flex flex-col leading-tight whitespace-nowrap tabular-nums"
+            />
+          }
+        >
+          <span>
+            {t("service.traffic.shortToday", {
+              value: formatTrafficBytes(summary.todayIn + summary.todayOut),
+            })}
+          </span>
+          <span className="text-ui color-muted">
+            {t("service.traffic.short7d", {
+              value: formatTrafficBytes(summary.totalIn + summary.totalOut),
+            })}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent className="flex flex-col gap-0.5 text-ui tabular-nums">
+          <span>
+            {t("service.traffic.tooltipToday", {
+              inbound: formatTrafficBytes(summary.todayIn),
+              outbound: formatTrafficBytes(summary.todayOut),
+            })}
+          </span>
+          <span>
+            {t("service.traffic.tooltipWindow", {
+              inbound: formatTrafficBytes(summary.totalIn),
+              outbound: formatTrafficBytes(summary.totalOut),
+            })}
+          </span>
+        </TooltipContent>
+      </Tooltip>
+    )
+  }
   // 连接器查询失败时，错误只在状态单元格显示一次，其他单元格显示未知。
   if (field === "node") {
     if (parent.error) return <span>{t("common.unknown")}</span>

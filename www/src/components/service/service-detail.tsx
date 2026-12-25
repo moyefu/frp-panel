@@ -73,6 +73,7 @@ import { Tabs, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { ScrollableTabsList } from "@/components/base/scrollable-tabs-list"
 import { WorkerTarget } from "@/components/worker/worker-target"
 import { ServiceFlow } from "./service-flow"
+import { ServiceTraffic } from "./service-traffic"
 import { ConfigurationChangeDialog } from "@/components/base/configuration-change-dialog"
 import { agentNameOptions } from "@/lib/query/agent"
 import { ServiceEditor } from "./service-editor"
@@ -377,6 +378,12 @@ function ServiceDetailEditor({
               </p>
             ))}
           </OverviewSection>
+          <ServiceTraffic
+            serverId={parent.frpServerId ?? ""}
+            clientId={parent.frpClientId}
+            proxyId={proxy.frpClientProxyId}
+            active={visible && tab === "overview" && !error}
+          />
           <ResourceDetails>
             <InformationFields>
               <InformationField label={t("service.id")}>

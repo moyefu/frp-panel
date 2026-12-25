@@ -24,6 +24,7 @@ func TestUpgradeProgressHandlers(t *testing.T) {
 
 	router := gin.New()
 	router.POST("/api/v2/agent/upgrade/report", ReportAgentUpgradeProgress(instance))
+	router.POST("/api/v2/agent/runtime-env", ReportAgentRuntimeEnv(instance))
 	router.POST("/api/v2/agent/upgrade/status", func(c *gin.Context) {
 		c.Set(defs.UserInfoKey, owner)
 		GetAgentUpgradeStatus(instance)(c)
@@ -62,6 +63,40 @@ func TestUpgradeProgressHandlers(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 	}
 
+	// Runtime env report auth & scoping
+	badEnv, _ := json.Marshal(map[string]any{
+		"agent_id":    "upg-a1",
+		"secret":      "wrong",
+		"runtime_env": map[string]any{"os": "linux", "is_container": true},
+	})
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v2/agent/runtime-env", bytes.NewReader(badEnv)))
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+
+	goodEnv, _ := json.Marshal(map[string]any{
+		"agent_id": "upg-a1",
+		"secret":   "sec1",
+		"runtime_env": map[string]any{
+			"os":                  "linux",
+			"arch":                "amd64",
+			"is_container":        true,
+			"container_runtime":   "docker",
+			"has_service_manager": false,
+		},
+	})
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v2/agent/runtime-env", bytes.NewReader(goodEnv)))
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	foreignEnv, _ := json.Marshal(map[string]any{
+		"agent_id":    "upg-a2",
+		"secret":      "sec2",
+		"runtime_env": map[string]any{"os": "linux", "is_container": false},
+	})
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v2/agent/runtime-env", bytes.NewReader(foreignEnv)))
+	require.Equal(t, http.StatusOK, rec.Code)
+
 	// Owner query returns only upg-a1, not upg-a2
 	statusReq, _ := json.Marshal(map[string]any{"agent_ids": []string{"upg-a1", "upg-a2"}})
 	rec = httptest.NewRecorder()
@@ -73,7 +108,8 @@ func TestUpgradeProgressHandlers(t *testing.T) {
 	var resp struct {
 		Code int `json:"code"`
 		Body struct {
-			Items map[string]bizupgrade.Progress `json:"items"`
+			Items       map[string]bizupgrade.Progress   `json:"items"`
+			RuntimeEnvs map[string]bizupgrade.RuntimeEnv `json:"runtime_envs"`
 		} `json:"body"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
@@ -82,6 +118,10 @@ func TestUpgradeProgressHandlers(t *testing.T) {
 	require.NotContains(t, resp.Body.Items, "upg-a2")
 	require.Equal(t, 42, resp.Body.Items["upg-a1"].Percent)
 	require.Equal(t, bizupgrade.PhaseDownloading, resp.Body.Items["upg-a1"].Phase)
+	require.Contains(t, resp.Body.RuntimeEnvs, "upg-a1")
+	require.NotContains(t, resp.Body.RuntimeEnvs, "upg-a2")
+	require.True(t, resp.Body.RuntimeEnvs["upg-a1"].IsContainer)
+	require.Equal(t, "docker", resp.Body.RuntimeEnvs["upg-a1"].ContainerRuntime)
 
 	// Reconnect while active after version change converges to succeeded
 	bizupgrade.DefaultTracker().RecordDispatched("upg-a1", "v0.2.0", "v0.2.1", "")

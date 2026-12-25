@@ -13,12 +13,21 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const maxUpgradeReportBodyBytes = 16 * 1024
+const (
+	maxUpgradeReportBodyBytes = 16 * 1024
+	maxRuntimeEnvBodyBytes    = 8 * 1024
+)
 
 type upgradeReportBody struct {
 	AgentID  string              `json:"agent_id"`
 	Secret   string              `json:"secret"`
 	Progress bizupgrade.Progress `json:"progress"`
+}
+
+type runtimeEnvReportBody struct {
+	AgentID    string                `json:"agent_id"`
+	Secret     string                `json:"secret"`
+	RuntimeEnv bizupgrade.RuntimeEnv `json:"runtime_env"`
 }
 
 type upgradeStatusRequest struct {
@@ -50,7 +59,32 @@ func ReportAgentUpgradeProgress(appInstance app.Application) gin.HandlerFunc {
 	}
 }
 
-// GetAgentUpgradeStatus 查询当前用户所属节点的最近一次远程升级状态与下载进度。
+// ReportAgentRuntimeEnv 接收节点上报的运行环境信息（容器环境与服务管理器能力）。
+func ReportAgentRuntimeEnv(appInstance app.Application) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		limited := io.LimitReader(c.Request.Body, maxRuntimeEnvBodyBytes+1)
+		raw, err := io.ReadAll(limited)
+		if err != nil || len(raw) > maxRuntimeEnvBodyBytes {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid runtime env body"})
+			return
+		}
+		var body runtimeEnvReportBody
+		if err := json.Unmarshal(raw, &body); err != nil || body.AgentID == "" || body.Secret == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid runtime env payload"})
+			return
+		}
+		ctx := app.NewContext(c.Request.Context(), appInstance)
+		record, err := dao.NewQuery(ctx).GetAgentForAuthentication(body.AgentID)
+		if err != nil || subtle.ConstantTimeCompare([]byte(record.Secret), []byte(body.Secret)) != 1 {
+			c.JSON(http.StatusUnauthorized, gin.H{"code": 401, "msg": "invalid agent credential"})
+			return
+		}
+		bizupgrade.DefaultTracker().RecordRuntimeEnv(body.AgentID, body.RuntimeEnv)
+		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "ok"})
+	}
+}
+
+// GetAgentUpgradeStatus 查询当前用户所属节点的最近一次远程升级状态、下载进度与运行环境。
 func GetAgentUpgradeStatus(appInstance app.Application) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req upgradeStatusRequest
@@ -80,6 +114,7 @@ func GetAgentUpgradeStatus(appInstance app.Application) gin.HandlerFunc {
 			}
 		}
 		items := bizupgrade.DefaultTracker().GetMany(owned)
-		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "success", "body": gin.H{"items": items}})
+		runtimeEnvs := bizupgrade.DefaultTracker().GetManyRuntimeEnvs(owned)
+		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "success", "body": gin.H{"items": items, "runtime_envs": runtimeEnvs}})
 	}
 }

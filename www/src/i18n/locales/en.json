@@ -395,7 +395,16 @@
       "applied": "Applied",
       "pending": "Pending synchronization",
       "failed": "Apply failed",
-      "previousRunning": "Previously running"
+      "previousRunning": "Previously running",
+      "label": "Deployment",
+      "container": "Container",
+      "containerLabel": "{{runtime}} container",
+      "docker": "Docker",
+      "podman": "Podman",
+      "kubernetes": "K8s",
+      "hostWithService": "Host ({{manager}})",
+      "hostNoService": "Host (no service manager)",
+      "noServiceManager": "No service mgr"
     },
     "visitors": {
       "search": "Search visitors by name",
@@ -973,7 +982,14 @@
       "unknown": "Unknown"
     },
     "statusColumn": "Deployment status",
-    "connectionColumn": "Node connection"
+    "connectionColumn": "Node connection",
+    "installUseGithubProxy": "Use GitHub acceleration proxy",
+    "installGithubProxy": "GitHub mirror",
+    "installCustomGithubProxy": "Custom mirror URL",
+    "installUrlHint": "Leave blank to use the default workerd release for the node architecture. Already-proxied URLs and private mirrors are never double-wrapped.",
+    "installResolvedUrl": "Effective download URL",
+    "installDefaultFallback": "Empty: node uses its own default source",
+    "installInvalidUrl": "Enter a full HTTP or HTTPS URL."
   },
   "wg": {
     "title": "Networking",
@@ -1327,7 +1343,20 @@
       "restarting": "Restarting service",
       "succeeded": "Upgraded",
       "failed": "Upgrade failed"
-    }
+    },
+    "latestBadge": "Latest",
+    "prereleaseBadge": "Prerelease",
+    "customVersion": "Custom version",
+    "refreshReleases": "Refresh releases",
+    "releasesLoadFailed": "Unable to load GitHub releases right now. You can enter a version manually or retry.",
+    "containerWarningTitle": "Container node detected",
+    "containerWarningDesc": "Selected node(s) run inside a container without a system service manager. Update the container image instead, or leave restart disabled to replace the binary in-place and restart the container manually.",
+    "updateAvailable": "Update {{version}}",
+    "imageUpdateAvailable": "New {{version}}",
+    "updateBannerTitle": "{{count}} online node(s) can be upgraded to {{version}}",
+    "updateBannerAction": "Upgrade outdated nodes",
+    "updateTooltip": "Click to open remote upgrade to {{version}}",
+    "imageUpdateTooltip": "Container node: update the image to {{version}} (click to open details)"
   },
   "servicePlugin": {
     "title": "FRP plugin",

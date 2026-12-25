@@ -13,6 +13,8 @@ import {
   UploadIcon,
 } from "lucide-react"
 import { entityIcons } from "@/lib/entity-icons"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ResourceStatusBadge } from "@/components/base/status-badge"
 import {
@@ -43,10 +45,13 @@ import {
 import {
   agentListOptions,
   agentMutationKey,
+  agentReleasesOptions,
   agentUpgradeMutationKey,
   agentUpgradeStatusOptions,
   agentMutationOptions,
 } from "@/lib/query/agent"
+import { getContainerLabel } from "@/lib/agent-runtime"
+import { isAgentUpgradeAvailable } from "@/lib/version"
 import { AgentDesiredState } from "@/lib/pb/types_agent"
 import type { AgentInfo } from "@/lib/pb/types_agent"
 import { listSortFields, readListQuery, writeListQuery } from "@/lib/list-query"
@@ -77,7 +82,11 @@ export function AgentList() {
   const dialog = params.get("dialog")
   const creationOpen = dialog === "create"
   const joinOpen = dialog === "join"
-  const [upgradeOpen, setUpgradeOpen] = useState(false)
+  const [upgradeDialog, setUpgradeDialog] = useState<{
+    agents: AgentInfo[]
+    allowSelection: boolean
+    initialVersion?: string
+  } | null>(null)
   const upgrading = useIsMutating({ mutationKey: agentUpgradeMutationKey }) > 0
   // 详情页返回时不能再次打开弹窗，也不带上进入创建弹窗时的来源页
   const returnParams = new URLSearchParams(params)
@@ -109,6 +118,32 @@ export function AgentList() {
       visible && visibleAgentIds.length > 0
     )
   )
+  const releases = useQuery(agentReleasesOptions(visible))
+  const latestVersion = releases.data?.latest_version
+  const progressMap = useMemo(
+    () => upgradeStatus.data?.items ?? {},
+    [upgradeStatus.data?.items]
+  )
+  const runtimeEnvMap = useMemo(
+    () => upgradeStatus.data?.runtimeEnvs ?? {},
+    [upgradeStatus.data?.runtimeEnvs]
+  )
+  const hasActiveUpgrade = useMemo(
+    () =>
+      Object.values(progressMap).some(
+        (item) => item.phase !== "succeeded" && item.phase !== "failed"
+      ),
+    [progressMap]
+  )
+  const outdatedOnlineAgents = useMemo(() => {
+    if (!latestVersion) return []
+    return (agents.data?.agents ?? []).filter(
+      (agent) =>
+        !!agent.connection?.online &&
+        !!agent.connection.sessionId &&
+        isAgentUpgradeAvailable(agent.connection.programVersion, latestVersion)
+    )
+  }, [agents.data?.agents, latestVersion])
   const pending = agents.isPending || agents.isFetching
   // 有关键字时升级弹窗仍列出全部节点，所以只在确实没有节点时禁用
   const noNodes = agents.data?.total === 0n && !keyword
@@ -162,19 +197,29 @@ export function AgentList() {
       header: t("agent.columns.name"),
       className: "w-px",
       sortField: "name",
-      cell: (agent) => (
-        <Link
-          className="block max-w-56 truncate text-link"
-          onMouseEnter={updateOverflowTitle}
-          onFocus={updateOverflowTitle}
-          to={
-            "/agents/detail?" +
-            new URLSearchParams({ id: agent.agentId, returnTo })
-          }
-        >
-          {agent.name || t("common.notProvided")}
-        </Link>
-      ),
+      cell: (agent) => {
+        const containerLabel = getContainerLabel(runtimeEnvMap[agent.agentId], t)
+        return (
+          <div className="flex max-w-64 items-center gap-1.5">
+            <Link
+              className="min-w-0 truncate text-link"
+              onMouseEnter={updateOverflowTitle}
+              onFocus={updateOverflowTitle}
+              to={
+                "/agents/detail?" +
+                new URLSearchParams({ id: agent.agentId, returnTo })
+              }
+            >
+              {agent.name || t("common.notProvided")}
+            </Link>
+            {containerLabel && (
+              <Badge variant="outline" className="shrink-0 text-[11px]">
+                {containerLabel}
+              </Badge>
+            )}
+          </div>
+        )
+      },
     },
     {
       id: "connection",
@@ -202,11 +247,19 @@ export function AgentList() {
       id: "version",
       header: t("agent.detail.version"),
       cell: (agent) => {
-        const progress = upgradeStatus.data?.[agent.agentId]
-        const activeOrFailed =
-          progress && progress.phase !== "succeeded"
+        const progress = progressMap[agent.agentId]
+        const runtimeEnv = runtimeEnvMap[agent.agentId]
+        const activeOrFailed = progress && progress.phase !== "succeeded"
+        const upgradeAvailable =
+          !activeOrFailed &&
+          !!agent.connection?.online &&
+          !!agent.connection.sessionId &&
+          isAgentUpgradeAvailable(
+            agent.connection.programVersion,
+            latestVersion
+          )
         return (
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-col items-start gap-0.5">
             <span>{agent.connection?.programVersion || "—"}</span>
             {activeOrFailed && (
               <span
@@ -222,6 +275,34 @@ export function AgentList() {
                   ? ` ${progress.percent}%`
                   : ""}
               </span>
+            )}
+            {upgradeAvailable && latestVersion && (
+              <button
+                type="button"
+                className={`cursor-pointer text-[11px] underline-offset-2 hover:underline ${
+                  runtimeEnv?.is_container ? "text-warning" : "text-primary"
+                }`}
+                title={t(
+                  runtimeEnv?.is_container
+                    ? "agentUpgrade.imageUpdateTooltip"
+                    : "agentUpgrade.updateTooltip",
+                  { version: latestVersion }
+                )}
+                onClick={() =>
+                  setUpgradeDialog({
+                    agents: [agent],
+                    allowSelection: false,
+                    initialVersion: latestVersion,
+                  })
+                }
+              >
+                {t(
+                  runtimeEnv?.is_container
+                    ? "agentUpgrade.imageUpdateAvailable"
+                    : "agentUpgrade.updateAvailable",
+                  { version: latestVersion }
+                )}
+              </button>
             )}
           </div>
         )
@@ -270,7 +351,9 @@ export function AgentList() {
                   aria-description={
                     noNodes ? t("agent.empty.title") : undefined
                   }
-                  onClick={() => setUpgradeOpen(true)}
+                  onClick={() =>
+                    setUpgradeDialog({ agents: [], allowSelection: true })
+                  }
                 />
               }
             >
@@ -336,11 +419,53 @@ export function AgentList() {
         onOpenChange={(open) => setDialog("join", open)}
       />
       <AgentUpgradeDialog
-        agents={[]}
-        allowSelection
-        open={upgradeOpen}
-        onOpenChange={setUpgradeOpen}
+        agents={upgradeDialog?.agents ?? []}
+        allowSelection={upgradeDialog?.allowSelection ?? true}
+        initialVersion={upgradeDialog?.initialVersion}
+        open={upgradeDialog !== null}
+        onOpenChange={(open) => {
+          if (!open) setUpgradeDialog(null)
+        }}
       />
+      {outdatedOnlineAgents.length > 0 && latestVersion && !hasActiveUpgrade && (
+        <Alert className="mb-4">
+          <UploadIcon />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <AlertTitle className="text-section">
+                {t("agentUpgrade.updateBannerTitle", {
+                  count: outdatedOnlineAgents.length,
+                  version: latestVersion,
+                })}
+              </AlertTitle>
+              <AlertDescription className="text-ui">
+                {t("agentUpgrade.nodesHint")}
+              </AlertDescription>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={upgrading}
+              onClick={() => {
+                const nonContainers = outdatedOnlineAgents.filter(
+                  (agent) => !runtimeEnvMap[agent.agentId]?.is_container
+                )
+                setUpgradeDialog({
+                  agents: nonContainers.length
+                    ? nonContainers
+                    : outdatedOnlineAgents,
+                  allowSelection: true,
+                  initialVersion: latestVersion,
+                })
+              }}
+            >
+              <UploadIcon data-icon="inline-start" />
+              {t("agentUpgrade.updateBannerAction")}
+            </Button>
+          </div>
+        </Alert>
+      )}
       <DataTable
         columns={columns}
         caption={t("agent.title")}

@@ -395,7 +395,16 @@
       "applied": "Synchronisé",
       "pending": "En attente de synchronisation",
       "failed": "Échec de l’application",
-      "previousRunning": "Précédemment en cours"
+      "previousRunning": "Précédemment en cours",
+      "label": "Déploiement",
+      "container": "Conteneur",
+      "containerLabel": "Conteneur {{runtime}}",
+      "docker": "Docker",
+      "podman": "Podman",
+      "kubernetes": "K8s",
+      "hostWithService": "Hôte ({{manager}})",
+      "hostNoService": "Hôte (sans gestionnaire)",
+      "noServiceManager": "Sans service"
     },
     "visitors": {
       "search": "Rechercher des visiteurs par nom",
@@ -978,7 +987,14 @@
       "unknown": "Inconnu"
     },
     "statusColumn": "État du déploiement",
-    "connectionColumn": "Connexion du nœud"
+    "connectionColumn": "Connexion du nœud",
+    "installUseGithubProxy": "Utiliser un miroir d'accélération GitHub",
+    "installGithubProxy": "Miroir GitHub",
+    "installCustomGithubProxy": "URL de miroir personnalisée",
+    "installUrlHint": "Laissez vide pour utiliser l'URL workerd par défaut selon l'architecture. Les URL déjà proxifiées ou privées ne sont jamais doublées.",
+    "installResolvedUrl": "URL de téléchargement effective",
+    "installDefaultFallback": "Vide : le nœud utilise sa source par défaut",
+    "installInvalidUrl": "Saisissez une URL HTTP ou HTTPS complète."
   },
   "wg": {
     "title": "Réseau",
@@ -1332,7 +1348,20 @@
       "restarting": "Redémarrage du service",
       "succeeded": "Mis à niveau",
       "failed": "Échec de la mise à niveau"
-    }
+    },
+    "latestBadge": "Dernière stable",
+    "prereleaseBadge": "Préversion",
+    "customVersion": "Version personnalisée",
+    "refreshReleases": "Actualiser les versions",
+    "releasesLoadFailed": "Impossible de charger les versions GitHub. Vous pouvez saisir une version manuellement ou réessayer.",
+    "containerWarningTitle": "Nœud conteneur détecté",
+    "containerWarningDesc": "Un ou plusieurs nœuds sélectionnés tournent dans un conteneur sans gestionnaire de services. Mettez à jour l'image du conteneur, ou laissez le redémarrage désactivé pour remplacer le binaire puis redémarrer le conteneur.",
+    "updateAvailable": "MàJ {{version}}",
+    "imageUpdateAvailable": "Nouvelle {{version}}",
+    "updateBannerTitle": "{{count}} nœud(s) en ligne peuvent être mis à niveau vers {{version}}",
+    "updateBannerAction": "Mettre à niveau",
+    "updateTooltip": "Cliquer pour lancer la mise à niveau vers {{version}}",
+    "imageUpdateTooltip": "Nœud conteneur : mettez à jour l'image vers {{version}}"
   },
   "servicePlugin": {
     "title": "Plugin FRP",

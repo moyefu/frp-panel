@@ -179,19 +179,62 @@ export type AgentUpgradeProgress = {
   finished_at_ms?: number
 }
 
+export type AgentRuntimeEnv = {
+  os: string
+  arch: string
+  is_container: boolean
+  container_runtime?: string
+  has_service_manager: boolean
+  service_manager?: string
+  executable_path?: string
+}
+
+export type AgentUpgradeStatusPayload = {
+  items: Record<string, AgentUpgradeProgress>
+  runtimeEnvs: Record<string, AgentRuntimeEnv>
+}
+
+export type GithubReleaseInfo = {
+  tag_name: string
+  name: string
+  prerelease: boolean
+  published_at?: string
+  html_url?: string
+}
+
+export type AgentReleasesResponse = {
+  repo: string
+  latest_version: string
+  fetched_at_ms: number
+  cached: boolean
+  source: string
+  releases: GithubReleaseInfo[]
+}
+
 export async function getAgentUpgradeStatus(
   agentIds: string[],
   options?: RequestOptions
-): Promise<Record<string, AgentUpgradeProgress>> {
+): Promise<AgentUpgradeStatusPayload> {
   const unique = [...new Set(agentIds.filter(Boolean))].slice(0, 100)
-  if (!unique.length) return {}
-  const body = await requestJSON<{ items?: Record<string, AgentUpgradeProgress> }>(
-    "/api/v2/agent/upgrade/status",
-    "POST",
-    { agent_ids: unique },
-    options
-  )
-  return body.items ?? {}
+  if (!unique.length) return { items: {}, runtimeEnvs: {} }
+  const body = await requestJSON<{
+    items?: Record<string, AgentUpgradeProgress>
+    runtime_envs?: Record<string, AgentRuntimeEnv>
+  }>("/api/v2/agent/upgrade/status", "POST", { agent_ids: unique }, options)
+  return {
+    items: body.items ?? {},
+    runtimeEnvs: body.runtime_envs ?? {},
+  }
+}
+
+export function getAgentReleases(
+  refresh = false,
+  options?: RequestOptions
+): Promise<AgentReleasesResponse> {
+  const path = refresh
+    ? "/api/v2/agent/releases?refresh=1"
+    : "/api/v2/agent/releases"
+  return requestJSON<AgentReleasesResponse>(path, "GET", undefined, options)
 }
 
 export function installAgentWorkerd(

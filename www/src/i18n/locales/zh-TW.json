@@ -395,7 +395,16 @@
       "applied": "已同步",
       "pending": "等待同步",
       "failed": "套用失敗",
-      "previousRunning": "之前在執行"
+      "previousRunning": "之前在執行",
+      "label": "部署環境",
+      "container": "容器",
+      "containerLabel": "{{runtime}} 容器",
+      "docker": "Docker",
+      "podman": "Podman",
+      "kubernetes": "K8s",
+      "hostWithService": "主機 ({{manager}})",
+      "hostNoService": "主機 (無系統服務)",
+      "noServiceManager": "無系統服務"
     },
     "visitors": {
       "search": "依名稱搜尋訪問者",
@@ -968,7 +977,14 @@
       "unknown": "未知"
     },
     "statusColumn": "部署狀態",
-    "connectionColumn": "節點連線"
+    "connectionColumn": "節點連線",
+    "installUseGithubProxy": "使用 GitHub 下載加速",
+    "installGithubProxy": "GitHub 下載加速",
+    "installCustomGithubProxy": "自訂加速位址",
+    "installUrlHint": "留空時自動依節點架構使用預設 workerd 位址；填寫自訂直連位址時，若已是加速位址或私有鏡像，不會重複拼接。",
+    "installResolvedUrl": "實際下載位址",
+    "installDefaultFallback": "留空：由節點依自身架構與預設下載來源決定",
+    "installInvalidUrl": "請輸入完整的 HTTP 或 HTTPS 位址。"
   },
   "wg": {
     "title": "組網",
@@ -1322,7 +1338,20 @@
       "restarting": "重新啟動服務中",
       "succeeded": "升級完成",
       "failed": "升級失敗"
-    }
+    },
+    "latestBadge": "最新穩定版",
+    "prereleaseBadge": "預發布",
+    "customVersion": "自訂版本",
+    "refreshReleases": "重新整理版本清單",
+    "releasesLoadFailed": "暫時無法取得 GitHub 版本清單，可手動輸入或重試。",
+    "containerWarningTitle": "偵測到容器部署節點",
+    "containerWarningDesc": "所選節點執行於容器中，通常無系統服務管理器。建議透過更新容器映像檔升級；若確需僅替換容器內二進位檔，請保持取消勾選「替換成功後重啟服務」並在替換後重啟容器。",
+    "updateAvailable": "可升級 {{version}}",
+    "imageUpdateAvailable": "新版本 {{version}}",
+    "updateBannerTitle": "發現 {{count}} 個線上節點可升級到 {{version}}",
+    "updateBannerAction": "一鍵升級可更新節點",
+    "updateTooltip": "點擊開啟遠端升級至 {{version}}",
+    "imageUpdateTooltip": "容器節點建議透過更新映像檔升級至 {{version}}，點擊查看詳情"
   },
   "servicePlugin": {
     "title": "FRP 外掛",

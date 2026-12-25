@@ -12,12 +12,17 @@ import {
 import type { UseQueryResult } from "@tanstack/react-query"
 import {
   agentDetailOptions,
+  agentReleasesOptions,
   agentStatusOptions,
   agentMutationOptions,
   agentMutationKey,
   agentUpgradeMutationKey,
+  agentUpgradeStatusOptions,
 } from "@/lib/query/agent"
 import { getAgentConnectionStatus } from "@/lib/agent-connection"
+import { getContainerLabel } from "@/lib/agent-runtime"
+import { isAgentUpgradeAvailable } from "@/lib/version"
+import { Badge } from "@/components/ui/badge"
 import { $session } from "@/lib/api/session"
 import type { GetAgentResponse } from "@/lib/pb/api_agent"
 import { getReturnTarget } from "@/lib/return-path"
@@ -108,12 +113,24 @@ function AgentDetailEditor({
   const visible = usePageVisible()
   const mutation = useMutation(agentMutationOptions(client, agentId))
   const [upgradeOpen, setUpgradeOpen] = useState(false)
+  const [upgradeInitialVersion, setUpgradeInitialVersion] = useState<string>()
   const agent = response.agent!
   const status = useQuery({
     ...agentStatusOptions(agentId, agent.connection?.sessionId ?? ""),
     enabled:
       visible && !pending && node.isSuccess && !!agent.connection?.online,
   })
+  const upgradeStatus = useQuery(
+    agentUpgradeStatusOptions([agentId], visible && !!agentId)
+  )
+  const releases = useQuery(agentReleasesOptions(visible))
+  const runtimeEnv = upgradeStatus.data?.runtimeEnvs?.[agentId]
+  const containerLabel = getContainerLabel(runtimeEnv, t)
+  const latestVersion = releases.data?.latest_version
+  const canUpgradeNow =
+    !!agent.connection?.online &&
+    !!agent.connection.sessionId &&
+    isAgentUpgradeAvailable(agent.connection.programVersion, latestVersion)
   const probe = node.isError || status.isError ? undefined : status.data
   const refresh = () => {
     void refreshResourceQueries(client)
@@ -162,7 +179,46 @@ function AgentDetailEditor({
       icon={entityIcons.node}
       title={agent.name}
       titleExtra={
-        <ResourceStatusBadge status={getAgentConnectionStatus(agent)} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ResourceStatusBadge status={getAgentConnectionStatus(agent)} />
+          {containerLabel && (
+            <Badge variant="outline" className="text-ui">
+              {containerLabel}
+            </Badge>
+          )}
+          {canUpgradeNow && latestVersion && (
+            <button
+              type="button"
+              className="cursor-pointer"
+              title={t(
+                runtimeEnv?.is_container
+                  ? "agentUpgrade.imageUpdateTooltip"
+                  : "agentUpgrade.updateTooltip",
+                { version: latestVersion }
+              )}
+              onClick={() => {
+                setUpgradeInitialVersion(latestVersion)
+                setUpgradeOpen(true)
+              }}
+            >
+              <Badge
+                variant="outline"
+                className={
+                  runtimeEnv?.is_container
+                    ? "border-warning/40 bg-warning/10 text-warning text-ui"
+                    : "border-primary/40 bg-primary/10 text-primary text-ui"
+                }
+              >
+                {t(
+                  runtimeEnv?.is_container
+                    ? "agentUpgrade.imageUpdateAvailable"
+                    : "agentUpgrade.updateAvailable",
+                  { version: latestVersion }
+                )}
+              </Badge>
+            </button>
+          )}
+        </div>
       }
       back={back}
       actions={
@@ -176,7 +232,10 @@ function AgentDetailEditor({
               !agent.connection?.online ||
               !agent.connection.sessionId
             }
-            onClick={() => setUpgradeOpen(true)}
+            onClick={() => {
+              setUpgradeInitialVersion(undefined)
+              setUpgradeOpen(true)
+            }}
           >
             <UploadIcon data-icon="inline-start" />
             {t("agentUpgrade.action")}
@@ -219,6 +278,7 @@ function AgentDetailEditor({
       <AgentUpgradeDialog
         agents={[agent]}
         open={upgradeOpen}
+        initialVersion={upgradeInitialVersion}
         onOpenChange={setUpgradeOpen}
       />
       {!!node.error && <RequestError error={node.error} onRetry={refresh} />}
@@ -254,7 +314,7 @@ function AgentDetailEditor({
               agent={agent}
               active={tab === "overview" && !pending && !node.isError}
             />
-            <AgentSummary agent={agent} probe={probe} />
+            <AgentSummary agent={agent} probe={probe} runtimeEnv={runtimeEnv} />
             <AgentHostMetrics
               agent={agent}
               active={visible && tab === "overview"}

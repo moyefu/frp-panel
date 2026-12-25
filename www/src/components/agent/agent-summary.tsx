@@ -20,13 +20,17 @@ import type { AgentInfo } from "@/lib/pb/types_agent"
 import type { GetAgentStatusResponse } from "@/lib/pb/api_agent"
 import { formatTimestamp, formatNumber } from "@/i18n"
 import type { Locale } from "@/i18n"
+import type { AgentRuntimeEnv } from "@/lib/api/agent"
+import { getRuntimeSummary } from "@/lib/agent-runtime"
 
 export function AgentSummary({
   agent,
   probe,
+  runtimeEnv,
 }: {
   agent: AgentInfo
   probe?: GetAgentStatusResponse
+  runtimeEnv?: AgentRuntimeEnv
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage as Locale
@@ -45,6 +49,11 @@ export function AgentSummary({
               <InformationField label={t("agent.detail.platform")}>
                 {validProbe?.version?.platform || t("common.notReported")}
               </InformationField>
+              {runtimeEnv && (
+                <InformationField label={t("agent.runtime.label")}>
+                  {getRuntimeSummary(runtimeEnv, t)}
+                </InformationField>
+              )}
               <InformationField label={t("agent.columns.desiredState")}>
                 {t(desiredStateKey(agent.desiredState))}
               </InformationField>

@@ -61,6 +61,7 @@ import { WorkerDeleteDialog } from "./worker-delete"
 import { WorkerDeployments } from "./worker-deployments"
 import { useWorkerDeployments, useWorkerServices } from "./worker-data"
 import { WorkerOverview } from "./worker-overview"
+import { WorkerdInstallDialog } from "./workerd-install-dialog"
 
 const tabLabels = {
   overview: "worker.overview",
@@ -130,7 +131,6 @@ function WorkerDetailEditor({
   const [confirmation, setConfirmation] = useState<"delete" | "remove">()
   const [redeployIds, setRedeployIds] = useState<string[]>()
   const [installId, setInstallId] = useState<string>()
-  const [downloadUrl, setDownloadUrl] = useState("")
   const [deleted, setDeleted] = useState(false)
   const mutation = useMutation(workerMutationOptions(client, saved.workerId!))
   const install = useMutation(workerInstallOptions(saved.workerId!))
@@ -344,7 +344,6 @@ function WorkerDetailEditor({
               pending={pending}
               onRedeploy={(id) => setRedeployIds([id])}
               onInstall={(id) => {
-                setDownloadUrl("")
                 setInstallId(id)
               }}
             />
@@ -536,61 +535,42 @@ function WorkerDetailEditor({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Dialog
-        open={!!installId}
-        onOpenChange={(open) => {
-          if (!open && !install.isPending) setInstallId(undefined)
-        }}
-      >
-        <DialogContent className="text-body">
-          <DialogHeader>
-            <DialogTitle className="text-section">
-              {t("worker.installTitle", {
-                name: saved.name,
-                node:
-                  deployments.find((node) => node.id === installId)?.agent
-                    ?.name ?? installId,
-              })}
-            </DialogTitle>
-            <DialogDescription className="text-ui">
-              {t("worker.installHelp")}
-            </DialogDescription>
-          </DialogHeader>
-          <FormInput
-            id="workerd-url"
-            type="url"
-            label={t("worker.installUrl")}
-            disabled={install.isPending}
-            value={downloadUrl}
-            onChange={(event) => setDownloadUrl(event.target.value)}
-          />
-          {!!install.error && <RequestError error={install.error} />}
-          <DialogFooter>
-            <Button
-              disabled={install.isPending}
-              onClick={() => {
-                const origin = $session.get()
-                void install
-                  .mutateAsync(
-                    InstallAgentWorkerdRequest.create({
-                      agentId: installId,
-                      downloadUrl,
-                    })
-                  )
-                  .then(() => {
-                    if (isSessionCurrent(origin)) {
-                      setInstallId(undefined)
-                      setNotice(t("worker.installSent"))
-                    }
+      {(() => {
+        const installNode = deployments.find((node) => node.id === installId)
+        return (
+          <WorkerdInstallDialog
+            open={!!installId}
+            agentId={installId}
+            agentName={installNode?.agent?.name}
+            agentOnline={installNode?.agent?.connection?.online}
+            agentSessionId={installNode?.agent?.connection?.sessionId}
+            workerName={saved.name ?? saved.workerId ?? ""}
+            pending={install.isPending}
+            error={install.error}
+            onOpenChange={(open) => {
+              if (!open && !install.isPending) setInstallId(undefined)
+            }}
+            onSubmit={(resolvedUrl) => {
+              if (!installId) return
+              const origin = $session.get()
+              void install
+                .mutateAsync(
+                  InstallAgentWorkerdRequest.create({
+                    agentId: installId,
+                    downloadUrl: resolvedUrl,
                   })
-                  .catch(() => {})
-              }}
-            >
-              {t("worker.install")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+                )
+                .then(() => {
+                  if (isSessionCurrent(origin)) {
+                    setInstallId(undefined)
+                    setNotice(t("worker.installSent"))
+                  }
+                })
+                .catch(() => {})
+            }}
+          />
+        )
+      })()}
     </PageLayout>
   )
 }

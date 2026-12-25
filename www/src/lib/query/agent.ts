@@ -5,6 +5,7 @@ import {
   deleteAgent,
   getAgent,
   getAgentMetrics,
+  getAgentReleases,
   getAgentStatus,
   getAgentUpgradeStatus,
   listAgents,
@@ -135,13 +136,25 @@ export function agentUpgradeStatusOptions(
       enabled && sorted.length > 0
         ? (query) => {
             if (fastPoll) return 2000
-            const hasActive = Object.values(query.state.data ?? {}).some(
+            const hasActive = Object.values(
+              query.state.data?.items ?? {}
+            ).some(
               (item) => item.phase !== "succeeded" && item.phase !== "failed"
             )
             return hasActive ? 2000 : 5000
           }
         : false,
     staleTime: 1000,
+  })
+}
+
+export function agentReleasesOptions(enabled = true) {
+  return queryOptions({
+    queryKey: ["agents", "releases"],
+    queryFn: ({ signal }) => getAgentReleases(false, { signal }),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
   })
 }
 

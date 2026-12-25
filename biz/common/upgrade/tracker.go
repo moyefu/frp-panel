@@ -5,18 +5,20 @@ import (
 	"time"
 )
 
-// Tracker 在内存中保存每个节点最近一次远程升级的状态与下载进度。
+// Tracker 在内存中保存每个节点最近一次远程升级的状态、下载进度与运行环境。
 type Tracker struct {
-	mu      sync.RWMutex
-	entries map[string]Progress
-	now     func() time.Time
+	mu          sync.RWMutex
+	entries     map[string]Progress
+	runtimeEnvs map[string]RuntimeEnv
+	now         func() time.Time
 }
 
 // NewTracker 创建一个新的升级状态跟踪器。
 func NewTracker() *Tracker {
 	return &Tracker{
-		entries: make(map[string]Progress),
-		now:     time.Now,
+		entries:     make(map[string]Progress),
+		runtimeEnvs: make(map[string]RuntimeEnv),
+		now:         time.Now,
 	}
 }
 
@@ -130,6 +132,40 @@ func (t *Tracker) GetMany(agentIDs []string) map[string]Progress {
 	for _, id := range agentIDs {
 		if p, ok := t.entries[id]; ok {
 			out[id] = p
+		}
+	}
+	return out
+}
+
+// RecordRuntimeEnv 记录节点上报的运行环境信息。
+func (t *Tracker) RecordRuntimeEnv(agentID string, env RuntimeEnv) {
+	if agentID == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.runtimeEnvs == nil {
+		t.runtimeEnvs = make(map[string]RuntimeEnv)
+	}
+	t.runtimeEnvs[agentID] = env
+}
+
+// GetRuntimeEnv 查询单个节点的运行环境信息。
+func (t *Tracker) GetRuntimeEnv(agentID string) (RuntimeEnv, bool) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	env, ok := t.runtimeEnvs[agentID]
+	return env, ok
+}
+
+// GetManyRuntimeEnvs 批量查询多个节点的运行环境信息。
+func (t *Tracker) GetManyRuntimeEnvs(agentIDs []string) map[string]RuntimeEnv {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	out := make(map[string]RuntimeEnv, len(agentIDs))
+	for _, id := range agentIDs {
+		if env, ok := t.runtimeEnvs[id]; ok {
+			out[id] = env
 		}
 	}
 	return out

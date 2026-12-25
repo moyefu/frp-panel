@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/VaalaCat/frp-panel/defs"
@@ -236,6 +237,27 @@ func (m *workersManager) GetWorkerStatus(ctx *app.Context, id string) (defs.Work
 	return defs.WorkerStatus_Inactive, nil
 }
 
+func resolveWorkerdDownloadURL(customURL, arch, defaultArm64, defaultX8664 string, useProxy bool, githubProxyURL string) (string, error) {
+	if trimmed := strings.TrimSpace(customURL); trimmed != "" {
+		return trimmed, nil
+	}
+	var downloadUrl string
+	switch arch {
+	case "amd64":
+		downloadUrl = defaultX8664
+	case "arm64":
+		downloadUrl = defaultArm64
+	default:
+		return "", fmt.Errorf("unsupported arch: %s", arch)
+	}
+	if useProxy {
+		if proxy := strings.TrimRight(strings.TrimSpace(githubProxyURL), "/"); proxy != "" {
+			downloadUrl = proxy + "/" + strings.TrimLeft(downloadUrl, "/")
+		}
+	}
+	return downloadUrl, nil
+}
+
 func (m *workersManager) InstallWorkerd(ctx *app.Context, url string, installDir string) (string, error) {
 	arch := runtime.GOARCH
 	goos := runtime.GOOS
@@ -269,24 +291,16 @@ func (m *workersManager) InstallWorkerd(ctx *app.Context, url string, installDir
 		return "", fmt.Errorf("unsupported arch: %s", arch)
 	}
 
-	downloadUrl := ""
-	if len(url) > 0 {
-		downloadUrl = url
-	} else {
-		switch arch {
-		case "amd64":
-			downloadUrl = workerDownloadCfg.LinuxX8664
-		case "arm64":
-			downloadUrl = workerDownloadCfg.LinuxArm64
-		default:
-			return "", fmt.Errorf("unsupported arch: %s", arch)
-		}
-	}
-
-	if workerDownloadCfg.UseProxy {
-		if len(ctx.GetApp().GetConfig().App.GithubProxyUrl) > 0 {
-			downloadUrl = fmt.Sprintf("%s/%s", ctx.GetApp().GetConfig().App.GithubProxyUrl, downloadUrl)
-		}
+	downloadUrl, err := resolveWorkerdDownloadURL(
+		url,
+		arch,
+		workerDownloadCfg.LinuxArm64,
+		workerDownloadCfg.LinuxX8664,
+		workerDownloadCfg.UseProxy,
+		ctx.GetApp().GetConfig().App.GithubProxyUrl,
+	)
+	if err != nil {
+		return "", err
 	}
 
 	proxyUrl := ctx.GetApp().GetConfig().HTTP_PROXY

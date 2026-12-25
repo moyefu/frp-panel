@@ -17,6 +17,25 @@ import (
 
 const upgraderServiceName = "frpp-upgrader-v02"
 
+var detectRuntimeEnvFunc = DetectRuntimeEnv
+
+func checkServiceManagerSupport(goos string, restartService bool, serviceName string, env RuntimeEnv) error {
+	if goos != "linux" || !restartService || len(strings.TrimSpace(serviceName)) == 0 {
+		return nil
+	}
+	if env.HasServiceManager {
+		return nil
+	}
+	if env.IsContainer {
+		runtimeName := strings.TrimSpace(env.ContainerRuntime)
+		if runtimeName == "" {
+			runtimeName = "container"
+		}
+		return fmt.Errorf("running inside %s container without a system service manager: please update the container image instead, or disable restart_service / clear service_name to replace the binary in-place", runtimeName)
+	}
+	return fmt.Errorf("no supported system service manager (systemd/openrc) detected: disable restart_service or clear service_name to replace the binary without service control")
+}
+
 type StartResult struct {
 	Dispatched      bool
 	PlanPath        string
@@ -99,6 +118,9 @@ func StartWithResult(ctx context.Context, opt Options) (res StartResult, retErr 
 		return StartResult{}, err
 	}
 	currentDownloadURL = downloadURL
+	if err := checkServiceManagerSupport(runtime.GOOS, opt.RestartService, opt.ServiceName, detectRuntimeEnvFunc()); err != nil {
+		return StartResult{}, err
+	}
 	emit(Progress{Phase: PhaseStarting, DownloadURL: downloadURL})
 
 	logger.Logger(ctx).Infof("upgrade: executable=%s, target=%s, restart_service=%v, service_name=%s",

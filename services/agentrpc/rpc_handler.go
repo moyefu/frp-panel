@@ -2,16 +2,20 @@ package agentrpc
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
+	bizupgrade "github.com/VaalaCat/frp-panel/biz/common/upgrade"
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
 	"github.com/VaalaCat/frp-panel/utils/logger"
 	"github.com/google/uuid"
+	"github.com/imroc/req/v3"
 	"github.com/sourcegraph/conc"
 	"github.com/sourcegraph/conc/panics"
 	"github.com/sourcegraph/conc/pool"
@@ -139,6 +143,9 @@ func runAgentRPCAttempt(
 		}
 		return err
 	}
+	if appInstance != nil {
+		go reportAgentRuntimeEnv(attemptCtx, appInstance.GetConfig(), agentID, agentSecret)
+	}
 	if logManager := appInstance.GetStreamLogHookMgr(); logManager != nil {
 		if err := logManager.OpenHistory(); err != nil {
 			logger.Logger(attemptCtx).WithError(err).Warn("cannot open node log history; using live logs only")
@@ -161,6 +168,31 @@ func runAgentRPCAttempt(
 		return agentControlTimeoutError{err: err}
 	}
 	return err
+}
+
+// reportAgentRuntimeEnv 在注册建连后异步上报节点运行环境（容器/服务管理器信息）。
+func reportAgentRuntimeEnv(ctx context.Context, cfg conf.Config, agentID, agentSecret string) {
+	apiURL := strings.TrimRight(cfg.Agent.APIURL, "/")
+	if apiURL == "" || agentID == "" || agentSecret == "" {
+		return
+	}
+	client := req.C().SetTimeout(5 * time.Second)
+	client.SetTLSClientConfig(&tls.Config{
+		InsecureSkipVerify: cfg.Agent.TLSInsecureSkipVerify,
+		MinVersion:         tls.VersionTLS12,
+	})
+	payload := struct {
+		AgentID    string                `json:"agent_id"`
+		Secret     string                `json:"secret"`
+		RuntimeEnv bizupgrade.RuntimeEnv `json:"runtime_env"`
+	}{
+		AgentID:    agentID,
+		Secret:     agentSecret,
+		RuntimeEnv: bizupgrade.DetectRuntimeEnv(),
+	}
+	if _, err := client.R().SetContext(ctx).SetBodyJsonMarshal(payload).Post(apiURL + "/api/v2/agent/runtime-env"); err != nil {
+		logger.Logger(context.Background()).WithError(err).Debug("report agent runtime env failed")
+	}
 }
 
 // sendAgentRegistration 发送注册首包；此时尚未建立控制会话。

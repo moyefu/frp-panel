@@ -10,15 +10,17 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { InfoIcon, RefreshCwIcon, UploadIcon } from "lucide-react"
-import { getAgent, upgradeAgent } from "@/lib/api/agent"
+import { getAgent, getAgentReleases, upgradeAgent } from "@/lib/api/agent"
 import type { AgentUpgradePhase, AgentUpgradeProgress } from "@/lib/api/agent"
 import { $session, isSessionCurrent } from "@/lib/api/session"
 import { GetAgentRequest, UpgradeAgentRequest } from "@/lib/pb/api_agent"
 import type { AgentInfo } from "@/lib/pb/types_agent"
 import { getAgentConnectionStatus } from "@/lib/agent-connection"
+import { getContainerLabel } from "@/lib/agent-runtime"
 import {
   agentDetailOptions,
   agentMutationKey,
+  agentReleasesOptions,
   agentUpgradeMutationKey,
   agentUpgradeStatusOptions,
   agentStatusOptions,
@@ -39,6 +41,7 @@ import {
 import { RequestError } from "@/components/base/request-error"
 import { ResourceStatusBadge } from "@/components/base/status-badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -75,12 +78,15 @@ const textFieldLabels = {
   serviceName: "agentUpgrade.serviceName",
 } as const
 
+const CUSTOM_VERSION_VALUE = "__custom__"
+
 type AgentUpgradeDialogProps = {
   agents: AgentInfo[]
   open: boolean
   onOpenChange: (open: boolean) => void
   defaultGithubProxy?: string
   allowSelection?: boolean
+  initialVersion?: string
 }
 
 export function AgentUpgradeDialog(props: AgentUpgradeDialogProps) {
@@ -102,6 +108,7 @@ function AgentUpgradeForm({
   onOpenChange,
   defaultGithubProxy,
   allowSelection = false,
+  initialVersion,
 }: AgentUpgradeDialogProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -116,11 +123,13 @@ function AgentUpgradeForm({
   const sessionCurrent =
     session.user === sessionOrigin.user &&
     (!!sessionOrigin.user || session.token === sessionOrigin.token)
-  const [targets, setTargets] = useState<string[]>(
-    allowSelection ? [] : agents.map((agent) => agent.agentId)
+  const [targets, setTargets] = useState<string[]>(() =>
+    agents.map((agent) => agent.agentId)
   )
   const [source, setSource] = useState("release")
-  const [version, setVersion] = useState("latest")
+  const [versionDraft, setVersionDraft] = useState<string>()
+  const [customVersionSelected, setCustomVersionSelected] = useState(false)
+  const [refreshingReleases, setRefreshingReleases] = useState(false)
   const [downloadUrl, setDownloadUrl] = useState("")
   const [useGithubProxy, setUseGithubProxy] = useState(true)
   const [githubProxyDraft, setGithubProxy] = useState<string>()
@@ -133,7 +142,7 @@ function AgentUpgradeForm({
   const [httpProxy, setHttpProxy] = useState("")
   const [serviceName, setServiceName] = useState("frpp-agent-v02")
   const [backup, setBackup] = useState(true)
-  const [restartService, setRestartService] = useState(true)
+  const [restartServiceDraft, setRestartServiceDraft] = useState<boolean>()
   const [invalid, setInvalid] = useState<Record<string, string>>({})
   const [outcome, setOutcome] = useState<"accepted" | "uncertain">()
   const mutation = useMutation({
@@ -182,10 +191,80 @@ function AgentUpgradeForm({
   const upgradeStatus = useQuery(
     agentUpgradeStatusOptions(targets, sessionCurrent && targets.length > 0, true)
   )
+  const releasesQuery = useQuery(agentReleasesOptions(sessionCurrent))
   const progressByAgent = useMemo(
-    () => upgradeStatus.data ?? {},
-    [upgradeStatus.data]
+    () => upgradeStatus.data?.items ?? {},
+    [upgradeStatus.data?.items]
   )
+  const runtimeEnvByAgent = useMemo(
+    () => upgradeStatus.data?.runtimeEnvs ?? {},
+    [upgradeStatus.data?.runtimeEnvs]
+  )
+  const latestReleaseTag = releasesQuery.data?.latest_version
+  const defaultVersion = initialVersion || latestReleaseTag || "latest"
+  const version = versionDraft ?? defaultVersion
+  const versionSelectItems = useMemo(() => {
+    const items: Array<{ value: string; label: string }> = []
+    const seen = new Set<string>()
+    for (const rel of releasesQuery.data?.releases ?? []) {
+      const tag = rel.tag_name.trim()
+      if (!tag || seen.has(tag)) continue
+      seen.add(tag)
+      let label = tag
+      if (latestReleaseTag && tag === latestReleaseTag) {
+        label = `${tag} (${t("agentUpgrade.latestBadge")})`
+      } else if (rel.prerelease) {
+        label = `${tag} (${t("agentUpgrade.prereleaseBadge")})`
+      }
+      items.push({ value: tag, label })
+    }
+    if (!seen.has("latest")) {
+      seen.add("latest")
+      items.push({ value: "latest", label: "latest" })
+    }
+    if (initialVersion && !seen.has(initialVersion)) {
+      seen.add(initialVersion)
+      items.unshift({ value: initialVersion, label: initialVersion })
+    }
+    items.push({
+      value: CUSTOM_VERSION_VALUE,
+      label: t("agentUpgrade.customVersion"),
+    })
+    return items
+  }, [initialVersion, latestReleaseTag, releasesQuery.data?.releases, t])
+  const selectVersionValue =
+    customVersionSelected ||
+    !versionSelectItems.some(
+      (item) => item.value !== CUSTOM_VERSION_VALUE && item.value === version
+    )
+      ? CUSTOM_VERSION_VALUE
+      : version
+  const containerTargets = useMemo(
+    () => targets.filter((target) => runtimeEnvByAgent[target]?.is_container),
+    [runtimeEnvByAgent, targets]
+  )
+  const allLackServiceManager =
+    targets.length > 0 &&
+    targets.every(
+      (target) =>
+        runtimeEnvByAgent[target] &&
+        !runtimeEnvByAgent[target].has_service_manager
+    )
+  const restartService = restartServiceDraft ?? !allLackServiceManager
+  async function refreshReleases() {
+    if (refreshingReleases || !sessionCurrent) return
+    setRefreshingReleases(true)
+    try {
+      const fresh = await getAgentReleases(true)
+      if (isSessionCurrent(sessionOrigin)) {
+        client.setQueryData(["agents", "releases"], fresh)
+      }
+    } catch {
+      void releasesQuery.refetch()
+    } finally {
+      setRefreshingReleases(false)
+    }
+  }
   const prevSucceededRef = useRef<Set<string>>(new Set())
   useEffect(() => {
     let anyNewSuccess = false
@@ -381,6 +460,8 @@ function AgentUpgradeForm({
                     ? probe.data.version?.gitVersion
                     : undefined
                 const progress = progressByAgent[target]
+                const runtimeEnv = runtimeEnvByAgent[target]
+                const containerLabel = getContainerLabel(runtimeEnv, t)
                 return (
                   <li key={target} className="flex min-w-0 flex-col gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -390,6 +471,21 @@ function AgentUpgradeForm({
                             ?.name ||
                           target}
                       </span>
+                      {containerLabel && (
+                        <Badge variant="outline" className="text-ui">
+                          {containerLabel}
+                        </Badge>
+                      )}
+                      {!runtimeEnv?.is_container &&
+                        runtimeEnv &&
+                        !runtimeEnv.has_service_manager && (
+                          <Badge
+                            variant="outline"
+                            className="border-warning/40 bg-warning/10 text-warning text-ui"
+                          >
+                            {t("agent.runtime.noServiceManager")}
+                          </Badge>
+                        )}
                       <span>{reportedVersion || t("common.notReported")}</span>
                       <ResourceStatusBadge
                         status={getAgentConnectionStatus(
@@ -450,14 +546,82 @@ function AgentUpgradeForm({
               </SelectContent>
             </Select>
           </Field>
-          {source === "release"
-            ? textField("version", version, setVersion, "latest")
-            : textField(
-                "downloadUrl",
-                downloadUrl,
-                setDownloadUrl,
-                "https://example.com/frpp"
-              )}
+          {source === "release" ? (
+            <>
+              <Field data-disabled={locked}>
+                <div className="flex items-center justify-between gap-2">
+                  <FieldLabel className="text-ui" htmlFor={`${id}-versionSelect`}>
+                    {t("agentUpgrade.version")}
+                  </FieldLabel>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-2 text-xs"
+                    disabled={locked || refreshingReleases || releasesQuery.isFetching}
+                    onClick={() => void refreshReleases()}
+                  >
+                    <RefreshCwIcon
+                      className={`size-3 ${
+                        refreshingReleases || releasesQuery.isFetching
+                          ? "animate-spin"
+                          : ""
+                      }`}
+                    />
+                    {t("agentUpgrade.refreshReleases")}
+                  </Button>
+                </div>
+                <Select
+                  value={selectVersionValue}
+                  onValueChange={(value) => {
+                    if (value === CUSTOM_VERSION_VALUE) {
+                      setCustomVersionSelected(true)
+                      if (versionDraft === undefined) {
+                        setVersionDraft(defaultVersion)
+                      }
+                    } else if (value) {
+                      setCustomVersionSelected(false)
+                      setVersionDraft(value)
+                    }
+                  }}
+                  disabled={locked}
+                  items={versionSelectItems}
+                >
+                  <SelectTrigger id={`${id}-versionSelect`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {versionSelectItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                {releasesQuery.isError && (
+                  <FieldDescription className="text-ui text-warning">
+                    {t("agentUpgrade.releasesLoadFailed")}
+                  </FieldDescription>
+                )}
+              </Field>
+              {selectVersionValue === CUSTOM_VERSION_VALUE &&
+                textField(
+                  "version",
+                  version,
+                  (val) => setVersionDraft(val),
+                  "latest"
+                )}
+            </>
+          ) : (
+            textField(
+              "downloadUrl",
+              downloadUrl,
+              setDownloadUrl,
+              "https://example.com/frpp"
+            )
+          )}
           {source === "release" && (
             <>
               {(() => {
@@ -544,6 +708,17 @@ function AgentUpgradeForm({
           )}
         </ConfigurationLayout>
         <ConfigurationLayout title={t("agentUpgrade.serviceSettings")}>
+          {containerTargets.length > 0 && (
+            <Alert>
+              <InfoIcon />
+              <AlertTitle className="text-section">
+                {t("agentUpgrade.containerWarningTitle")}
+              </AlertTitle>
+              <AlertDescription className="text-ui">
+                {t("agentUpgrade.containerWarningDesc")}
+              </AlertDescription>
+            </Alert>
+          )}
           {textField(
             "serviceName",
             serviceName,
@@ -569,7 +744,7 @@ function AgentUpgradeForm({
               <Checkbox
                 id={`${id}-restart`}
                 checked={restartService}
-                onCheckedChange={setRestartService}
+                onCheckedChange={(checked) => setRestartServiceDraft(checked)}
                 disabled={locked}
               />
               <FieldLabel className="text-ui" htmlFor={`${id}-restart`}>

@@ -2,21 +2,78 @@ package agent
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
+	"strings"
+	"sync"
+	"time"
 
 	bizupgrade "github.com/VaalaCat/frp-panel/biz/common/upgrade"
+	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
 	"github.com/VaalaCat/frp-panel/utils/logger"
+	"github.com/imroc/req/v3"
 )
+
+type upgradeProgressReportPayload struct {
+	AgentID  string              `json:"agent_id"`
+	Secret   string              `json:"secret"`
+	Progress bizupgrade.Progress `json:"progress"`
+}
+
+func makeUpgradeProgressReporter(cfg conf.Config) func(bizupgrade.Progress) {
+	apiURL := strings.TrimRight(cfg.Agent.APIURL, "/")
+	if apiURL == "" || cfg.Agent.ID == "" || cfg.Agent.Secret == "" {
+		return nil
+	}
+	reportURL := apiURL + "/api/v2/agent/upgrade/report"
+	currentVersion := conf.GetVersion().GitVersion
+	client := req.C().SetTimeout(5 * time.Second)
+	client.SetTLSClientConfig(&tls.Config{
+		InsecureSkipVerify: cfg.Agent.TLSInsecureSkipVerify,
+		MinVersion:         tls.VersionTLS12,
+	})
+	var (
+		mu             sync.Mutex
+		lastSentAt     time.Time
+		lastSentPhase  bizupgrade.Phase
+	)
+	return func(p bizupgrade.Progress) {
+		now := time.Now()
+		mu.Lock()
+		isDownloadTick := p.Phase == bizupgrade.PhaseDownloading && lastSentPhase == bizupgrade.PhaseDownloading && p.Percent < 100
+		if isDownloadTick && now.Sub(lastSentAt) < time.Second {
+			mu.Unlock()
+			return
+		}
+		lastSentAt = now
+		lastSentPhase = p.Phase
+		mu.Unlock()
+
+		p.AgentID = cfg.Agent.ID
+		if p.PreviousVersion == "" {
+			p.PreviousVersion = currentVersion
+		}
+		payload := upgradeProgressReportPayload{
+			AgentID:  cfg.Agent.ID,
+			Secret:   cfg.Agent.Secret,
+			Progress: p,
+		}
+		if _, err := client.R().SetBodyJsonMarshal(payload).Post(reportURL); err != nil {
+			logger.Logger(context.Background()).WithError(err).Debug("report upgrade progress failed")
+		}
+	}
+}
 
 // UpgradeFrpp 收到 master 下发的升级指令后，异步执行升级并快速 ACK。
 // 说明：必须快速返回 response，避免 master 端 HTTP/RPC 长时间阻塞；
 //
 //	真正的 stop/restart 将由 upgrader service/worker 执行（会导致连接短暂断开，属于预期）。
 func UpgradeFrpp(ctx *app.Context, req *pb.UpgradeAgentRequest) (*pb.CommonResponse, error) {
-	if len(req.GetAgentIds()) != 1 || req.GetAgentIds()[0] != ctx.GetApp().GetConfig().Agent.ID {
+	cfg := ctx.GetApp().GetConfig()
+	if len(req.GetAgentIds()) != 1 || req.GetAgentIds()[0] != cfg.Agent.ID {
 		return nil, fmt.Errorf("upgrade agent identity mismatch")
 	}
 
@@ -46,6 +103,7 @@ func UpgradeFrpp(ctx *app.Context, req *pb.UpgradeAgentRequest) (*pb.CommonRespo
 		RestartService: restartService,
 		WorkDir:        req.GetWorkdir(),
 		ServiceArgs:    req.GetServiceArgs(),
+		OnProgress:     makeUpgradeProgressReporter(cfg),
 	}
 	if req.ServiceName == nil {
 		opts.ServiceName = defs.AgentServiceName

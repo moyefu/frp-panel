@@ -6,6 +6,7 @@ import {
   getAgent,
   getAgentMetrics,
   getAgentStatus,
+  getAgentUpgradeStatus,
   listAgents,
   startAgent,
   stopAgent,
@@ -119,6 +120,21 @@ export function agentStatusOptions(agentId: string, sessionId: string) {
 }
 
 export const agentUpgradeMutationKey = ["agents", "upgrade"] as const
+
+export function agentUpgradeStatusOptions(
+  agentIds: string[],
+  enabled: boolean,
+  fastPoll = false
+) {
+  const sorted = [...new Set(agentIds.filter(Boolean))].sort()
+  return queryOptions({
+    queryKey: ["agents", "upgradeStatus", sorted],
+    queryFn: ({ signal }) => getAgentUpgradeStatus(sorted, { signal }),
+    enabled: enabled && sorted.length > 0,
+    refetchInterval: enabled && sorted.length > 0 ? (fastPoll ? 2000 : 5000) : false,
+    staleTime: 1000,
+  })
+}
 
 export const agentCreateKey = ["agents", "create"] as const
 export const agentMutationKey = (agentId: string) =>

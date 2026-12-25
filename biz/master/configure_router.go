@@ -34,6 +34,7 @@ func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 
 	api := router.Group("/api", middleware.TraceID())
 	api.POST("/v2/agent/cert", app.Wrapper(appInstance, agent.GetAgentCert))
+	api.POST("/v2/agent/upgrade/report", agent.ReportAgentUpgradeProgress(appInstance))
 	api.POST("/v2/auth/login", app.Wrapper(appInstance, auth.LoginHandler))
 	api.POST("/v2/auth/register", app.Wrapper(appInstance, auth.RegisterHandler))
 	api.GET("/v2/auth/logout", auth.RemoveJWTHandler(appInstance))
@@ -53,6 +54,7 @@ func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 	agentRouter.POST("/list", app.Wrapper(appInstance, agent.ListAgents))
 	agentRouter.POST("/start", app.Wrapper(appInstance, agent.StartAgent))
 	agentRouter.POST("/upgrade", app.Wrapper(appInstance, agent.UpgradeAgent))
+	agentRouter.POST("/upgrade/status", agent.GetAgentUpgradeStatus(appInstance))
 	agentRouter.POST("/install_workerd", app.Wrapper(appInstance, agent.InstallAgentWorkerd))
 	agentRouter.POST("/stop", app.Wrapper(appInstance, agent.StopAgent))
 	v2.POST("/frp/traffic/history", app.Wrapper(appInstance, frpserver.GetFRPTraffic))

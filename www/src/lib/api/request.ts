@@ -269,3 +269,84 @@ export async function request<I extends object, O extends { status?: Status }>(
     setSessionToken(renewedToken)
   return result
 }
+
+export async function requestJSON<T>(
+  path: string,
+  method: "GET" | "POST",
+  body?: unknown,
+  options?: RequestOptions
+): Promise<T> {
+  const headers = new Headers({
+    Accept: "application/json",
+  })
+  if (method !== "GET" && body !== undefined)
+    headers.set("Content-Type", "application/json")
+  const sessionOrigin = $session.get()
+  const token = sessionOrigin.token
+  if (token) headers.set("Authorization", `Bearer ${token}`)
+  let response: Response
+  try {
+    response = await fetch(path, {
+      method,
+      headers,
+      credentials: "include",
+      signal: options?.signal,
+      body:
+        method !== "GET" && body !== undefined
+          ? JSON.stringify(body)
+          : undefined,
+    })
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error
+    throw new ApiError(
+      error instanceof Error ? error.message : "请求失败",
+      {
+        kind: "network",
+        localMessage:
+          error instanceof Error
+            ? undefined
+            : { key: "common.errors.requestFailed" },
+      },
+      error
+    )
+  }
+  const details = {
+    httpStatus: response.status,
+    requestId: response.headers.get("x-request-id") || undefined,
+    traceId:
+      response.headers.get("TraceID") ||
+      response.headers.get("x-trace-id") ||
+      undefined,
+  }
+  let json: { code?: number; msg?: string; message?: string; body?: T }
+  try {
+    json = (await response.json()) as typeof json
+    options?.signal?.throwIfAborted()
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error
+    throw new ApiError(
+      `HTTP ${response.status}: JSON 无法解析`,
+      {
+        ...details,
+        kind: response.status === 401 ? "unauthorized" : "decode",
+        localMessage: {
+          key: "common.errors.invalidJson",
+          values: { status: response.status },
+        },
+      },
+      error
+    )
+  }
+  if (!response.ok || json.code === 401) {
+    const unauthorized = response.status === 401 || json.code === 401
+    if (unauthorized && isSessionCurrent(sessionOrigin)) clearSession()
+    throw new ApiError(json.msg || json.message || `HTTP ${response.status}`, {
+      ...details,
+      kind: unauthorized ? "unauthorized" : "http",
+    })
+  }
+  const renewedToken = response.headers.get("x-set-authorization")
+  if (renewedToken && isSessionCurrent(sessionOrigin))
+    setSessionToken(renewedToken)
+  return (json.body ?? ({} as T)) as T
+}

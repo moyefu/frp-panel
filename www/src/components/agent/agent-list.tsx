@@ -1,5 +1,5 @@
 import { DataTableActions } from "@/components/base/data-table-actions"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useSearchParams } from "react-router"
 import { getReturnTarget } from "@/lib/return-path"
@@ -44,6 +44,7 @@ import {
   agentListOptions,
   agentMutationKey,
   agentUpgradeMutationKey,
+  agentUpgradeStatusOptions,
   agentMutationOptions,
 } from "@/lib/query/agent"
 import { AgentDesiredState } from "@/lib/pb/types_agent"
@@ -98,6 +99,24 @@ export function AgentList() {
     refetchInterval: visible ? 30_000 : false,
   })
   const nowMs = Math.max(agents.dataUpdatedAt, agents.errorUpdatedAt)
+  const visibleAgentIds = useMemo(
+    () => (agents.data?.agents ?? []).map((agent) => agent.agentId),
+    [agents.data?.agents]
+  )
+  const [hasActiveUpgrade, setHasActiveUpgrade] = useState(false)
+  const upgradeStatus = useQuery(
+    agentUpgradeStatusOptions(
+      visibleAgentIds,
+      visible && visibleAgentIds.length > 0,
+      hasActiveUpgrade
+    )
+  )
+  const activeFlag = Object.values(upgradeStatus.data ?? {}).some(
+    (item) => item.phase !== "succeeded" && item.phase !== "failed"
+  )
+  useEffect(() => {
+    setHasActiveUpgrade(activeFlag)
+  }, [activeFlag])
   const pending = agents.isPending || agents.isFetching
   // 有关键字时升级弹窗仍列出全部节点，所以只在确实没有节点时禁用
   const noNodes = agents.data?.total === 0n && !keyword
@@ -190,7 +209,31 @@ export function AgentList() {
     {
       id: "version",
       header: t("agent.detail.version"),
-      cell: (agent) => agent.connection?.programVersion || "—",
+      cell: (agent) => {
+        const progress = upgradeStatus.data?.[agent.agentId]
+        const activeOrFailed =
+          progress && progress.phase !== "succeeded"
+        return (
+          <div className="flex flex-col gap-0.5">
+            <span>{agent.connection?.programVersion || "—"}</span>
+            {activeOrFailed && (
+              <span
+                className={`text-[11px] ${
+                  progress.phase === "failed"
+                    ? "text-destructive"
+                    : "text-primary"
+                }`}
+                title={progress.error || undefined}
+              >
+                {t(`agentUpgrade.phases.${progress.phase}`)}
+                {progress.phase === "downloading" && progress.percent >= 0
+                  ? ` ${progress.percent}%`
+                  : ""}
+              </span>
+            )}
+          </div>
+        )
+      },
     },
     {
       id: "desiredState",

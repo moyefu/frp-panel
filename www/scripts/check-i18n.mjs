@@ -7,6 +7,7 @@ const dynamicKeys = [
   "agent.deploy.*",
   "agent.deploy.validation.*",
   "agent.tabs.*",
+  "agentUpgrade.phases.*",
   "entities.*.name",
   "entities.*.explanation",
   "entities.*.description",

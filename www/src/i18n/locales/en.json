@@ -337,7 +337,7 @@
       "architecture": "Architecture",
       "apiUrl": "Master API URL",
       "rpcUrl": "Master RPC URL",
-      "dockerImage": "Compatible image reference",
+      "dockerImage": "Container image",
       "binaryUrl": "Binary download URL for the selected system and architecture",
       "tls": "Use TLS for gRPC",
       "skipVerify": "Skip TLS certificate verification",
@@ -359,6 +359,7 @@
       "run": "Run existing binary",
       "binaryPath": "Binary file path",
       "binaryPathHint": "Enter a relative or absolute path to an existing file. Linux / macOS files must already be executable.",
+      "windowsPowerShellHint": "Run Windows commands in PowerShell.",
       "runHint": "Starts the existing program in the foreground. Keep the process running.",
       "runtimeSettings": "Program settings",
       "webSocketEndpoint": "Actual WebSocket endpoint: {{address}}"
@@ -1297,7 +1298,6 @@
     "directUrl": "Direct download URL",
     "version": "Version",
     "downloadUrl": "Download URL",
-    "useGithubProxy": "Use GitHub proxy",
     "githubProxyPreset": "GitHub download mirror",
     "githubProxy": "GitHub proxy URL (optional)",
     "httpProxy": "HTTP proxy URL (optional)",
@@ -1316,7 +1316,18 @@
     "uncertain": "Dispatch result is not fully confirmed",
     "uncertainHint": "Some nodes may already have accepted the request. Check versions, connection status and logs first. Dispatching again may trigger an upgrade twice.",
     "sessionChanged": "Your login identity changed. Close this dialog and open it again.",
-    "connectionChanged": "The connection for “{{name}}” changed or another operation is in progress. Refresh version and status before trying again."
+    "connectionChanged": "The connection for “{{name}}” changed or another operation is in progress. Refresh version and status before trying again.",
+    "phases": {
+      "dispatched": "Dispatched",
+      "starting": "Starting",
+      "downloading": "Downloading",
+      "staging": "Staging",
+      "verifying": "Verifying",
+      "replacing": "Replacing",
+      "restarting": "Restarting service",
+      "succeeded": "Upgraded",
+      "failed": "Upgrade failed"
+    }
   },
   "servicePlugin": {
     "title": "FRP plugin",
@@ -1363,6 +1374,7 @@
     "githubProxy": "GitHub download mirror",
     "githubProxyDirect": "None (Direct GitHub)",
     "githubProxyCustom": "Custom",
+    "revealYAML": "Show full YAML",
     "releaseHint": "Use latest or a release tag. For development builds, enter a download URL that matches the current version.",
     "installHint": "Linux / macOS requires sudo; run Windows commands in administrator PowerShell. The installation directory stores private configuration and starts the service.",
     "preferences": "Connection and download preferences",

@@ -13,6 +13,7 @@ import {
   FieldError,
 } from "@/components/ui/field"
 import { DangerZone } from "@/components/base/danger-zone"
+import { ConfigurationLayout } from "@/components/base/configuration-layout"
 import { RequestError } from "@/components/base/request-error"
 import { useMountedRef } from "@/hooks/use-mounted-ref"
 import { notifyFailure, notifySuccess } from "@/lib/notify"
@@ -90,86 +91,87 @@ export function AgentSettings({
   }
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <form onSubmit={(event) => void submitRename(event)} noValidate>
+      <ConfigurationLayout title={t("agent.columns.name")}>
+        <form onSubmit={(event) => void submitRename(event)} noValidate>
+          <FieldGroup>
+            <Field data-invalid={nameInvalid}>
+              <FieldLabel className="sr-only text-ui" htmlFor="agent-settings-name">
+                {t("agent.columns.name")}
+              </FieldLabel>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  id="agent-settings-name"
+                  className="min-w-0 flex-1 sm:max-w-sm"
+                  value={currentName}
+                  onChange={(event) => {
+                    setNameDraft(event.target.value)
+                    setNameInvalid(false)
+                    setRenameError(undefined)
+                  }}
+                  disabled={pending || !canMutate}
+                  aria-invalid={nameInvalid}
+                />
+                <Button
+                  type="submit"
+                  variant="outline"
+                  focusableWhenDisabled
+                  disabled={!canRename}
+                >
+                  {t("ingress.apply")}
+                </Button>
+              </div>
+              <FieldDescription className="text-ui">
+                {t("agent.settings.nameHint")}
+              </FieldDescription>
+              {nameInvalid && (
+                <FieldError className="text-ui">
+                  {t("agent.create.invalidName")}
+                </FieldError>
+              )}
+            </Field>
+          </FieldGroup>
+        </form>
+        {!!renameError && <RequestError error={renameError} />}
+      </ConfigurationLayout>
+      <ConfigurationLayout title={t("agent.settings.control")}>
         <FieldGroup>
-          <Field data-invalid={nameInvalid}>
-            <FieldLabel className="text-ui" htmlFor="agent-settings-name">
-              {t("agent.columns.name")}
-            </FieldLabel>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                id="agent-settings-name"
-                className="min-w-0 flex-1 sm:max-w-sm"
-                value={currentName}
-                onChange={(event) => {
-                  setNameDraft(event.target.value)
-                  setNameInvalid(false)
-                  setRenameError(undefined)
-                }}
-                disabled={pending || !canMutate}
-                aria-invalid={nameInvalid}
-              />
+          <Field>
+            <FieldDescription className="text-ui">
+              {t("agent.settings.controlHint")}
+            </FieldDescription>
+            <div className="flex flex-wrap gap-2">
               <Button
-                type="submit"
                 variant="outline"
                 focusableWhenDisabled
-                disabled={!canRename}
+                disabled={
+                  pending ||
+                  !canMutate ||
+                  agent.desiredState === AgentDesiredState.RUNNING
+                }
+                onClick={() => void change("start")}
               >
-                {t("ingress.apply")}
+                {t("agent.settings.start")}
+              </Button>
+              <Button
+                variant="outline"
+                focusableWhenDisabled
+                disabled={
+                  pending ||
+                  !canMutate ||
+                  agent.desiredState === AgentDesiredState.STOPPED
+                }
+                onClick={() => {
+                  setError(undefined)
+                  setStopping(true)
+                }}
+              >
+                {t("agent.settings.stop")}
               </Button>
             </div>
-            <FieldDescription className="text-ui">
-              {t("agent.settings.nameHint")}
-            </FieldDescription>
-            {nameInvalid && (
-              <FieldError className="text-ui">
-                {t("agent.create.invalidName")}
-              </FieldError>
-            )}
           </Field>
         </FieldGroup>
-      </form>
-      {!!renameError && <RequestError error={renameError} />}
-      <FieldGroup>
-        <Field>
-          <FieldLabel className="text-ui">
-            {t("agent.settings.control")}
-          </FieldLabel>
-          <FieldDescription className="text-ui">
-            {t("agent.settings.controlHint")}
-          </FieldDescription>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              focusableWhenDisabled
-              disabled={
-                pending ||
-                !canMutate ||
-                agent.desiredState === AgentDesiredState.RUNNING
-              }
-              onClick={() => void change("start")}
-            >
-              {t("agent.settings.start")}
-            </Button>
-            <Button
-              variant="outline"
-              focusableWhenDisabled
-              disabled={
-                pending ||
-                !canMutate ||
-                agent.desiredState === AgentDesiredState.STOPPED
-              }
-              onClick={() => {
-                setError(undefined)
-                setStopping(true)
-              }}
-            >
-              {t("agent.settings.stop")}
-            </Button>
-          </div>
-        </Field>
-      </FieldGroup>
-      {!!error && !stopping && <RequestError error={error} />}
+        {!!error && !stopping && <RequestError error={error} />}
+      </ConfigurationLayout>
       <DangerZone
         description={t("agent.settings.deleteHint")}
         actionLabel={t("agent.settings.delete")}

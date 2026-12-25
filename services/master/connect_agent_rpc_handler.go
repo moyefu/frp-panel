@@ -4,6 +4,7 @@ import (
 	"io"
 	"time"
 
+	bizupgrade "github.com/VaalaCat/frp-panel/biz/common/upgrade"
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
@@ -43,6 +44,7 @@ func (s *server) Connect(stream pb.Master_ConnectServer) error {
 		return err
 	}
 	defer connections.RemoveIfCurrent(connector.AgentID, connector)
+	bizupgrade.DefaultTracker().OnAgentReconnected(connector.AgentID, connector.ProgramVersion)
 	// 3. 记录有效控制 IP 和注册时间，同时确认身份仍存在。
 	var remoteIP string
 	if ip := geoip.ParseRemoteIP(rpc.ConnectorAddr(connector)); ip.IsValid() {

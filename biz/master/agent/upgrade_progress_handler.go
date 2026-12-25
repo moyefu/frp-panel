@@ -1,0 +1,85 @@
+package agent
+
+import (
+	"crypto/subtle"
+	"encoding/json"
+	"io"
+	"net/http"
+
+	bizupgrade "github.com/VaalaCat/frp-panel/biz/common/upgrade"
+	"github.com/VaalaCat/frp-panel/common"
+	"github.com/VaalaCat/frp-panel/services/app"
+	"github.com/VaalaCat/frp-panel/services/dao"
+	"github.com/gin-gonic/gin"
+)
+
+const maxUpgradeReportBodyBytes = 16 * 1024
+
+type upgradeReportBody struct {
+	AgentID  string              `json:"agent_id"`
+	Secret   string              `json:"secret"`
+	Progress bizupgrade.Progress `json:"progress"`
+}
+
+type upgradeStatusRequest struct {
+	AgentIDs []string `json:"agent_ids"`
+}
+
+// ReportAgentUpgradeProgress 接收节点上报的远程升级阶段与下载进度（使用节点 ID + Secret 鉴权）。
+func ReportAgentUpgradeProgress(appInstance app.Application) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		limited := io.LimitReader(c.Request.Body, maxUpgradeReportBodyBytes+1)
+		raw, err := io.ReadAll(limited)
+		if err != nil || len(raw) > maxUpgradeReportBodyBytes {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid upgrade report body"})
+			return
+		}
+		var body upgradeReportBody
+		if err := json.Unmarshal(raw, &body); err != nil || body.AgentID == "" || body.Secret == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid upgrade report payload"})
+			return
+		}
+		ctx := app.NewContext(c.Request.Context(), appInstance)
+		record, err := dao.NewQuery(ctx).GetAgentForAuthentication(body.AgentID)
+		if err != nil || subtle.ConstantTimeCompare([]byte(record.Secret), []byte(body.Secret)) != 1 {
+			c.JSON(http.StatusUnauthorized, gin.H{"code": 401, "msg": "invalid agent credential"})
+			return
+		}
+		bizupgrade.DefaultTracker().RecordReport(body.AgentID, body.Progress)
+		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "ok"})
+	}
+}
+
+// GetAgentUpgradeStatus 查询当前用户所属节点的最近一次远程升级状态与下载进度。
+func GetAgentUpgradeStatus(appInstance app.Application) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req upgradeStatusRequest
+		if err := c.ShouldBindJSON(&req); err != nil || len(req.AgentIDs) == 0 || len(req.AgentIDs) > 100 {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "1 to 100 agent_ids required"})
+			return
+		}
+		ctx := app.NewContext(c, appInstance)
+		user := common.GetUserInfo(ctx)
+		if user == nil || !user.Valid() {
+			c.JSON(http.StatusUnauthorized, gin.H{"code": 401, "msg": "invalid user"})
+			return
+		}
+		q := dao.NewQuery(ctx)
+		owned := make([]string, 0, len(req.AgentIDs))
+		seen := make(map[string]struct{}, len(req.AgentIDs))
+		for _, id := range req.AgentIDs {
+			if id == "" {
+				continue
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			if _, err := q.GetAgent(user, id); err == nil {
+				owned = append(owned, id)
+			}
+		}
+		items := bizupgrade.DefaultTracker().GetMany(owned)
+		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "success", "body": gin.H{"items": items}})
+	}
+}

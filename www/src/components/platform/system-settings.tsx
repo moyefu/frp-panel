@@ -176,6 +176,7 @@ export function SystemSettings({ userId }: { userId: string }) {
                 id="geoip-db-url"
                 type="url"
                 value={geoipDBURL}
+                placeholder="https://example.com/GeoLite2-City.mmdb.gz"
                 disabled={disabled}
                 aria-describedby="geoip-db-url-description"
                 onChange={(event) => {

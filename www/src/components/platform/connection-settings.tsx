@@ -205,69 +205,71 @@ export function ConnectionSettings() {
                 platform.data?.githubProxyUrl || t("connectionSettings.direct"),
             })}
           </FieldDescription>
-          {(() => {
-            const matched = matchGithubProxyPreset(draft.githubProxyUrl)
-            const presetItems = [
-              ...GITHUB_PROXY_PRESETS.map((preset) => ({
-                value: preset.url,
-                label: preset.label,
-              })),
-              {
-                value: GITHUB_PROXY_DIRECT,
-                label: t("agentAccess.githubProxyDirect"),
-              },
-              ...(matched === GITHUB_PROXY_CUSTOM
-                ? [
-                    {
-                      value: GITHUB_PROXY_CUSTOM,
-                      label: t("agentAccess.githubProxyCustom"),
-                    },
-                  ]
-                : []),
-            ]
-            return (
-              <Field data-disabled={draft.useServerGithubProxy}>
-                <FieldLabel
-                  className="text-ui"
-                  htmlFor="connection-github-proxy-preset"
-                >
-                  {t("connectionSettings.githubProxyPreset")}
-                </FieldLabel>
-                <Select
-                  value={matched}
-                  disabled={draft.useServerGithubProxy}
-                  items={presetItems}
-                  onValueChange={(value) => {
-                    if (value === GITHUB_PROXY_DIRECT) {
-                      setDraft({ ...draft, githubProxyUrl: "" })
-                    } else if (value && value !== GITHUB_PROXY_CUSTOM) {
-                      setDraft({ ...draft, githubProxyUrl: value })
-                    } else return
-                    setSaved(false)
-                    setError(undefined)
-                  }}
-                >
-                  <SelectTrigger
-                    id="connection-github-proxy-preset"
-                    className="w-full"
-                    aria-label={t("connectionSettings.githubProxyPreset")}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {presetItems.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-            )
-          })()}
-          {renderAddressField("githubProxyUrl")}
+          {!draft.useServerGithubProxy &&
+            (() => {
+              const matched = matchGithubProxyPreset(draft.githubProxyUrl)
+              const presetItems = [
+                ...GITHUB_PROXY_PRESETS.map((preset) => ({
+                  value: preset.url,
+                  label: preset.label,
+                })),
+                {
+                  value: GITHUB_PROXY_DIRECT,
+                  label: t("agentAccess.githubProxyDirect"),
+                },
+                ...(matched === GITHUB_PROXY_CUSTOM
+                  ? [
+                      {
+                        value: GITHUB_PROXY_CUSTOM,
+                        label: t("agentAccess.githubProxyCustom"),
+                      },
+                    ]
+                  : []),
+              ]
+              return (
+                <>
+                  <Field>
+                    <FieldLabel
+                      className="text-ui"
+                      htmlFor="connection-github-proxy-preset"
+                    >
+                      {t("connectionSettings.githubProxyPreset")}
+                    </FieldLabel>
+                    <Select
+                      value={matched}
+                      items={presetItems}
+                      onValueChange={(value) => {
+                        if (value === GITHUB_PROXY_DIRECT) {
+                          setDraft({ ...draft, githubProxyUrl: "" })
+                        } else if (value && value !== GITHUB_PROXY_CUSTOM) {
+                          setDraft({ ...draft, githubProxyUrl: value })
+                        } else return
+                        setSaved(false)
+                        setError(undefined)
+                      }}
+                    >
+                      <SelectTrigger
+                        id="connection-github-proxy-preset"
+                        className="w-full"
+                        aria-label={t("connectionSettings.githubProxyPreset")}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {presetItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  {renderAddressField("githubProxyUrl")}
+                </>
+              )
+            })()}
         </ConfigurationLayout>
         {!!error && <RequestError error={error} />}
         {saved && (

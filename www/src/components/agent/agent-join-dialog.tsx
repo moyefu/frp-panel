@@ -58,7 +58,7 @@ export function AgentJoinDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto text-body sm:max-w-2xl">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden text-body sm:max-w-2xl">
         {open && <AgentJoinForm onClose={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -184,6 +184,7 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
           {t("agentAccess.joinHint")}
         </DialogDescription>
       </DialogHeader>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
       <FieldGroup>
         <Field>
           <FieldLabel className="text-ui">
@@ -323,7 +324,13 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
             variant="outline"
             onClick={() => setRevealed((value) => !value)}
           >
-            {t(revealed ? "agent.deploy.hide" : "agent.deploy.reveal")}
+            {t(
+              revealed
+                ? "agent.deploy.hide"
+                : isKubernetes
+                  ? "agentAccess.revealYAML"
+                  : "agent.deploy.reveal"
+            )}
           </Button>
           <CodeBlock
             value={command.command}
@@ -335,9 +342,15 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
             }
             copyLabel={t("agent.deploy.copy")}
           />
+          {target === "windows" && (
+            <p className="text-ui color-muted">
+              {t("agent.deploy.windowsPowerShellHint")}
+            </p>
+          )}
           <p className="text-ui color-muted">{t("agentAccess.joinSaved")}</p>
         </div>
       )}
+      </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           {t("common.actions.cancel")}

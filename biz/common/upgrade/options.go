@@ -34,6 +34,9 @@ type Options struct {
 
 	// ServiceArgs 透传给 utils.ControlSystemService（参考 cmd/frpp/shared/cmd.go）
 	ServiceArgs []string
+
+	// OnProgress 可选的升级进度回调（仅进程内使用，不序列化到 plan.json）
+	OnProgress func(Progress) `json:"-"`
 }
 
 

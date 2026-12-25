@@ -29,10 +29,38 @@ func Start(ctx context.Context, opt Options) error {
 	return err
 }
 
-func StartWithResult(ctx context.Context, opt Options) (StartResult, error) {
+func StartWithResult(ctx context.Context, opt Options) (res StartResult, retErr error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+
+	startedAt := time.Now().UnixMilli()
+	var currentDownloadURL string
+	emit := func(p Progress) {
+		if opt.OnProgress == nil {
+			return
+		}
+		if p.TargetVersion == "" {
+			p.TargetVersion = strings.TrimSpace(opt.Version)
+		}
+		if p.DownloadURL == "" {
+			p.DownloadURL = currentDownloadURL
+		}
+		if p.StartedAtMs == 0 {
+			p.StartedAtMs = startedAt
+		}
+		p.UpdatedAtMs = time.Now().UnixMilli()
+		opt.OnProgress(p)
+	}
+	defer func() {
+		if retErr != nil {
+			emit(Progress{
+				Phase:        PhaseFailed,
+				Error:        retErr.Error(),
+				FinishedAtMs: time.Now().UnixMilli(),
+			})
+		}
+	}()
 
 	// 关键诊断信息：帮助确认“到底执行的是哪个 frp-panel 二进制”
 	exePath, _ := os.Executable()
@@ -70,16 +98,46 @@ func StartWithResult(ctx context.Context, opt Options) (StartResult, error) {
 	if err != nil {
 		return StartResult{}, err
 	}
+	currentDownloadURL = downloadURL
+	emit(Progress{Phase: PhaseStarting, DownloadURL: downloadURL})
 
 	logger.Logger(ctx).Infof("upgrade: executable=%s, target=%s, restart_service=%v, service_name=%s",
 		realExe, opt.TargetPath, opt.RestartService, strings.TrimSpace(opt.ServiceName))
 	logger.Logger(ctx).Infof("upgrade: downloading version [%s], url: %s", opt.Version, downloadURL)
-	tmpPath, err := utils.DownloadFile(ctx, downloadURL, strings.TrimSpace(opt.HTTPProxy))
+	downloadStart := time.Now()
+	var lastEmit time.Time
+	tmpPath, err := utils.DownloadFileWithProgress(ctx, downloadURL, strings.TrimSpace(opt.HTTPProxy), func(downloaded, total int64) {
+		now := time.Now()
+		final := total > 0 && downloaded >= total
+		if !final && !lastEmit.IsZero() && now.Sub(lastEmit) < 400*time.Millisecond {
+			return
+		}
+		lastEmit = now
+		percent := -1
+		if total > 0 {
+			percent = int((downloaded * 100) / total)
+			if percent > 100 {
+				percent = 100
+			}
+		}
+		var speed int64
+		if elapsed := now.Sub(downloadStart).Seconds(); elapsed > 0.1 {
+			speed = int64(float64(downloaded) / elapsed)
+		}
+		emit(Progress{
+			Phase:            PhaseDownloading,
+			DownloadedBytes:  downloaded,
+			TotalBytes:       total,
+			SpeedBytesPerSec: speed,
+			Percent:          percent,
+		})
+	})
 	if err != nil {
 		return StartResult{}, fmt.Errorf("download failed: %w", err)
 	}
 
 	// stage 到目标目录附近，避免跨文件系统 rename 问题
+	emit(Progress{Phase: PhaseStaging, Percent: 100})
 	staged := stagePathForTarget(opt.TargetPath)
 	_ = os.Remove(staged)
 	if err := copyFile(tmpPath, staged, 0755); err != nil {
@@ -87,6 +145,7 @@ func StartWithResult(ctx context.Context, opt Options) (StartResult, error) {
 	}
 	_ = os.Chmod(staged, 0755)
 
+	emit(Progress{Phase: PhaseVerifying, Percent: 100})
 	if err := verifyBinary(staged); err != nil {
 		_ = os.Remove(staged)
 		return StartResult{}, err
@@ -100,6 +159,7 @@ func StartWithResult(ctx context.Context, opt Options) (StartResult, error) {
 			return StartResult{}, err
 		}
 		logger.Logger(ctx).Infof("upgrade: plan created at %s, dispatching upgrader service: %s", planPath, upgraderServiceName)
+		emit(Progress{Phase: PhaseRestarting, Percent: 100})
 
 		if err := ensureUpgraderService(ctx, planPath); err != nil {
 			return StartResult{}, err
@@ -114,6 +174,7 @@ func StartWithResult(ctx context.Context, opt Options) (StartResult, error) {
 		if err != nil {
 			return StartResult{}, err
 		}
+		emit(Progress{Phase: PhaseRestarting, Percent: 100})
 		// 让 worker 复用已 stage 的文件：约定 staged 固定为 targetPath+".new"
 		if err := spawnWorker(mustExecutablePath(), planPath); err != nil {
 			return StartResult{}, fmt.Errorf("start upgrade worker failed: %w", err)
@@ -123,6 +184,7 @@ func StartWithResult(ctx context.Context, opt Options) (StartResult, error) {
 	}
 
 	// 非 Windows：当前进程可以继续运行，替换不会影响当前运行实例
+	emit(Progress{Phase: PhaseReplacing, Percent: 100})
 	var backupPath string
 	if opt.Backup {
 		backupPath, err = backupExisting(opt.TargetPath)
@@ -143,10 +205,12 @@ func StartWithResult(ctx context.Context, opt Options) (StartResult, error) {
 
 	if opt.RestartService && len(strings.TrimSpace(opt.ServiceName)) > 0 {
 		logger.Logger(ctx).Infof("upgrade: restarting service: %s", opt.ServiceName)
+		emit(Progress{Phase: PhaseRestarting, Percent: 100})
 		res, err := restartUpgradedService(ctx, opt)
 		if err != nil {
 			// 二进制已经替换成功，这里的重启失败不应导致整体 upgrade 失败（尤其是非 root 场景）
 			logger.Logger(ctx).WithError(err).Warnf("restart service failed, please restart manually or run with sudo: %s", opt.ServiceName)
+			emit(Progress{Phase: PhaseSucceeded, Percent: 100, Message: err.Error(), FinishedAtMs: time.Now().UnixMilli()})
 			return StartResult{}, nil
 		}
 		if res.Dispatched {
@@ -154,6 +218,7 @@ func StartWithResult(ctx context.Context, opt Options) (StartResult, error) {
 		}
 	}
 
+	emit(Progress{Phase: PhaseSucceeded, Percent: 100, FinishedAtMs: time.Now().UnixMilli()})
 	return StartResult{Dispatched: false, PlanPath: "", UpgraderService: ""}, nil
 }
 

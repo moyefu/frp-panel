@@ -1,4 +1,4 @@
-import { request } from "./request"
+import { request, requestJSON } from "./request"
 import type { RequestOptions } from "./request"
 import {
   CreateAgentRequest,
@@ -148,6 +148,50 @@ export function upgradeAgent(
     req,
     options
   )
+}
+
+export type AgentUpgradePhase =
+  | "dispatched"
+  | "starting"
+  | "downloading"
+  | "staging"
+  | "verifying"
+  | "replacing"
+  | "restarting"
+  | "succeeded"
+  | "failed"
+
+export type AgentUpgradeProgress = {
+  agent_id: string
+  phase: AgentUpgradePhase
+  previous_version?: string
+  target_version?: string
+  current_version?: string
+  download_url?: string
+  downloaded_bytes?: number
+  total_bytes?: number
+  speed_bytes_per_sec?: number
+  percent: number
+  message?: string
+  error?: string
+  started_at_ms?: number
+  updated_at_ms?: number
+  finished_at_ms?: number
+}
+
+export async function getAgentUpgradeStatus(
+  agentIds: string[],
+  options?: RequestOptions
+): Promise<Record<string, AgentUpgradeProgress>> {
+  const unique = [...new Set(agentIds.filter(Boolean))].slice(0, 100)
+  if (!unique.length) return {}
+  const body = await requestJSON<{ items?: Record<string, AgentUpgradeProgress> }>(
+    "/api/v2/agent/upgrade/status",
+    "POST",
+    { agent_ids: unique },
+    options
+  )
+  return body.items ?? {}
 }
 
 export function installAgentWorkerd(

@@ -337,7 +337,7 @@
       "architecture": "架构",
       "apiUrl": "Master API 地址",
       "rpcUrl": "Master RPC 地址",
-      "dockerImage": "兼容的镜像引用",
+      "dockerImage": "容器镜像",
       "binaryUrl": "所选系统与架构的二进制下载地址",
       "tls": "gRPC 使用 TLS",
       "skipVerify": "跳过 TLS 证书验证",
@@ -359,6 +359,7 @@
       "run": "直接运行",
       "binaryPath": "二进制文件路径",
       "binaryPathHint": "填写现有文件的相对或绝对路径；Linux / macOS 文件需已有执行权限。",
+      "windowsPowerShellHint": "Windows 命令请在 PowerShell 中执行。",
       "runHint": "直接在前台启动现有程序，进程需要持续运行。",
       "runtimeSettings": "程序参数",
       "webSocketEndpoint": "实际 WebSocket 端点：{{address}}"
@@ -1292,7 +1293,6 @@
     "directUrl": "指定下载地址",
     "version": "版本",
     "downloadUrl": "下载地址",
-    "useGithubProxy": "使用 GitHub 代理",
     "githubProxyPreset": "GitHub 下载加速",
     "githubProxy": "GitHub 代理地址（可选）",
     "httpProxy": "HTTP 代理地址（可选）",
@@ -1311,7 +1311,18 @@
     "uncertain": "本次下发结果未完全确认",
     "uncertainHint": "部分节点可能已受理。请先核对版本、连接状态与日志；再次下发可能重复触发升级。",
     "sessionChanged": "登录身份已变化，请关闭弹窗后重新操作。",
-    "connectionChanged": "节点「{{name}}」的连接已变化或正在执行其他操作，请刷新版本与状态后重试。"
+    "connectionChanged": "节点「{{name}}」的连接已变化或正在执行其他操作，请刷新版本与状态后重试。",
+    "phases": {
+      "dispatched": "已下发",
+      "starting": "准备中",
+      "downloading": "下载中",
+      "staging": "写入临时文件",
+      "verifying": "校验中",
+      "replacing": "替换程序中",
+      "restarting": "重启服务中",
+      "succeeded": "升级完成",
+      "failed": "升级失败"
+    }
   },
   "servicePlugin": {
     "title": "FRP 插件",
@@ -1358,6 +1369,7 @@
     "githubProxy": "GitHub 下载加速",
     "githubProxyDirect": "无（直连 GitHub）",
     "githubProxyCustom": "自定义",
+    "revealYAML": "查看完整 YAML",
     "releaseHint": "使用 latest 或版本标签。开发版请填写匹配当前版本的下载地址。",
     "installHint": "Linux / macOS 需要 sudo；Windows 请在管理员 PowerShell 中执行。安装目录保存私密配置并启动服务。",
     "preferences": "连接与下载偏好",

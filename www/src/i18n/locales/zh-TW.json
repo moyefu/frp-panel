@@ -337,7 +337,7 @@
       "architecture": "架構",
       "apiUrl": "Master API 位址",
       "rpcUrl": "Master RPC 位址",
-      "dockerImage": "相容的映像參照",
+      "dockerImage": "容器映像檔",
       "binaryUrl": "所選系統與架構的二進位下載位址",
       "tls": "gRPC 使用 TLS",
       "skipVerify": "略過 TLS 憑證驗證",
@@ -359,6 +359,7 @@
       "run": "直接執行",
       "binaryPath": "二進位檔案路徑",
       "binaryPathHint": "填入現有檔案的相對或絕對路徑；Linux / macOS 檔案需已有執行權限。",
+      "windowsPowerShellHint": "Windows 命令請在 PowerShell 中執行。",
       "runHint": "直接在前景啟動現有程式，程序需要持續執行。",
       "runtimeSettings": "程式參數",
       "webSocketEndpoint": "實際 WebSocket 端點：{{address}}"
@@ -1292,7 +1293,6 @@
     "directUrl": "指定下載網址",
     "version": "版本",
     "downloadUrl": "下載網址",
-    "useGithubProxy": "使用 GitHub 代理",
     "githubProxyPreset": "GitHub 下載加速",
     "githubProxy": "GitHub 代理網址（選填）",
     "httpProxy": "HTTP 代理網址（選填）",
@@ -1311,7 +1311,18 @@
     "uncertain": "本次下發結果尚未完全確認",
     "uncertainHint": "部分節點可能已受理。請先核對版本、連線狀態與日誌；再次下發可能重複觸發升級。",
     "sessionChanged": "登入身分已變更，請關閉彈窗後重新操作。",
-    "connectionChanged": "節點「{{name}}」的連線已變更或正在執行其他操作，請重新整理版本與狀態後重試。"
+    "connectionChanged": "節點「{{name}}」的連線已變更或正在執行其他操作，請重新整理版本與狀態後重試。",
+    "phases": {
+      "dispatched": "已下發",
+      "starting": "準備中",
+      "downloading": "下載中",
+      "staging": "寫入暫存檔",
+      "verifying": "驗證中",
+      "replacing": "替換程式中",
+      "restarting": "重新啟動服務中",
+      "succeeded": "升級完成",
+      "failed": "升級失敗"
+    }
   },
   "servicePlugin": {
     "title": "FRP 外掛",
@@ -1358,6 +1369,7 @@
     "githubProxy": "GitHub 下載加速",
     "githubProxyDirect": "無（直連 GitHub）",
     "githubProxyCustom": "自訂",
+    "revealYAML": "查看完整 YAML",
     "releaseHint": "使用 latest 或版本標籤。開發版請填寫符合目前版本的下載位址。",
     "installHint": "Linux / macOS 需要 sudo；Windows 請在管理員 PowerShell 中執行。安裝目錄保存私密設定並啟動服務。",
     "preferences": "連線與下載偏好",

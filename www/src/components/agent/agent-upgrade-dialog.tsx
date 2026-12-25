@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { useStore } from "@nanostores/react"
 import { useTranslation } from "react-i18next"
@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-query"
 import { InfoIcon, RefreshCwIcon, UploadIcon } from "lucide-react"
 import { getAgent, upgradeAgent } from "@/lib/api/agent"
+import type { AgentUpgradePhase, AgentUpgradeProgress } from "@/lib/api/agent"
 import { $session, isSessionCurrent } from "@/lib/api/session"
 import { GetAgentRequest, UpgradeAgentRequest } from "@/lib/pb/api_agent"
 import type { AgentInfo } from "@/lib/pb/types_agent"
@@ -19,6 +20,7 @@ import {
   agentDetailOptions,
   agentMutationKey,
   agentUpgradeMutationKey,
+  agentUpgradeStatusOptions,
   agentStatusOptions,
 } from "@/lib/query/agent"
 import { ConfigurationLayout } from "@/components/base/configuration-layout"
@@ -123,6 +125,11 @@ function AgentUpgradeForm({
   const [useGithubProxy, setUseGithubProxy] = useState(true)
   const [githubProxyDraft, setGithubProxy] = useState<string>()
   const githubProxy = githubProxyDraft ?? defaultGithubProxy ?? proxyDefault
+  const [customProxySelected, setCustomProxySelected] = useState(
+    () =>
+      matchGithubProxyPreset(defaultGithubProxy ?? proxyDefault) ===
+      GITHUB_PROXY_CUSTOM
+  )
   const [httpProxy, setHttpProxy] = useState("")
   const [serviceName, setServiceName] = useState("frpp-agent-v02")
   const [backup, setBackup] = useState(true)
@@ -172,7 +179,35 @@ function AgentUpgradeForm({
     },
   })
   const busy = useIsMutating({ mutationKey: agentUpgradeMutationKey }) > 0
-  const locked = busy || outcome === "accepted" || !sessionCurrent
+  const upgradeStatus = useQuery(
+    agentUpgradeStatusOptions(targets, sessionCurrent && targets.length > 0, true)
+  )
+  const progressByAgent = upgradeStatus.data ?? {}
+  const prevSucceededRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    let anyNewSuccess = false
+    for (const target of targets) {
+      const p = progressByAgent[target]
+      if (p?.phase === "succeeded" && !prevSucceededRef.current.has(target)) {
+        prevSucceededRef.current.add(target)
+        anyNewSuccess = true
+      } else if (p && p.phase !== "succeeded") {
+        prevSucceededRef.current.delete(target)
+      }
+    }
+    if (anyNewSuccess) {
+      void client.invalidateQueries({ queryKey: ["agents"] })
+    }
+  }, [client, progressByAgent, targets])
+  const allTargetsTerminal =
+    targets.length > 0 &&
+    targets.every((id) => {
+      const phase = progressByAgent[id]?.phase
+      return phase === "succeeded" || phase === "failed"
+    })
+  const locked =
+    busy || (outcome === "accepted" && !allTargetsTerminal) || !sessionCurrent
+  const canSubmitAgain = outcome === "accepted" && allTargetsTerminal
   const records = useQueries({
     queries: targets.map((agentId) => ({
       ...agentDetailOptions(agentId),
@@ -286,7 +321,7 @@ function AgentUpgradeForm({
   }
   return (
     <DialogContent
-      className="max-h-[calc(100dvh-2rem)] overflow-y-auto text-body sm:max-w-2xl"
+      className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden text-body sm:max-w-2xl"
       showCloseButton={!busy}
     >
       <DialogHeader>
@@ -300,7 +335,7 @@ function AgentUpgradeForm({
       <form
         id={id}
         onSubmit={submit}
-        className="flex min-w-0 flex-col gap-4"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
         noValidate
       >
         <ConfigurationLayout title={t("agentUpgrade.nodes")}>
@@ -342,6 +377,7 @@ function AgentUpgradeForm({
                   probe.data.connection?.sessionId === connection.sessionId
                     ? probe.data.version?.gitVersion
                     : undefined
+                const progress = progressByAgent[target]
                 return (
                   <li key={target} className="flex min-w-0 flex-col gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -358,6 +394,9 @@ function AgentUpgradeForm({
                         )}
                       />
                     </div>
+                    {progress && (
+                      <UpgradeProgressRow progress={progress} />
+                    )}
                     {!!record.error && (
                       <RequestError
                         error={record.error}
@@ -421,7 +460,9 @@ function AgentUpgradeForm({
               {(() => {
                 const matched = !useGithubProxy
                   ? GITHUB_PROXY_DIRECT
-                  : matchGithubProxyPreset(githubProxy)
+                  : customProxySelected
+                    ? GITHUB_PROXY_CUSTOM
+                    : matchGithubProxyPreset(githubProxy)
                 const presetItems = [
                   ...GITHUB_PROXY_PRESETS.map((preset) => ({
                     value: preset.url,
@@ -431,14 +472,10 @@ function AgentUpgradeForm({
                     value: GITHUB_PROXY_DIRECT,
                     label: t("agentAccess.githubProxyDirect"),
                   },
-                  ...(matched === GITHUB_PROXY_CUSTOM
-                    ? [
-                        {
-                          value: GITHUB_PROXY_CUSTOM,
-                          label: t("agentAccess.githubProxyCustom"),
-                        },
-                      ]
-                    : []),
+                  {
+                    value: GITHUB_PROXY_CUSTOM,
+                    label: t("agentAccess.githubProxyCustom"),
+                  },
                 ]
                 return (
                   <Field data-disabled={locked}>
@@ -453,11 +490,14 @@ function AgentUpgradeForm({
                       onValueChange={(value) => {
                         if (value === GITHUB_PROXY_DIRECT) {
                           setUseGithubProxy(false)
+                          setCustomProxySelected(false)
                           setGithubProxy("")
                         } else if (value === GITHUB_PROXY_CUSTOM) {
                           setUseGithubProxy(true)
+                          setCustomProxySelected(true)
                         } else if (value) {
                           setUseGithubProxy(true)
+                          setCustomProxySelected(false)
                           setGithubProxy(value)
                         }
                       }}
@@ -483,21 +523,8 @@ function AgentUpgradeForm({
                   </Field>
                 )
               })()}
-              <Field orientation="horizontal" data-disabled={locked}>
-                <Checkbox
-                  id={`${id}-useGithubProxy`}
-                  checked={useGithubProxy}
-                  onCheckedChange={setUseGithubProxy}
-                  disabled={locked}
-                />
-                <FieldLabel
-                  className="text-ui"
-                  htmlFor={`${id}-useGithubProxy`}
-                >
-                  {t("agentUpgrade.useGithubProxy")}
-                </FieldLabel>
-              </Field>
               {useGithubProxy &&
+                customProxySelected &&
                 textField(
                   "githubProxy",
                   githubProxy,
@@ -598,7 +625,7 @@ function AgentUpgradeForm({
               : "common.actions.cancel"
           )}
         </Button>
-        {outcome !== "accepted" && (
+        {(outcome !== "accepted" || canSubmitAgain) && (
           <Button
             type="submit"
             form={id}
@@ -614,7 +641,7 @@ function AgentUpgradeForm({
               <UploadIcon data-icon="inline-start" />
             )}
             {t(
-              outcome === "uncertain"
+              outcome === "uncertain" || canSubmitAgain
                 ? "agentUpgrade.retryConfirm"
                 : "agentUpgrade.confirm"
             )}
@@ -622,5 +649,85 @@ function AgentUpgradeForm({
         )}
       </DialogFooter>
     </DialogContent>
+  )
+}
+
+export function formatUpgradeBytes(bytes = 0): string {
+  if (bytes < 1024) return `${bytes} B`
+  const units = ["KiB", "MiB", "GiB"]
+  let value = bytes / 1024
+  let idx = 0
+  while (value >= 1024 && idx < units.length - 1) {
+    value /= 1024
+    idx++
+  }
+  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[idx]}`
+}
+
+function phaseToneClass(phase: AgentUpgradePhase): string {
+  if (phase === "succeeded") return "text-success border-success/40 bg-success/10"
+  if (phase === "failed")
+    return "text-destructive border-destructive/40 bg-destructive/10"
+  return "text-primary border-primary/30 bg-primary/10"
+}
+
+function UpgradeProgressRow({ progress }: { progress: AgentUpgradeProgress }) {
+  const { t } = useTranslation()
+  const showBar =
+    progress.phase === "downloading" ||
+    (progress.total_bytes !== undefined &&
+      progress.total_bytes > 0 &&
+      progress.phase !== "failed")
+  const percent =
+    progress.percent >= 0 ? Math.min(100, Math.max(0, progress.percent)) : 0
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 rounded border border-border/60 bg-muted/30 p-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span
+          className={`inline-flex items-center rounded border px-1.5 py-0.5 font-medium ${phaseToneClass(progress.phase)}`}
+        >
+          {t(`agentUpgrade.phases.${progress.phase}`)}
+          {progress.phase === "downloading" && progress.percent >= 0
+            ? ` ${percent}%`
+            : ""}
+        </span>
+        <span className="text-muted-foreground">
+          {progress.phase === "downloading" &&
+            progress.downloaded_bytes !== undefined && (
+              <>
+                {formatUpgradeBytes(progress.downloaded_bytes)}
+                {progress.total_bytes
+                  ? ` / ${formatUpgradeBytes(progress.total_bytes)}`
+                  : ""}
+                {progress.speed_bytes_per_sec
+                  ? ` · ${formatUpgradeBytes(progress.speed_bytes_per_sec)}/s`
+                  : ""}
+              </>
+            )}
+          {progress.phase === "succeeded" &&
+            (progress.current_version || progress.target_version) && (
+              <>
+                {progress.previous_version
+                  ? `${progress.previous_version} → `
+                  : ""}
+                {progress.current_version || progress.target_version}
+              </>
+            )}
+        </span>
+      </div>
+      {showBar && (
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <div
+            className={`h-full transition-all duration-300 ${
+              progress.phase === "succeeded" ? "bg-success" : "bg-primary"
+            }`}
+            style={{ width: `${progress.percent >= 0 ? percent : 100}%` }}
+          />
+        </div>
+      )}
+      {progress.phase === "failed" && progress.error && (
+        <p className="text-destructive wrap-anywhere">{progress.error}</p>
+      )}
+    </div>
   )
 }

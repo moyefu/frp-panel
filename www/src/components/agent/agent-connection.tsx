@@ -481,6 +481,13 @@ export function AgentConnection({
                     : "agent.deploy.binaryHint"
             )}
           </FieldDescription>
+          {settings.system === "windows" &&
+            settings.method !== "docker" &&
+            !installService && (
+              <FieldDescription className="text-ui">
+                {t("agent.deploy.windowsPowerShellHint")}
+              </FieldDescription>
+            )}
           <Link className="w-fit text-ui text-link" to="/settings/connection">
             {t("agentAccess.preferences")}
           </Link>

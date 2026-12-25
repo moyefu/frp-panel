@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	bizupgrade "github.com/VaalaCat/frp-panel/biz/common/upgrade"
 	"github.com/VaalaCat/frp-panel/common"
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
@@ -51,6 +52,7 @@ func UpgradeAgent(ctx *app.Context, req *pb.UpgradeAgentRequest) (*pb.CommonResp
 		if response.GetStatus() == nil || response.GetStatus().GetCode() != pb.RespCode_RESP_CODE_SUCCESS {
 			return nil, fmt.Errorf("agent %s rejected upgrade: %s", connector.AgentID, response.GetStatus().GetMessage())
 		}
+		bizupgrade.DefaultTracker().RecordDispatched(connector.AgentID, connector.ProgramVersion, req.GetVersion(), req.GetDownloadUrl())
 	}
 	return &pb.CommonResponse{Status: &pb.Status{Code: pb.RespCode_RESP_CODE_SUCCESS, Message: "accepted"}}, nil
 }

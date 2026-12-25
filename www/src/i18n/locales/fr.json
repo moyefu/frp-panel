@@ -337,7 +337,7 @@
       "architecture": "Architecture",
       "apiUrl": "URL de l’API Master",
       "rpcUrl": "URL RPC du Master",
-      "dockerImage": "Référence d’image compatible",
+      "dockerImage": "Image de conteneur",
       "binaryUrl": "URL du binaire pour le système et l’architecture choisis",
       "tls": "Utiliser TLS pour gRPC",
       "skipVerify": "Ignorer la vérification du certificat TLS",
@@ -359,6 +359,7 @@
       "run": "Binaire existant",
       "binaryPath": "Chemin du binaire",
       "binaryPathHint": "Indiquez le chemin relatif ou absolu d’un fichier existant. Sous Linux / macOS, il doit déjà être exécutable.",
+      "windowsPowerShellHint": "Exécutez les commandes Windows dans PowerShell.",
       "runHint": "Démarre le programme existant au premier plan. Le processus doit rester actif.",
       "runtimeSettings": "Paramètres du programme",
       "webSocketEndpoint": "Point de connexion WebSocket : {{address}}"
@@ -1302,7 +1303,6 @@
     "directUrl": "URL de téléchargement directe",
     "version": "Version",
     "downloadUrl": "URL de téléchargement",
-    "useGithubProxy": "Utiliser un proxy GitHub",
     "githubProxyPreset": "Miroir de téléchargement GitHub",
     "githubProxy": "URL du proxy GitHub (facultatif)",
     "httpProxy": "URL du proxy HTTP (facultatif)",
@@ -1321,7 +1321,18 @@
     "uncertain": "Le résultat de l’envoi n’est pas entièrement confirmé",
     "uncertainHint": "Certains nœuds ont peut-être déjà accepté la demande. Vérifiez leurs versions, connexions et journaux avant de renvoyer la commande. Un nouvel envoi peut déclencher deux mises à niveau.",
     "sessionChanged": "Votre identité de connexion a changé. Fermez cette fenêtre et ouvrez-la à nouveau.",
-    "connectionChanged": "La connexion de « {{name}} » a changé ou une autre opération est en cours. Actualisez la version et l’état avant de réessayer."
+    "connectionChanged": "La connexion de « {{name}} » a changé ou une autre opération est en cours. Actualisez la version et l’état avant de réessayer.",
+    "phases": {
+      "dispatched": "Envoyé",
+      "starting": "Préparation",
+      "downloading": "Téléchargement",
+      "staging": "Copie temporaire",
+      "verifying": "Vérification",
+      "replacing": "Remplacement",
+      "restarting": "Redémarrage du service",
+      "succeeded": "Mis à niveau",
+      "failed": "Échec de la mise à niveau"
+    }
   },
   "servicePlugin": {
     "title": "Plugin FRP",
@@ -1368,6 +1379,7 @@
     "githubProxy": "Miroir de téléchargement GitHub",
     "githubProxyDirect": "Aucun (GitHub direct)",
     "githubProxyCustom": "Personnalisé",
+    "revealYAML": "Afficher le YAML complet",
     "releaseHint": "Utilisez latest ou une étiquette de version. Pour une version de développement, indiquez une URL de téléchargement correspondant à la version actuelle.",
     "installHint": "Linux / macOS nécessite sudo ; exécutez les commandes Windows dans PowerShell en tant qu’administrateur. Le dossier d’installation conserve la configuration privée et démarre le service.",
     "preferences": "Préférences de connexion et de téléchargement",

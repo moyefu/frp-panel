@@ -102,6 +102,11 @@ var TmpFileDir = path.Join(os.TempDir(), "vaala-frp-panel-download")
 
 // DownloadFile 下载文件到一个临时文件，返回临时文件路径
 func DownloadFile(ctx context.Context, url string, proxyUrl string) (string, error) {
+	return DownloadFileWithProgress(ctx, url, proxyUrl, nil)
+}
+
+// DownloadFileWithProgress 下载文件到一个临时文件，并通过 onProgress 回调上报已下载字节数与总字节数。
+func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, onProgress func(downloaded, total int64)) (string, error) {
 	os.MkdirAll(TmpFileDir, 0777)
 
 	tmpPath, err := os.MkdirTemp(TmpFileDir, "downloads")
@@ -132,9 +137,10 @@ func DownloadFile(ctx context.Context, url string, proxyUrl string) (string, err
 	runAttempt := func() error {
 		_ = os.Remove(fileFullPath)
 
-		if showProgress {
-			// 使用 req 的下载回调驱动进度条（文档：
-			// https://req.cool/docs/tutorial/download/#use-download-callback）
+		var resp *req.Response
+		var err error
+		if showProgress || onProgress != nil {
+			// 使用 req 的下载回调驱动进度条和远程进度上报
 			var (
 				mu        sync.Mutex
 				bar       *progressbar.ProgressBar
@@ -147,33 +153,38 @@ func DownloadFile(ctx context.Context, url string, proxyUrl string) (string, err
 				mu.Lock()
 				defer mu.Unlock()
 
-				if bar == nil {
-					max := info.Response.ContentLength
-					if max <= 0 {
-						max = -1
+				if showProgress {
+					if bar == nil {
+						max := info.Response.ContentLength
+						if max <= 0 {
+							max = -1
+						}
+						bar = progressbar.NewOptions64(
+							max,
+							progressbar.OptionSetWriter(os.Stderr),
+							progressbar.OptionShowBytes(true),
+							progressbar.OptionSetWidth(24),
+							progressbar.OptionSetDescription("Downloading..."),
+							progressbar.OptionThrottle(200*time.Millisecond),
+							progressbar.OptionClearOnFinish(),
+						)
 					}
-					bar = progressbar.NewOptions64(
-						max,
-						progressbar.OptionSetWriter(os.Stderr),
-						progressbar.OptionShowBytes(true),
-						progressbar.OptionSetWidth(24),
-						progressbar.OptionSetDescription("Downloading..."),
-						progressbar.OptionThrottle(200*time.Millisecond),
-						progressbar.OptionClearOnFinish(),
-					)
-				}
 
-				delta := info.DownloadedSize - lastBytes
-				if delta > 0 {
-					_ = bar.Add64(delta)
-					lastBytes = info.DownloadedSize
+					delta := info.DownloadedSize - lastBytes
+					if delta > 0 {
+						_ = bar.Add64(delta)
+						lastBytes = info.DownloadedSize
+					}
+				}
+				if onProgress != nil {
+					onProgress(info.DownloadedSize, info.Response.ContentLength)
 				}
 			}
 
-			resp, err := cli.R().
+			resp, err = cli.R().
 				SetContext(ctx).
 				SetOutputFile(fileFullPath).
-				SetDownloadCallbackWithInterval(callback, 200*time.Millisecond).
+				SetDownloadCallbackWithInterval(callback, 300*time.Millisecond).
 				SetRetryCount(0).
 				Get(url)
 
@@ -181,25 +192,21 @@ func DownloadFile(ctx context.Context, url string, proxyUrl string) (string, err
 				_ = bar.Finish()
 				_, _ = fmt.Fprintln(os.Stderr)
 			}
-			if err != nil {
-				return err
-			}
-			if resp != nil && resp.StatusCode >= 500 {
-				return fmt.Errorf("server error: %d", resp.StatusCode)
-			}
-			return nil
+		} else {
+			resp, err = cli.R().
+				SetContext(ctx).
+				SetOutputFile(fileFullPath).
+				SetRetryCount(0).
+				Get(url)
 		}
-
-		resp, err := cli.R().
-			SetContext(ctx).
-			SetOutputFile(fileFullPath).
-			SetRetryCount(0).
-			Get(url)
 		if err != nil {
 			return err
 		}
 		if resp != nil && resp.StatusCode >= 500 {
 			return fmt.Errorf("server error: %d", resp.StatusCode)
+		}
+		if resp != nil && resp.StatusCode >= 400 {
+			return fmt.Errorf("download HTTP %d", resp.StatusCode)
 		}
 
 		const maxExpectedSizeBytes = 1024 * 1024 * 1024 // 1 GiB
@@ -207,6 +214,9 @@ func DownloadFile(ctx context.Context, url string, proxyUrl string) (string, err
 			if st.Size() > maxExpectedSizeBytes {
 				return fmt.Errorf("downloaded file too large (%d bytes > %d bytes), refusing to proceed; please check DownloadURL/GithubProxy",
 					st.Size(), int64(maxExpectedSizeBytes))
+			}
+			if onProgress != nil {
+				onProgress(st.Size(), st.Size())
 			}
 		}
 		return nil

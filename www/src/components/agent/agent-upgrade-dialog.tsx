@@ -34,6 +34,7 @@ import { getAgentConnectionStatus } from "@/lib/agent-connection"
 import { getContainerLabel } from "@/lib/agent-runtime"
 import {
   MIN_SELF_REPO_UPGRADE_VERSION,
+  formatUpgradePhaseLabel,
   isBatchUpgradeCandidate,
   isLegacyRepoVersion,
   isSameSemverVersion,
@@ -813,11 +814,12 @@ function AgentUpgradeForm({
                             <span
                               className={`shrink-0 rounded-full border px-1.5 py-0 text-[10px] font-medium ${phaseToneClass(item.progress.phase)}`}
                             >
-                              {t(`agentUpgrade.phases.${item.progress.phase}`)}
-                              {item.progress.phase === "downloading" &&
-                              item.progress.percent >= 0
-                                ? ` ${Math.min(100, Math.max(0, item.progress.percent))}%`
-                                : ""}
+                              {formatUpgradePhaseLabel(
+                                t(`agentUpgrade.phases.${item.progress.phase}`),
+                                item.progress.target_version,
+                                item.progress.percent,
+                                item.progress.phase === "downloading"
+                              )}
                             </span>
                           )}
                           {allowSelection && !locked && (
@@ -1275,10 +1277,12 @@ function UpgradeProgressRow({ progress }: { progress: AgentUpgradeProgress }) {
         <span
           className={`inline-flex items-center rounded border px-1.5 py-0.5 font-medium ${phaseToneClass(progress.phase)}`}
         >
-          {t(`agentUpgrade.phases.${progress.phase}`)}
-          {progress.phase === "downloading" && progress.percent >= 0
-            ? ` ${percent}%`
-            : ""}
+          {formatUpgradePhaseLabel(
+            t(`agentUpgrade.phases.${progress.phase}`),
+            progress.target_version,
+            percent,
+            progress.phase === "downloading" && progress.percent >= 0
+          )}
         </span>
         <span className="text-muted-foreground">
           {progress.phase === "downloading" &&

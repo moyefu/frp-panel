@@ -10,6 +10,7 @@ import (
 	"github.com/VaalaCat/frp-panel/common"
 	"github.com/VaalaCat/frp-panel/services/app"
 	"github.com/VaalaCat/frp-panel/services/dao"
+	"github.com/VaalaCat/frp-panel/services/rpc"
 	"github.com/gin-gonic/gin"
 )
 
@@ -113,7 +114,13 @@ func GetAgentUpgradeStatus(appInstance app.Application) gin.HandlerFunc {
 				owned = append(owned, id)
 			}
 		}
-		items := bizupgrade.DefaultTracker().GetMany(owned)
+		currentVersions := make(map[string]string, len(owned))
+		for _, id := range owned {
+			if connector, err := rpc.GetAgentConnector(appInstance, id); err == nil && connector.ProgramVersion != "" {
+				currentVersions[id] = connector.ProgramVersion
+			}
+		}
+		items := bizupgrade.DefaultTracker().GetManyWithVersions(owned, currentVersions)
 		runtimeEnvs := bizupgrade.DefaultTracker().GetManyRuntimeEnvs(owned)
 		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "success", "body": gin.H{"items": items, "runtime_envs": runtimeEnvs}})
 	}

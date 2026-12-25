@@ -88,7 +88,8 @@
     "targetConfigVersion": "Target configuration version",
     "appliedConfigVersion": "Applied configuration version",
     "reportedAt": "Status reported at",
-    "resourceDetails": "Resource and diagnostic details"
+    "resourceDetails": "Resource and diagnostic details",
+    "githubRepository": "GitHub Repository"
   },
   "navigation": {
     "overview": "Overview",

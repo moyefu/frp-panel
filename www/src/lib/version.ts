@@ -89,3 +89,36 @@ export function isSameSemverVersion(
   const cmp = compareSemver(currentVersion, targetVersion)
   return cmp !== null && cmp === 0
 }
+
+export function isUpgradeTargetOutdated(
+  targetVersion?: string,
+  latestVersion?: string
+): boolean {
+  if (!targetVersion || !latestVersion) return false
+  const cmp = compareSemver(targetVersion, latestVersion)
+  return cmp !== null && cmp < 0
+}
+
+export function isUpgradeAlreadySatisfied(
+  currentVersion?: string,
+  targetVersion?: string
+): boolean {
+  if (!currentVersion || !targetVersion) return false
+  const cmp = compareSemver(currentVersion, targetVersion)
+  return cmp !== null && cmp >= 0
+}
+
+export function formatUpgradePhaseLabel(
+  phaseLabel: string,
+  targetVersion?: string,
+  percent?: number,
+  showPercent = false
+): string {
+  const parts = [phaseLabel]
+  const trimmedTarget = targetVersion?.trim()
+  if (trimmedTarget) parts.push(trimmedTarget)
+  if (showPercent && typeof percent === "number" && percent >= 0) {
+    parts.push(`${Math.min(100, Math.max(0, percent))}%`)
+  }
+  return parts.join(" ")
+}

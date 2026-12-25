@@ -15,6 +15,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
+import { GitHubLink } from "@/components/github-link"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import {
   SidebarInset,
@@ -93,7 +94,8 @@ export function AppLayout() {
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <GitHubLink />
               <LanguageSwitcher />
             </div>
           </header>

@@ -88,7 +88,8 @@
     "targetConfigVersion": "目標設定版本",
     "appliedConfigVersion": "已套用設定版本",
     "reportedAt": "狀態回報時間",
-    "resourceDetails": "資源與診斷詳情"
+    "resourceDetails": "資源與診斷詳情",
+    "githubRepository": "GitHub 儲存庫"
   },
   "navigation": {
     "overview": "概覽",

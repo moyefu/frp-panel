@@ -5,6 +5,12 @@ COPY www/package.json www/pnpm-lock.yaml www/pnpm-workspace.yaml ./
 RUN corepack enable && corepack prepare pnpm@11.10.0 --activate && pnpm install --frozen-lockfile
 COPY www/src ./src
 COPY www/index.html www/components.json www/vite.config.ts www/tsconfig*.json ./
+ARG GITHUB_REPOSITORY=""
+ARG GITHUB_SERVER_URL="https://github.com"
+ARG VITE_GITHUB_REPO_URL=""
+ENV GITHUB_REPOSITORY=${GITHUB_REPOSITORY} \
+    GITHUB_SERVER_URL=${GITHUB_SERVER_URL} \
+    VITE_GITHUB_REPO_URL=${VITE_GITHUB_REPO_URL}
 RUN pnpm build
 
 # Stage 2: Building binary

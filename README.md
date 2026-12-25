@@ -1,60 +1,136 @@
-# FRP-Panel v0.2
+# FRP-Panel (moyefu Fork)
 
-Manage NAT traversal with frp, WireGuard mesh networking, and JavaScript Workers on your nodes from one web console.
+This repository is a fork of [`VaalaCat/frp-panel`](https://github.com/VaalaCat/frp-panel) (merged with upstream v2 up to `0faaaca`) for managing frp NAT traversal, WireGuard mesh networking, and edge JavaScript Worker functions from a single web console.
 
-[Documentation](https://vaala.cat/frp-panel/en/) · [Quickstart](https://vaala.cat/frp-panel/en/v2/getting-started/quickstart) · [Development Blog](https://vaala.cat/posts/frp-panel-doc/) · [Screenshots & Videos](https://vaala.cat/frp-panel/en/screenshots) · QQ Group: 830620423
-
-> [WireGuard Multi-Hop Smart Networking Dev Notes](https://vaala.cat/posts/frp-panel-with-wireguard/) — includes a funny demo you can try.
+- **Upstream Repository**: [VaalaCat/frp-panel](https://github.com/VaalaCat/frp-panel)
+- **Upstream Documentation**: [English Docs](https://vaala.cat/frp-panel/en/) · [Quickstart](https://vaala.cat/frp-panel/en/v2/getting-started/quickstart) · [v1 → v2 Migration Guide](https://vaala.cat/frp-panel/en/v2/getting-started/migration) · [中文文档](https://vaala.cat/frp-panel/)
+- **Docker Image (this fork)**: `ghcr.io/moyefu/frp-panel`
+- **Releases (this fork)**: [GitHub Releases](https://github.com/moyefu/frp-panel/releases) (provides both full `frp-panel` and slim `frp-panel-agent` binaries)
+- **Additional Docs**: [OpenAPI 3.0.3 Spec (importable into Apifox)](./openapi.yaml) · [Build & Release Guide](./git-README.md)
+- **Legacy Backup**: v1 branch is preserved on `v1-backup` (`ee5b367`)
 
 English | [中文](./README_zh.md)
 
-<div align="center">
-  <a href="https://trendshift.io/repositories/7147" target="_blank">
-    <img src="https://trendshift.io/api/badge/repositories/7147" alt="VaalaCat/frp-panel | Trendshift" width="250" height="55"/>
-  </a>
-</div>
+---
 
-## Capabilities
+## Changes Over Upstream (by Tag)
 
-- **frp tunneling.** Publish an internal website or TCP/UDP service over a tunnel. Configure and monitor tunnels in the console.
-- **WireGuard mesh networking.** Connect devices on different networks over an encrypted mesh with optional multi-hop relays and subnet routes.
-- **Edge Worker functions.** Run JavaScript functions on selected nodes and publish them as services through an frp gateway when needed.
-- **Unified node runtime.** Run `frp-panel agent` on each managed device and use the console to enroll it and enable the capabilities it needs.
+The sections below list only what was added or changed on top of [`VaalaCat/frp-panel`](https://github.com/VaalaCat/frp-panel), ordered from newest to oldest.
 
-## Architecture Overview
+### `v0.2.4`
 
-- **Master** is the control plane and configuration center. It serves the web console and HTTP API on port `9881` by default and uses gRPC on port `9882` by default to push configuration and collect node status.
-- **Agent** is the unified runtime on each managed device. It can run a Gateway (FRPS), Connector (FRPC), WireGuard, and Workers as needed.
+- **Dynamic GitHub repository button in the header**
+  - Added a GitHub icon button next to the language switcher in the top-right header (`app-layout.tsx`) and login/register card (`auth-layout.tsx`).
+  - Resolves the repository URL dynamically at build time from `VITE_GITHUB_REPO_URL` / `GITHUB_REPO_URL`, `GITHUB_SERVER_URL` + `GITHUB_REPOSITORY`, or `git remote get-url origin` (never hardcoded; hidden if unavailable), with optional `ARG` pass-through in `Dockerfile.standalone`.
+- **Upgrade progress lifecycle & target version labels**
+  - Added automatic timeout (`10m` without progress updates → `failed`), terminal retention cleanup (`30m`), and live version convergence (clears stale non-succeeded status once a node reaches/exceeds the target version).
+  - Appended target versions to upgrade phase badges (e.g. `Dispatched v0.2.2`, `Downloading v0.2.3 45%`, `Failed v0.2.2`) across the agent list and upgrade dialog.
+  - Kept the clickable update reminder (`Upgrade vX.Y.Z`) visible when an active dispatch targets an older release or an upgrade failed/timed out.
+- **Per-service traffic statistics in the WebUI**
+  - Added a **Traffic** column to the Services list (`/services`) showing compact `Today` / `7d` totals with an inbound/outbound tooltip; rows on the same gateway share a cached query (`pageSize: 1000`, `staleTime: 30s`, `refetchInterval: 60s`).
+  - Added a **Traffic** card to the Service detail overview (`/services/detail`) with `7 days` / `30 days` toggles, summary metrics (total, inbound, outbound, today), and a daily stacked bar chart with hover/click readouts.
+  - Matched `${user}.${name}` proxy names and used a timezone-safe local date window (`endDay` set to tomorrow so today's samples are not clipped); shows a clear unsupported notice for external gateways.
+  - Added translations across `zh-CN`, `zh-TW`, `en`, and `fr`.
+- **Runtime status reporting reliability (reduces false "Unknown / Previously running" flips)**
+  - Reduced Agent report interval from `30s` to `15s`; widened Master `FRPClientRuntimeStaleAfter`, `FRPServerRuntimeStaleAfter`, and `WorkerRuntimeStaleAfter` from `90s` to `3m` (real node disconnects are still detected immediately via connection state and `SessionID`, while also smoothing `v0.2.0–v0.2.3` agents).
+  - Increased runtime and traffic report RPC timeout from `5s` to `15s`.
+  - Scheduled a `5s` retry after transient report failures and a `3s` follow-up report when proxies are still starting (`""`, `"new"`, or `"wait start"` with no error), deduplicated and cancel-safe on `ctx`.
+- **Batch remote upgrade UX & download reliability**
+  - Added **Select upgradable nodes (`>v0.2.0` and `<target`)** and **Clear selection** controls in the upgrade dialog; displayed current versions in the node selector.
+  - Replaced tall vertical selected-node lists with compact wrapping pills (status dot, version, runtime/phase badges, remove button); expanded detail cards only for downloading, failed, or probe-error states.
+  - Added a default-checked **Skip nodes already on target version** option to avoid redundant pushes.
+  - Strengthened `Alert` visual prominence for `warning`, `info`, `success`, and `destructive` variants.
+  - Removed the hidden `2m` default total download timeout from `req/v3` in `utils/files.go`, replacing it with a `60s` response-header timeout and `90s` idle stall detection with retries.
+- **Windows `upgrade.lock` fix**
+  - Replaced file-based locking with kernel-managed `windows.LockFileEx` (with `sync.Once` unlock) so crashed upgrades never leave stale locks behind.
+- **Tests**
+  - Restored existing tests in `services/workerd/workers_manager_test.go` alongside `workers_manager_download_test.go`.
+  - Added unit tests in `rpc_report_runtime_test.go`, `service-traffic.test.ts`, `repo-url.test.ts`, `download_progress_test.go`, and `lock_test.go`, and expanded `tracker_test.go` and `version.test.ts`.
 
-## Community & Sponsorship
+### `v0.2.3` (`41d1b4c` .. `8b50e41`)
 
-FRP-Panel is fully open source—welcome Stars, Issues, and PRs.  
-If FRP-Panel brings you value, consider sponsoring the author:
+- **Container runtime detection & pre-download guard**
+  - Added `POST /api/v2/agent/runtime-env` to report whether an Agent runs in a container and whether a system service manager is available.
+  - Upgrade dialog detects containerized nodes, displays a warning banner, and automatically unchecks "Restart service after replacement" to avoid failing service-manager calls.
+- **GitHub Releases version picker & update reminders**
+  - Added `GET /api/v2/agent/releases` (cached, Atom/proxy fallback, SemVer sorting) so remote upgrades can target the latest stable or historical releases.
+  - Added version mismatch reminders and quick-upgrade triggers in the agent list, detail page, and summary card.
+- **`workerd` install dialog & mirror selector**
+  - Added a `workerd` install dialog with selectable GitHub mirror presets and custom download URL input.
+  - Fixed custom `workerd` download URLs being ignored or double-prefixed with a mirror proxy.
+- **Frontend lint fix**
+  - Resolved ESLint errors in the agent upgrade progress UI.
 
-- Email: me@vaala.cat
+### `v0.2.2` (`517e556`)
 
-Sponsored by [NodeSupport](https://github.com/NodeSeekDev/NodeSupport) / [DartNode](https://dartnode.com) / [DK Cloud](https://www.dkdun.cn)
+- **Real-time remote upgrade progress reporting**
+  - Wired end-to-end `Agent → Master → WebUI` progress updates (dispatched, downloading with bytes/percent, replacing/restarting, succeeded, failed with error details).
+- **UI polish**
+  - Refined upgrade, agent connection/join, and settings dialogs and tightened the 4-locale i18n check script.
 
-<div align="left">
-  <a href="https://yxvm.com/">
-    <img src="https://github.com/user-attachments/assets/0bd7087a-7994-4caf-a465-a428af19c5aa" width="300"/>
-  </a>
-  <div align="left">
-  <a href="https://dartnode.com">
-    <img src="docs/public/sponsors/dartnode.png" width="300"/>
-  </a>
-</div>
-  <div align="left">
-  <a href="https://www.dkdun.cn">
-    <img src="https://www.dkdun.cn/themes/web/www/upload/local68c2dbb2ab148.png" width="300"/>
-  </a>
-</div>
-</div>
+### `v0.2.1` (`f08ca9d` .. `9333bcf`)
 
-## Project Status
+- **Agent rename**
+  - Added backend update endpoint/DAO/tests and UI support to rename existing nodes from agent detail settings.
+- **Automatic reset of zombie RPC connections**
+  - Detects and resets stale Master/Agent RPC sessions to fix nodes staying falsely offline while tunnels remain reachable.
+- **Fork download defaults, Docker image & command presets**
+  - Switched default downloads to `moyefu/frp-panel` Releases and Docker image to `ghcr.io/moyefu/frp-panel`.
+  - Added selectable GitHub mirror presets (defaulting to `https://githubdown.moyefu.cn/`, plus common mirrors and direct download) across connection, join, upgrade, and platform settings dialogs.
+  - Changed generated CLI commands to use double quotes for better Windows/Shell compatibility.
+- **Slim Agent builds & CI update**
+  - Updated `build.sh` to produce both full `frp-panel` and slim `frp-panel-agent` binaries.
+  - Disabled automatic GitHub Pages docs deployment on push to `main`.
 
-[![Star History](https://api.star-history.com/svg?repos=vaalacat/frp-panel&type=Date)](https://www.star-history.com/#vaalacat/frp-panel&Date)
+### `v0.2.0` (`ee5b367` .. `cf5d3da`)
+
+- **Upstream v2 merge**
+  - Merged [`VaalaCat/frp-panel`](https://github.com/VaalaCat/frp-panel) v2 (`0faaaca`); preserved v1 on branch `v1-backup`.
+- **Safe cross-platform `restart` command**
+  - Added detached restart handling for Windows and Unix so running `restart` over an SSH tunnel served by `frp-panel` does not strand the service stopped.
+- **FRPC tunnel self-healing watchdog (`frpc_watchdog`)**
+  - Monitors stuck/dropped proxies and automatically rebuilds the client with backoff instead of requiring manual intervention.
+- **Automated Docker builds on tags**
+  - Updated GitHub Actions workflows to build and push Docker images to GHCR when pushing `v*` tags.
+- **OpenAPI 3.0.3 spec**
+  - Added [`openapi.yaml`](./openapi.yaml) at the repository root with complete notes and examples ready for Apifox import.
+- **File handle leak fix**
+  - Closed the file handle in `utils.WriteFile`.
+
+### `v0.1.38` (`089b5d5` .. `caa824a`, v1)
+
+- **Windows `workerd` support**: Added Windows execution manager, download handling, and config adaptations for `workerd`.
+- **CI & release docs**: Fixed `master.workflow.yml` permissions/Docker Hub conditions and added [`git-README.md`](./git-README.md).
 
 ---
 
-For existing v1 deployments, see [Upgrading from v1 and migrating your database](https://vaala.cat/frp-panel/en/v2/getting-started/migration) and the [legacy v1 docs](https://vaala.cat/frp-panel/en/quick-start).
+## Quickstart (Docker Compose)
+
+v2 defaults to **`9881`** (HTTP/WebUI) and **`9882`** (gRPC), and renames v1 `CLIENT_*` environment variables to `AGENT_*`.
+
+```yaml
+services:
+  frpp-master:
+    image: ghcr.io/moyefu/frp-panel:latest
+    network_mode: host
+    environment:
+      APP_ENABLE_REGISTER: false
+      APP_GLOBAL_SECRET: replace_with_your_random_secret # Keep the same value when migrating an existing DB
+      MASTER_RPC_HOST: ${HOSTNAME}
+      MASTER_RPC_PORT: ${RPC_PORT:-9882}
+      MASTER_API_HOST: ${HOSTNAME}
+      MASTER_API_PORT: ${WEB_PORT:-9881}
+      MASTER_API_SCHEME: https
+      AGENT_RPC_URL: wss://${HOSTNAME}/api/v2/wsgrpc
+      AGENT_API_URL: https://${HOSTNAME}
+    volumes:
+      - ./data:/data # Default DB path: /data/frpp-v02/master.db
+    restart: unless-stopped
+    command: master
+```
+
+> For Agent enrollment, reverse proxy setup, WireGuard mesh networking, Workers, and v1 → v2 database migration, see the [upstream v2 documentation](https://vaala.cat/frp-panel/en/v2/getting-started/quickstart).
+
+## Acknowledgements
+
+Built on top of [`VaalaCat/frp-panel`](https://github.com/VaalaCat/frp-panel). Thanks to the original author and contributors.

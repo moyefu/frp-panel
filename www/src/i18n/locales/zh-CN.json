@@ -88,7 +88,8 @@
     "targetConfigVersion": "目标配置版本",
     "appliedConfigVersion": "已应用配置版本",
     "reportedAt": "状态上报时间",
-    "resourceDetails": "资源与诊断详情"
+    "resourceDetails": "资源与诊断详情",
+    "githubRepository": "GitHub 仓库"
   },
   "navigation": {
     "overview": "概览",

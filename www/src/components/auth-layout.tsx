@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { useEffect } from "react"
 import { BrandLogo } from "@/components/brand-logo"
+import { GitHubLink } from "@/components/github-link"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import {
   Card,
@@ -33,7 +34,10 @@ export function AuthLayout({
                 {title}
               </h1>
             </CardTitle>
-            <LanguageSwitcher />
+            <div className="flex shrink-0 items-center gap-1">
+              <GitHubLink />
+              <LanguageSwitcher />
+            </div>
           </div>
           <CardDescription className="text-ui">{description}</CardDescription>
         </CardHeader>

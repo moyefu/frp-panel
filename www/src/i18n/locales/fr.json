@@ -88,7 +88,8 @@
     "targetConfigVersion": "Version de configuration cible",
     "appliedConfigVersion": "Version de configuration appliquée",
     "reportedAt": "État signalé le",
-    "resourceDetails": "Détails de la ressource et du diagnostic"
+    "resourceDetails": "Détails de la ressource et du diagnostic",
+    "githubRepository": "Dépôt GitHub"
   },
   "navigation": {
     "overview": "Vue d’ensemble",

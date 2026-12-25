@@ -1,24 +1,93 @@
 package upgrade
 
 import (
+	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
 
+const (
+	// DefaultActiveStaleTimeout 是未收到进度更新时，进行中升级自动转为超时失败的阈值。
+	DefaultActiveStaleTimeout = 10 * time.Minute
+	// DefaultTerminalRetention 是终态（成功/失败/超时）在内存中保留展示的时间。
+	DefaultTerminalRetention = 30 * time.Minute
+)
+
+var semverRe = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$`)
+
+type parsedSemver struct {
+	major      int
+	minor      int
+	patch      int
+	prerelease string
+}
+
+func parseSemver(raw string) (parsedSemver, bool) {
+	match := semverRe.FindStringSubmatch(strings.TrimSpace(raw))
+	if match == nil {
+		return parsedSemver{}, false
+	}
+	major, err1 := strconv.Atoi(match[1])
+	minor, err2 := strconv.Atoi(match[2])
+	patch, err3 := strconv.Atoi(match[3])
+	if err1 != nil || err2 != nil || err3 != nil {
+		return parsedSemver{}, false
+	}
+	return parsedSemver{
+		major:      major,
+		minor:      minor,
+		patch:      patch,
+		prerelease: match[4],
+	}, true
+}
+
+func semverAtLeast(current, target string) bool {
+	pc, okC := parseSemver(current)
+	pt, okT := parseSemver(target)
+	if !okC || !okT {
+		return false
+	}
+	if pc.major != pt.major {
+		return pc.major > pt.major
+	}
+	if pc.minor != pt.minor {
+		return pc.minor > pt.minor
+	}
+	if pc.patch != pt.patch {
+		return pc.patch > pt.patch
+	}
+	if pc.prerelease == pt.prerelease {
+		return true
+	}
+	if pc.prerelease == "" {
+		return true
+	}
+	if pt.prerelease == "" {
+		return false
+	}
+	return pc.prerelease > pt.prerelease
+}
+
 // Tracker 在内存中保存每个节点最近一次远程升级的状态、下载进度与运行环境。
 type Tracker struct {
-	mu          sync.RWMutex
-	entries     map[string]Progress
-	runtimeEnvs map[string]RuntimeEnv
-	now         func() time.Time
+	mu                 sync.RWMutex
+	entries            map[string]Progress
+	runtimeEnvs        map[string]RuntimeEnv
+	now                func() time.Time
+	activeStaleTimeout time.Duration
+	terminalRetention  time.Duration
 }
 
 // NewTracker 创建一个新的升级状态跟踪器。
 func NewTracker() *Tracker {
 	return &Tracker{
-		entries:     make(map[string]Progress),
-		runtimeEnvs: make(map[string]RuntimeEnv),
-		now:         time.Now,
+		entries:            make(map[string]Progress),
+		runtimeEnvs:        make(map[string]RuntimeEnv),
+		now:                time.Now,
+		activeStaleTimeout: DefaultActiveStaleTimeout,
+		terminalRetention:  DefaultTerminalRetention,
 	}
 }
 
@@ -90,7 +159,7 @@ func (t *Tracker) RecordReport(agentID string, report Progress) {
 	t.entries[agentID] = report
 }
 
-// OnAgentReconnected 在节点重连注册时自动收敛正在重启或版本已变更的升级状态。
+// OnAgentReconnected 在节点重连注册时自动收敛正在重启或版本已变更/达标的升级状态。
 func (t *Tracker) OnAgentReconnected(agentID, programVersion string) {
 	if agentID == "" {
 		return
@@ -99,11 +168,21 @@ func (t *Tracker) OnAgentReconnected(agentID, programVersion string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	entry, ok := t.entries[agentID]
-	if !ok || !entry.IsActive() {
+	if !ok {
+		return
+	}
+	versionSatisfied := programVersion != "" && entry.TargetVersion != "" && semverAtLeast(programVersion, entry.TargetVersion)
+	if entry.Phase == PhaseFailed {
+		if versionSatisfied {
+			delete(t.entries, agentID)
+		}
+		return
+	}
+	if !entry.IsActive() {
 		return
 	}
 	versionChanged := programVersion != "" && entry.PreviousVersion != "" && programVersion != entry.PreviousVersion
-	if entry.Phase != PhaseRestarting && !versionChanged {
+	if entry.Phase != PhaseRestarting && !versionChanged && !versionSatisfied {
 		return
 	}
 	entry.Phase = PhaseSucceeded
@@ -116,21 +195,68 @@ func (t *Tracker) OnAgentReconnected(agentID, programVersion string) {
 	t.entries[agentID] = entry
 }
 
-// Get 查询单个节点最近一次升级进度。
-func (t *Tracker) Get(agentID string) (Progress, bool) {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	p, ok := t.entries[agentID]
-	return p, ok
+func (t *Tracker) reconcileLocked(agentID, currentVersion string, nowMs int64) (Progress, bool) {
+	entry, ok := t.entries[agentID]
+	if !ok {
+		return Progress{}, false
+	}
+	if entry.Phase != PhaseSucceeded && currentVersion != "" && entry.TargetVersion != "" && semverAtLeast(currentVersion, entry.TargetVersion) {
+		delete(t.entries, agentID)
+		return Progress{}, false
+	}
+	if entry.IsActive() {
+		lastActivity := entry.UpdatedAtMs
+		if lastActivity == 0 {
+			lastActivity = entry.StartedAtMs
+		}
+		timeoutMs := t.activeStaleTimeout.Milliseconds()
+		if timeoutMs > 0 && lastActivity > 0 && nowMs-lastActivity >= timeoutMs {
+			entry.Phase = PhaseFailed
+			entry.SpeedBytesPerSec = 0
+			entry.Error = "upgrade timed out without progress update"
+			entry.FinishedAtMs = lastActivity + timeoutMs
+			entry.UpdatedAtMs = entry.FinishedAtMs
+			t.entries[agentID] = entry
+		}
+	}
+	if !entry.IsActive() {
+		finishedAt := entry.FinishedAtMs
+		if finishedAt == 0 {
+			finishedAt = entry.UpdatedAtMs
+		}
+		if finishedAt == 0 {
+			finishedAt = entry.StartedAtMs
+		}
+		retentionMs := t.terminalRetention.Milliseconds()
+		if retentionMs > 0 && finishedAt > 0 && nowMs-finishedAt >= retentionMs {
+			delete(t.entries, agentID)
+			return Progress{}, false
+		}
+	}
+	return entry, true
 }
 
-// GetMany 批量查询多个节点最近一次升级进度。
+// Get 查询单个节点最近一次升级进度，并执行超时收敛与过期清理。
+func (t *Tracker) Get(agentID string) (Progress, bool) {
+	nowMs := t.now().UnixMilli()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.reconcileLocked(agentID, "", nowMs)
+}
+
+// GetMany 批量查询多个节点最近一次升级进度，并执行超时收敛与过期清理。
 func (t *Tracker) GetMany(agentIDs []string) map[string]Progress {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
+	return t.GetManyWithVersions(agentIDs, nil)
+}
+
+// GetManyWithVersions 批量查询多个节点的升级进度，并在当前版本已达标时自动清除旧的未成功状态。
+func (t *Tracker) GetManyWithVersions(agentIDs []string, currentVersions map[string]string) map[string]Progress {
+	nowMs := t.now().UnixMilli()
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	out := make(map[string]Progress, len(agentIDs))
 	for _, id := range agentIDs {
-		if p, ok := t.entries[id]; ok {
+		if p, ok := t.reconcileLocked(id, currentVersions[id], nowMs); ok {
 			out[id] = p
 		}
 	}

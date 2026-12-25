@@ -52,8 +52,11 @@ import {
 } from "@/lib/query/agent"
 import { getContainerLabel } from "@/lib/agent-runtime"
 import {
+  formatUpgradePhaseLabel,
   isAgentUpgradeAvailable,
   isBatchUpgradeCandidate,
+  isUpgradeAlreadySatisfied,
+  isUpgradeTargetOutdated,
 } from "@/lib/version"
 import { AgentDesiredState } from "@/lib/pb/types_agent"
 import type { AgentInfo } from "@/lib/pb/types_agent"
@@ -252,19 +255,22 @@ export function AgentList() {
       cell: (agent) => {
         const progress = progressMap[agent.agentId]
         const runtimeEnv = runtimeEnvMap[agent.agentId]
-        const activeOrFailed = progress && progress.phase !== "succeeded"
+        const currentVersion = agent.connection?.programVersion
+        const showProgress =
+          !!progress &&
+          progress.phase !== "succeeded" &&
+          !isUpgradeAlreadySatisfied(currentVersion, progress.target_version)
         const upgradeAvailable =
-          !activeOrFailed &&
           !!agent.connection?.online &&
           !!agent.connection.sessionId &&
-          isAgentUpgradeAvailable(
-            agent.connection.programVersion,
-            latestVersion
-          )
+          isAgentUpgradeAvailable(currentVersion, latestVersion) &&
+          (!showProgress ||
+            progress.phase === "failed" ||
+            isUpgradeTargetOutdated(progress.target_version, latestVersion))
         return (
           <div className="flex flex-col items-start gap-0.5">
-            <span>{agent.connection?.programVersion || "—"}</span>
-            {activeOrFailed && (
+            <span>{currentVersion || "—"}</span>
+            {showProgress && (
               <span
                 className={`text-[11px] ${
                   progress.phase === "failed"
@@ -273,10 +279,12 @@ export function AgentList() {
                 }`}
                 title={progress.error || undefined}
               >
-                {t(`agentUpgrade.phases.${progress.phase}`)}
-                {progress.phase === "downloading" && progress.percent >= 0
-                  ? ` ${progress.percent}%`
-                  : ""}
+                {formatUpgradePhaseLabel(
+                  t(`agentUpgrade.phases.${progress.phase}`),
+                  progress.target_version,
+                  progress.percent,
+                  progress.phase === "downloading"
+                )}
               </span>
             )}
             {upgradeAvailable && latestVersion && (

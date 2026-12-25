@@ -63,3 +63,92 @@ func TestTrackerLifecycle(t *testing.T) {
 	require.Contains(t, many, "a1")
 	require.Contains(t, many, "a2")
 }
+
+func TestTrackerTimeoutAndRetention(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	tr := NewTracker()
+	tr.now = func() time.Time { return now }
+
+	tr.RecordDispatched("stale", "v0.2.1", "v0.2.2", "")
+	tr.RecordDispatched("downloading", "v0.2.1", "v0.2.2", "")
+	now = now.Add(2 * time.Minute)
+	tr.RecordReport("downloading", Progress{Phase: PhaseDownloading, Percent: 30})
+
+	// At 10m from initial dispatch, "stale" times out while "downloading" (8m since report) stays active.
+	now = now.Add(8 * time.Minute)
+	stale, ok := tr.Get("stale")
+	require.True(t, ok)
+	require.Equal(t, PhaseFailed, stale.Phase)
+	require.Equal(t, "upgrade timed out without progress update", stale.Error)
+	require.Equal(t, int64(1700000600000), stale.FinishedAtMs)
+
+	dl, ok := tr.Get("downloading")
+	require.True(t, ok)
+	require.Equal(t, PhaseDownloading, dl.Phase)
+
+	// After 2m more, "downloading" also times out.
+	now = now.Add(2 * time.Minute)
+	dl, ok = tr.Get("downloading")
+	require.True(t, ok)
+	require.Equal(t, PhaseFailed, dl.Phase)
+	require.Equal(t, int64(1700000720000), dl.FinishedAtMs)
+
+	// After 28m more (30m since "stale" timed out), "stale" is removed while "downloading" stays 2m longer.
+	now = now.Add(28 * time.Minute)
+	_, ok = tr.Get("stale")
+	require.False(t, ok)
+	_, ok = tr.Get("downloading")
+	require.True(t, ok)
+
+	now = now.Add(2 * time.Minute)
+	_, ok = tr.Get("downloading")
+	require.False(t, ok)
+
+	// An active entry untouched past activeStaleTimeout + terminalRetention expires immediately on read.
+	tr.RecordDispatched("ancient", "v0.2.1", "v0.2.2", "")
+	now = now.Add(DefaultActiveStaleTimeout + DefaultTerminalRetention)
+	_, ok = tr.Get("ancient")
+	require.False(t, ok)
+}
+
+func TestTrackerVersionConvergence(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	tr := NewTracker()
+	tr.now = func() time.Time { return now }
+
+	tr.RecordDispatched("d1", "v0.2.1", "v0.2.2", "")
+	tr.RecordDispatched("f1", "v0.2.1", "v0.2.2", "")
+	tr.RecordReport("f1", Progress{Phase: PhaseFailed, Error: "timeout"})
+	tr.RecordDispatched("s1", "v0.2.1", "v0.2.2", "")
+	tr.OnAgentReconnected("s1", "v0.2.2")
+	tr.RecordDispatched("old", "v0.2.1", "v0.2.3", "")
+
+	// Current version >= target clears dispatched/failed entries, keeps recent succeeded, keeps pending newer target.
+	items := tr.GetManyWithVersions([]string{"d1", "f1", "s1", "old"}, map[string]string{
+		"d1":  "v0.2.2",
+		"f1":  "v0.2.3",
+		"s1":  "v0.2.2",
+		"old": "v0.2.2",
+	})
+	require.NotContains(t, items, "d1")
+	require.NotContains(t, items, "f1")
+	require.Contains(t, items, "s1")
+	require.Equal(t, PhaseSucceeded, items["s1"].Phase)
+	require.Contains(t, items, "old")
+	require.Equal(t, PhaseDispatched, items["old"].Phase)
+
+	// Reconnecting with version >= target clears a stale failed entry.
+	tr.RecordDispatched("f2", "v0.2.1", "v0.2.2", "")
+	tr.RecordReport("f2", Progress{Phase: PhaseFailed, Error: "old failure"})
+	tr.OnAgentReconnected("f2", "v0.2.2")
+	_, ok := tr.Get("f2")
+	require.False(t, ok)
+
+	// Reconnecting with version >= target when still active converges to succeeded.
+	tr.RecordDispatched("a3", "v0.2.1", "v0.2.2", "")
+	tr.OnAgentReconnected("a3", "v0.2.3")
+	a3, ok := tr.Get("a3")
+	require.True(t, ok)
+	require.Equal(t, PhaseSucceeded, a3.Phase)
+	require.Equal(t, "v0.2.3", a3.CurrentVersion)
+}

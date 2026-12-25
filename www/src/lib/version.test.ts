@@ -2,10 +2,13 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
   compareSemver,
+  formatUpgradePhaseLabel,
   isAgentUpgradeAvailable,
   isBatchUpgradeCandidate,
   isLegacyRepoVersion,
   isSameSemverVersion,
+  isUpgradeAlreadySatisfied,
+  isUpgradeTargetOutdated,
   parseSemver,
   resolveUpgradeTargetVersion,
 } from "./version"
@@ -97,4 +100,31 @@ test("detects identical semver versions for skip-same-version check", () => {
   assert.equal(isSameSemverVersion("v0.2.2", "v0.2.3"), false)
   assert.equal(isSameSemverVersion("v0.2.3", "latest"), false)
   assert.equal(isSameSemverVersion("", "v0.2.3"), false)
+})
+
+test("checks outdated targets, satisfied upgrades, and formats phase labels", () => {
+  assert.equal(isUpgradeTargetOutdated("v0.2.2", "v0.2.3"), true)
+  assert.equal(isUpgradeTargetOutdated("v0.2.3", "v0.2.3"), false)
+  assert.equal(isUpgradeTargetOutdated("v0.2.4", "v0.2.3"), false)
+  assert.equal(isUpgradeTargetOutdated("latest", "v0.2.3"), false)
+  assert.equal(isUpgradeTargetOutdated("", "v0.2.3"), false)
+
+  assert.equal(isUpgradeAlreadySatisfied("v0.2.2", "v0.2.2"), true)
+  assert.equal(isUpgradeAlreadySatisfied("v0.2.3", "v0.2.2"), true)
+  assert.equal(isUpgradeAlreadySatisfied("v0.2.1", "v0.2.2"), false)
+  assert.equal(isUpgradeAlreadySatisfied("v0.2.1", "latest"), false)
+  assert.equal(isUpgradeAlreadySatisfied("", "v0.2.2"), false)
+
+  assert.equal(formatUpgradePhaseLabel("已下发", "v0.2.2"), "已下发 v0.2.2")
+  assert.equal(
+    formatUpgradePhaseLabel("下载中", "v0.2.3", 45, true),
+    "下载中 v0.2.3 45%"
+  )
+  assert.equal(
+    formatUpgradePhaseLabel("下载中", "v0.2.3", 120, true),
+    "下载中 v0.2.3 100%"
+  )
+  assert.equal(formatUpgradePhaseLabel("升级失败", "v0.2.2"), "升级失败 v0.2.2")
+  assert.equal(formatUpgradePhaseLabel("已下发"), "已下发")
+  assert.equal(formatUpgradePhaseLabel("下载中", "", 30, true), "下载中 30%")
 })

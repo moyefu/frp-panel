@@ -8,6 +8,7 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -44,4 +45,70 @@ func TestDownloadFileWithProgress(t *testing.T) {
 	_, err = DownloadFileWithProgress(context.Background(), srv.URL+"/missing", "", nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "HTTP 404")
+}
+
+func TestDownloadFileAllowsSlowSteadyTransferBeyondIdleWindow(t *testing.T) {
+	oldIdle := downloadIdleTimeout
+	oldHeader := downloadResponseHeaderTimeout
+	downloadIdleTimeout = 280 * time.Millisecond
+	downloadResponseHeaderTimeout = 2 * time.Second
+	defer func() {
+		downloadIdleTimeout = oldIdle
+		downloadResponseHeaderTimeout = oldHeader
+	}()
+
+	chunk := bytes.Repeat([]byte("A"), 4096)
+	const chunkCount = 7
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		w.WriteHeader(http.StatusOK)
+		for range chunkCount {
+			_, _ = w.Write(chunk)
+			if ok {
+				flusher.Flush()
+			}
+			time.Sleep(80 * time.Millisecond)
+		}
+	}))
+	defer srv.Close()
+
+	fp, err := DownloadFileWithProgress(context.Background(), srv.URL+"/slow", "", nil)
+	require.NoError(t, err)
+	defer os.Remove(fp)
+
+	got, err := os.ReadFile(fp)
+	require.NoError(t, err)
+	require.Len(t, got, len(chunk)*chunkCount)
+}
+
+func TestDownloadFileAbortsWhenStalled(t *testing.T) {
+	oldIdle := downloadIdleTimeout
+	oldHeader := downloadResponseHeaderTimeout
+	downloadIdleTimeout = 200 * time.Millisecond
+	downloadResponseHeaderTimeout = 2 * time.Second
+	defer func() {
+		downloadIdleTimeout = oldIdle
+		downloadResponseHeaderTimeout = oldHeader
+	}()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(bytes.Repeat([]byte("X"), 1024))
+		if ok {
+			flusher.Flush()
+		}
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}))
+	defer srv.Close()
+
+	start := time.Now()
+	_, err := DownloadFileWithProgress(context.Background(), srv.URL+"/stall", "", nil)
+	elapsed := time.Since(start)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "download stalled")
+	require.Less(t, elapsed, 6*time.Second)
 }

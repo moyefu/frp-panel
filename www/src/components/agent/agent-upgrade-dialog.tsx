@@ -9,14 +9,37 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { InfoIcon, RefreshCwIcon, UploadIcon } from "lucide-react"
-import { getAgent, getAgentReleases, upgradeAgent } from "@/lib/api/agent"
+import {
+  InfoIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
+  UploadIcon,
+  XIcon,
+} from "lucide-react"
+import {
+  getAgent,
+  getAgentReleases,
+  listAgents,
+  upgradeAgent,
+} from "@/lib/api/agent"
 import type { AgentUpgradePhase, AgentUpgradeProgress } from "@/lib/api/agent"
 import { $session, isSessionCurrent } from "@/lib/api/session"
-import { GetAgentRequest, UpgradeAgentRequest } from "@/lib/pb/api_agent"
+import {
+  GetAgentRequest,
+  ListAgentsRequest,
+  UpgradeAgentRequest,
+} from "@/lib/pb/api_agent"
 import type { AgentInfo } from "@/lib/pb/types_agent"
 import { getAgentConnectionStatus } from "@/lib/agent-connection"
 import { getContainerLabel } from "@/lib/agent-runtime"
+import {
+  MIN_SELF_REPO_UPGRADE_VERSION,
+  isBatchUpgradeCandidate,
+  isLegacyRepoVersion,
+  isSameSemverVersion,
+  parseSemver,
+  resolveUpgradeTargetVersion,
+} from "@/lib/version"
 import {
   agentDetailOptions,
   agentMutationKey,
@@ -130,6 +153,8 @@ function AgentUpgradeForm({
   const [versionDraft, setVersionDraft] = useState<string>()
   const [customVersionSelected, setCustomVersionSelected] = useState(false)
   const [refreshingReleases, setRefreshingReleases] = useState(false)
+  const [selectingOutdated, setSelectingOutdated] = useState(false)
+  const [selectionSummary, setSelectionSummary] = useState<string>()
   const [downloadUrl, setDownloadUrl] = useState("")
   const [useGithubProxy, setUseGithubProxy] = useState(true)
   const [githubProxyDraft, setGithubProxy] = useState<string>()
@@ -143,6 +168,9 @@ function AgentUpgradeForm({
   const [serviceName, setServiceName] = useState("frpp-agent-v02")
   const [backup, setBackup] = useState(true)
   const [restartServiceDraft, setRestartServiceDraft] = useState<boolean>()
+  const [skipSameVersion, setSkipSameVersion] = useState(true)
+  const [dispatchedTargets, setDispatchedTargets] = useState<string[]>([])
+  const [skippedSameCount, setSkippedSameCount] = useState(0)
   const [invalid, setInvalid] = useState<Record<string, string>>({})
   const [outcome, setOutcome] = useState<"accepted" | "uncertain">()
   const mutation = useMutation({
@@ -203,6 +231,98 @@ function AgentUpgradeForm({
   const latestReleaseTag = releasesQuery.data?.latest_version
   const defaultVersion = initialVersion || latestReleaseTag || "latest"
   const version = versionDraft ?? defaultVersion
+  const comparisonTargetVersion = resolveUpgradeTargetVersion(
+    source === "release" ? version : undefined,
+    latestReleaseTag,
+    platform.data?.agentReleaseTag
+  )
+  async function selectOutdatedNodes() {
+    if (
+      locked ||
+      selectingOutdated ||
+      !sessionCurrent ||
+      !comparisonTargetVersion
+    )
+      return
+    setSelectingOutdated(true)
+    setSelectionSummary(undefined)
+    try {
+      const collected: AgentInfo[] = []
+      const maxPages = 5
+      const pageSize = 100
+      for (let page = 1; page <= maxPages; page++) {
+        const res = await listAgents(
+          ListAgentsRequest.create({
+            page,
+            pageSize,
+            includeHidden: false,
+          })
+        )
+        if (!isSessionCurrent(sessionOrigin)) return
+        collected.push(...res.agents)
+        if (
+          res.agents.length < pageSize ||
+          BigInt(collected.length) >= res.total
+        )
+          break
+      }
+      const onlineNodes = collected.filter(
+        (agent) => !!agent.connection?.online && !!agent.connection.sessionId
+      )
+      const matched = onlineNodes
+        .filter((agent) =>
+          isBatchUpgradeCandidate(
+            agent.connection?.programVersion,
+            comparisonTargetVersion
+          )
+        )
+        .slice(0, 100)
+      const skipped = onlineNodes.filter((agent) =>
+        isLegacyRepoVersion(agent.connection?.programVersion)
+      ).length
+      setTargets(matched.map((agent) => agent.agentId))
+      setInvalid({})
+      mutation.reset()
+      setDispatchedTargets([])
+      setSkippedSameCount(0)
+      setOutcome(undefined)
+      if (matched.length > 0 && skipped > 0) {
+        setSelectionSummary(
+          t("agentUpgrade.selectOutdatedSelectedWithSkipped", {
+            count: matched.length,
+            skipped,
+            minVersion: MIN_SELF_REPO_UPGRADE_VERSION,
+            targetVersion: comparisonTargetVersion,
+          })
+        )
+      } else if (matched.length > 0) {
+        setSelectionSummary(
+          t("agentUpgrade.selectOutdatedSelected", {
+            count: matched.length,
+            minVersion: MIN_SELF_REPO_UPGRADE_VERSION,
+            targetVersion: comparisonTargetVersion,
+          })
+        )
+      } else if (skipped > 0) {
+        setSelectionSummary(
+          t("agentUpgrade.selectOutdatedEmptyWithSkipped", {
+            skipped,
+            minVersion: MIN_SELF_REPO_UPGRADE_VERSION,
+            targetVersion: comparisonTargetVersion,
+          })
+        )
+      } else {
+        setSelectionSummary(
+          t("agentUpgrade.selectOutdatedEmpty", {
+            minVersion: MIN_SELF_REPO_UPGRADE_VERSION,
+            targetVersion: comparisonTargetVersion,
+          })
+        )
+      }
+    } finally {
+      if (isSessionCurrent(sessionOrigin)) setSelectingOutdated(false)
+    }
+  }
   const versionSelectItems = useMemo(() => {
     const items: Array<{ value: string; label: string }> = []
     const seen = new Set<string>()
@@ -281,9 +401,11 @@ function AgentUpgradeForm({
       void client.invalidateQueries({ queryKey: ["agents"] })
     }
   }, [client, progressByAgent, targets])
+  const activeWaitTargets =
+    dispatchedTargets.length > 0 ? dispatchedTargets : targets
   const allTargetsTerminal =
-    targets.length > 0 &&
-    targets.every((id) => {
+    activeWaitTargets.length > 0 &&
+    activeWaitTargets.every((id) => {
       const phase = progressByAgent[id]?.phase
       return phase === "succeeded" || phase === "failed"
     })
@@ -309,6 +431,33 @@ function AgentUpgradeForm({
       }
     }),
   })
+  const trimmedVersion = version.trim()
+  const skipSameVersionActive =
+    source === "release" &&
+    skipSameVersion &&
+    parseSemver(trimmedVersion) !== null
+  const knownVersionAt = (index: number): string | undefined => {
+    const record = records[index]
+    const node = record?.data?.agent
+    const probe = probes[index]
+    const connection = node?.connection
+    if (
+      record?.isSuccess &&
+      connection?.online &&
+      probe?.isSuccess &&
+      probe.data.connection?.sessionId === connection.sessionId &&
+      probe.data.version?.gitVersion
+    ) {
+      return probe.data.version.gitVersion
+    }
+    return connection?.programVersion
+  }
+  const sameVersionTargetIds = skipSameVersionActive
+    ? targets.filter((_, index) =>
+        isSameSemverVersion(knownVersionAt(index), trimmedVersion)
+      )
+    : []
+  const effectiveTargetCount = targets.length - sameVersionTargetIds.length
   const refreshing =
     records.some((record) => record.isFetching) ||
     probes.some((probe) => probe.isFetching)
@@ -358,11 +507,28 @@ function AgentUpgradeForm({
     }
     setInvalid(issues)
     if (Object.keys(issues).length) return
+    const dispatchAgents = skipSameVersionActive
+      ? targetAgents.filter(
+          (_, index) =>
+            !isSameSemverVersion(knownVersionAt(index), trimmedVersion)
+        )
+      : targetAgents
+    if (dispatchAgents.length === 0) {
+      setInvalid({
+        targets: t("agentUpgrade.allSameVersionSkipped", {
+          version: trimmedVersion,
+        }),
+      })
+      return
+    }
+    const dispatchIds = [...new Set(dispatchAgents.map((a) => a.agentId))]
+    setDispatchedTargets(dispatchIds)
+    setSkippedSameCount(targetAgents.length - dispatchAgents.length)
     mutation.mutate({
-      targetAgents,
+      targetAgents: dispatchAgents,
       request: UpgradeAgentRequest.create({
-        agentIds: [...new Set(targets)],
-        version: source === "release" ? version.trim() || "latest" : undefined,
+        agentIds: dispatchIds,
+        version: source === "release" ? trimmedVersion || "latest" : undefined,
         downloadUrl: source === "url" ? downloadUrl.trim() : undefined,
         useGithubProxy: source === "release" && useGithubProxy,
         githubProxy:
@@ -422,31 +588,81 @@ function AgentUpgradeForm({
       >
         <ConfigurationLayout title={t("agentUpgrade.nodes")}>
           {allowSelection && (
-            <AgentCombobox
-              multiple
-              onlineOnly
-              label={t("agentUpgrade.nodes")}
-              placeholder={t("agentUpgrade.selectNodes")}
-              value={targets}
-              onChange={(ids) => {
-                setTargets(ids)
-                setInvalid({})
-                mutation.reset()
-                setOutcome(undefined)
-              }}
-              fieldError={invalid.targets}
-              disabled={locked}
-            />
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={
+                    locked || selectingOutdated || !comparisonTargetVersion
+                  }
+                  onClick={() => void selectOutdatedNodes()}
+                >
+                  {selectingOutdated ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <UploadIcon data-icon="inline-start" />
+                  )}
+                  {t("agentUpgrade.selectOutdatedAction")}
+                  {comparisonTargetVersion
+                    ? ` ${t("agentUpgrade.selectOutdatedRange", {
+                        minVersion: MIN_SELF_REPO_UPGRADE_VERSION,
+                        targetVersion: comparisonTargetVersion,
+                      })}`
+                    : ""}
+                </Button>
+                {targets.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={locked || selectingOutdated}
+                    onClick={() => {
+                      setTargets([])
+                      setSelectionSummary(undefined)
+                      setInvalid({})
+                      mutation.reset()
+                      setDispatchedTargets([])
+                      setSkippedSameCount(0)
+                      setOutcome(undefined)
+                    }}
+                  >
+                    {t("agentUpgrade.clearSelection")}
+                  </Button>
+                )}
+              </div>
+              {selectionSummary && (
+                <FieldDescription className="rounded border border-blue-500/35 border-l-4 border-l-blue-500 bg-blue-50/80 px-2.5 py-1.5 text-ui font-medium text-blue-900 dark:bg-blue-950/30 dark:text-blue-200">
+                  {selectionSummary}
+                </FieldDescription>
+              )}
+              <AgentCombobox
+                multiple
+                onlineOnly
+                label={t("agentUpgrade.nodes")}
+                placeholder={t("agentUpgrade.selectNodes")}
+                value={targets}
+                onChange={(ids) => {
+                  setTargets(ids)
+                  setSelectionSummary(undefined)
+                  setInvalid({})
+                  mutation.reset()
+                  setDispatchedTargets([])
+                  setSkippedSameCount(0)
+                  setOutcome(undefined)
+                }}
+                fieldError={invalid.targets}
+                disabled={locked}
+              />
+            </div>
           )}
           {!allowSelection && invalid.targets && (
             <FieldError className="text-ui">{invalid.targets}</FieldError>
           )}
-          {targets.length > 0 && (
-            <ul
-              className="flex min-w-0 flex-col gap-3 text-table"
-              aria-label={t("agentUpgrade.nodes")}
-            >
-              {targets.map((target, index) => {
+          {targets.length > 0 &&
+            (() => {
+              const targetItems = targets.map((target, index) => {
                 const record = records[index]
                 const node = record.data?.agent
                 const probe = probes[index]
@@ -459,60 +675,209 @@ function AgentUpgradeForm({
                   probe.data.connection?.sessionId === connection.sessionId
                     ? probe.data.version?.gitVersion
                     : undefined
+                const displayName =
+                  node?.name ||
+                  agents.find((agent) => agent.agentId === target)?.name ||
+                  target
+                const displayVersion =
+                  reportedVersion || connection?.programVersion
                 const progress = progressByAgent[target]
                 const runtimeEnv = runtimeEnvByAgent[target]
                 const containerLabel = getContainerLabel(runtimeEnv, t)
+                const status = getAgentConnectionStatus(
+                  record.isSuccess ? node : undefined
+                )
+                return {
+                  target,
+                  record,
+                  node,
+                  probe,
+                  displayName,
+                  displayVersion,
+                  online: !!connection?.online,
+                  status,
+                  progress,
+                  runtimeEnv,
+                  containerLabel,
+                }
+              })
+
+              if (!allowSelection && targetItems.length === 1) {
+                const item = targetItems[0]
                 return (
-                  <li key={target} className="flex min-w-0 flex-col gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="min-w-0 flex-1 wrap-anywhere">
-                        {node?.name ||
-                          agents.find((agent) => agent.agentId === target)
-                            ?.name ||
-                          target}
-                      </span>
-                      {containerLabel && (
-                        <Badge variant="outline" className="text-ui">
-                          {containerLabel}
-                        </Badge>
-                      )}
-                      {!runtimeEnv?.is_container &&
-                        runtimeEnv &&
-                        !runtimeEnv.has_service_manager && (
-                          <Badge
-                            variant="outline"
-                            className="border-warning/40 bg-warning/10 text-warning text-ui"
-                          >
-                            {t("agent.runtime.noServiceManager")}
+                  <ul
+                    className="flex min-w-0 flex-col gap-3 text-table"
+                    aria-label={t("agentUpgrade.nodes")}
+                  >
+                    <li className="flex min-w-0 flex-col gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="min-w-0 flex-1 wrap-anywhere">
+                          {item.displayName}
+                        </span>
+                        {item.containerLabel && (
+                          <Badge variant="outline" className="text-ui">
+                            {item.containerLabel}
                           </Badge>
                         )}
-                      <span>{reportedVersion || t("common.notReported")}</span>
-                      <ResourceStatusBadge
-                        status={getAgentConnectionStatus(
-                          record.isSuccess ? node : undefined
-                        )}
-                      />
-                    </div>
-                    {progress && (
-                      <UpgradeProgressRow progress={progress} />
-                    )}
-                    {!!record.error && (
-                      <RequestError
-                        error={record.error}
-                        onRetry={() => void record.refetch()}
-                      />
-                    )}
-                    {!!probe.error && (
-                      <RequestError
-                        error={probe.error}
-                        onRetry={() => void probe.refetch()}
-                      />
-                    )}
-                  </li>
+                        {!item.runtimeEnv?.is_container &&
+                          item.runtimeEnv &&
+                          !item.runtimeEnv.has_service_manager && (
+                            <Badge
+                              variant="outline"
+                              className="border-warning/40 bg-warning/10 text-warning text-ui"
+                            >
+                              {t("agent.runtime.noServiceManager")}
+                            </Badge>
+                          )}
+                        <span>
+                          {item.displayVersion || t("common.notReported")}
+                        </span>
+                        <ResourceStatusBadge status={item.status} />
+                      </div>
+                      {item.progress && (
+                        <UpgradeProgressRow progress={item.progress} />
+                      )}
+                      {!!item.record.error && (
+                        <RequestError
+                          error={item.record.error}
+                          onRetry={() => void item.record.refetch()}
+                        />
+                      )}
+                      {!!item.probe.error && (
+                        <RequestError
+                          error={item.probe.error}
+                          onRetry={() => void item.probe.refetch()}
+                        />
+                      )}
+                    </li>
+                  </ul>
                 )
-              })}
-            </ul>
-          )}
+              }
+
+              const detailItems = targetItems.filter(
+                (item) =>
+                  item.progress?.phase === "downloading" ||
+                  item.progress?.phase === "failed" ||
+                  !!item.record.error ||
+                  !!item.probe.error
+              )
+              return (
+                <div className="flex min-w-0 flex-col gap-2">
+                  <ul
+                    className="flex max-h-36 min-w-0 flex-wrap gap-1.5 overflow-y-auto py-0.5"
+                    aria-label={t("agentUpgrade.nodes")}
+                  >
+                    {targetItems.map((item) => {
+                      const titleParts = [
+                        item.displayName,
+                        item.displayVersion || t("common.notReported"),
+                        t(item.status.labelKey),
+                      ]
+                      if (item.containerLabel)
+                        titleParts.push(item.containerLabel)
+                      if (item.progress?.error)
+                        titleParts.push(item.progress.error)
+                      return (
+                        <li
+                          key={item.target}
+                          title={titleParts.join(" · ")}
+                          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-muted/30 px-2.5 py-1 text-xs"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`size-1.5 shrink-0 rounded-full ${
+                              item.online
+                                ? "bg-success"
+                                : "bg-muted-foreground"
+                            }`}
+                          />
+                          <span className="max-w-36 truncate font-medium">
+                            {item.displayName}
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                            {item.displayVersion || "—"}
+                          </span>
+                          {item.containerLabel && (
+                            <span className="shrink-0 rounded-full border border-border/70 px-1.5 py-0 text-[10px] text-muted-foreground">
+                              {item.containerLabel}
+                            </span>
+                          )}
+                          {!item.runtimeEnv?.is_container &&
+                            item.runtimeEnv &&
+                            !item.runtimeEnv.has_service_manager && (
+                              <span className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0 text-[10px] text-warning">
+                                {t("agent.runtime.noServiceManager")}
+                              </span>
+                            )}
+                          {item.progress && (
+                            <span
+                              className={`shrink-0 rounded-full border px-1.5 py-0 text-[10px] font-medium ${phaseToneClass(item.progress.phase)}`}
+                            >
+                              {t(`agentUpgrade.phases.${item.progress.phase}`)}
+                              {item.progress.phase === "downloading" &&
+                              item.progress.percent >= 0
+                                ? ` ${Math.min(100, Math.max(0, item.progress.percent))}%`
+                                : ""}
+                            </span>
+                          )}
+                          {allowSelection && !locked && (
+                            <button
+                              type="button"
+                              aria-label={t("common.actions.delete")}
+                              className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                              onClick={() => {
+                                setTargets((prev) =>
+                                  prev.filter((id) => id !== item.target)
+                                )
+                                setSelectionSummary(undefined)
+                                setInvalid({})
+                                mutation.reset()
+                                setDispatchedTargets([])
+                                setSkippedSameCount(0)
+                                setOutcome(undefined)
+                              }}
+                            >
+                              <XIcon className="size-3" />
+                            </button>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  {detailItems.length > 0 && (
+                    <div className="flex max-h-44 flex-col gap-2 overflow-y-auto pr-1">
+                      {detailItems.map((item) => (
+                        <div
+                          key={item.target}
+                          className="flex min-w-0 flex-col gap-1"
+                        >
+                          <div className="truncate text-xs font-medium text-muted-foreground">
+                            {item.displayName}
+                          </div>
+                          {item.progress &&
+                            (item.progress.phase === "downloading" ||
+                              item.progress.phase === "failed") && (
+                              <UpgradeProgressRow progress={item.progress} />
+                            )}
+                          {!!item.record.error && (
+                            <RequestError
+                              error={item.record.error}
+                              onRetry={() => void item.record.refetch()}
+                            />
+                          )}
+                          {!!item.probe.error && (
+                            <RequestError
+                              error={item.probe.error}
+                              onRetry={() => void item.probe.refetch()}
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
           <FieldDescription className="text-ui">
             {t("agentUpgrade.nodesHint")}
           </FieldDescription>
@@ -709,9 +1074,9 @@ function AgentUpgradeForm({
         </ConfigurationLayout>
         <ConfigurationLayout title={t("agentUpgrade.serviceSettings")}>
           {containerTargets.length > 0 && (
-            <Alert>
-              <InfoIcon />
-              <AlertTitle className="text-section">
+            <Alert variant="warning">
+              <TriangleAlertIcon />
+              <AlertTitle className="text-section font-semibold">
                 {t("agentUpgrade.containerWarningTitle")}
               </AlertTitle>
               <AlertDescription className="text-ui">
@@ -751,6 +1116,49 @@ function AgentUpgradeForm({
                 {t("agentUpgrade.restartService")}
               </FieldLabel>
             </Field>
+            {source === "release" && (
+              <div className="flex flex-col gap-1.5">
+                <Field orientation="horizontal" data-disabled={locked}>
+                  <Checkbox
+                    id={`${id}-skipSameVersion`}
+                    checked={skipSameVersion}
+                    onCheckedChange={setSkipSameVersion}
+                    disabled={locked}
+                  />
+                  <FieldLabel
+                    className="text-ui"
+                    htmlFor={`${id}-skipSameVersion`}
+                  >
+                    {t("agentUpgrade.skipSameVersion")}
+                  </FieldLabel>
+                </Field>
+                {skipSameVersion && parseSemver(trimmedVersion) === null && (
+                  <FieldDescription className="text-ui">
+                    {t("agentUpgrade.skipSameVersionTagOnlyHint")}
+                  </FieldDescription>
+                )}
+                {skipSameVersionActive &&
+                  sameVersionTargetIds.length > 0 &&
+                  effectiveTargetCount > 0 && (
+                    <FieldDescription className="rounded border border-blue-500/35 border-l-4 border-l-blue-500 bg-blue-50/80 px-2.5 py-1.5 text-ui font-medium text-blue-900 dark:bg-blue-950/30 dark:text-blue-200">
+                      {t("agentUpgrade.skipSameVersionPreview", {
+                        skipped: sameVersionTargetIds.length,
+                        version: trimmedVersion,
+                        remaining: effectiveTargetCount,
+                      })}
+                    </FieldDescription>
+                  )}
+                {skipSameVersionActive &&
+                  sameVersionTargetIds.length > 0 &&
+                  effectiveTargetCount === 0 && (
+                    <FieldDescription className="rounded border border-amber-500/40 border-l-4 border-l-amber-500 bg-amber-50/80 px-2.5 py-1.5 text-ui font-medium text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                      {t("agentUpgrade.skipSameVersionAllMatchHint", {
+                        version: trimmedVersion,
+                      })}
+                    </FieldDescription>
+                  )}
+              </div>
+            )}
           </FieldGroup>
         </ConfigurationLayout>
         {!sessionCurrent && (
@@ -760,9 +1168,9 @@ function AgentUpgradeForm({
           <RequestError error={mutation.error} />
         )}
         {outcome && !busy && sessionCurrent && (
-          <Alert>
-            <InfoIcon />
-            <AlertTitle className="text-section">
+          <Alert variant={outcome === "accepted" ? "info" : "warning"}>
+            {outcome === "accepted" ? <InfoIcon /> : <TriangleAlertIcon />}
+            <AlertTitle className="text-section font-semibold">
               {t(
                 outcome === "accepted"
                   ? "agentUpgrade.accepted"
@@ -770,11 +1178,14 @@ function AgentUpgradeForm({
               )}
             </AlertTitle>
             <AlertDescription className="text-ui">
-              {t(
-                outcome === "accepted"
-                  ? "agentUpgrade.acceptedHint"
-                  : "agentUpgrade.uncertainHint"
-              )}
+              {outcome === "accepted"
+                ? skippedSameCount > 0
+                  ? t("agentUpgrade.acceptedWithSkippedHint", {
+                      skipped: skippedSameCount,
+                      version: trimmedVersion,
+                    })
+                  : t("agentUpgrade.acceptedHint")
+                : t("agentUpgrade.uncertainHint")}
             </AlertDescription>
           </Alert>
         )}

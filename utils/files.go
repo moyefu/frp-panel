@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/VaalaCat/frp-panel/utils/logger"
@@ -98,7 +99,12 @@ func FindExecutableNames(filter func(name string) bool, extraPaths ...string) ([
 
 }
 
-var TmpFileDir = path.Join(os.TempDir(), "vaala-frp-panel-download")
+var (
+	TmpFileDir                    = path.Join(os.TempDir(), "vaala-frp-panel-download")
+	downloadResponseHeaderTimeout = 60 * time.Second
+	downloadIdleTimeout           = 90 * time.Second
+	downloadCallbackInterval      = 300 * time.Millisecond
+)
 
 // DownloadFile 下载文件到一个临时文件，返回临时文件路径
 func DownloadFile(ctx context.Context, url string, proxyUrl string) (string, error) {
@@ -117,7 +123,10 @@ func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, 
 	tmpFileName := generateRandomFileName("download", ".tmp")
 	fileFullPath := path.Join(tmpPath, tmpFileName)
 
-	cli := req.C()
+	// 禁用 req/v3 默认的 2 分钟总请求超时，改用响应头超时 + 无数据卡死检测，
+	// 避免慢速网络下载几十 MB 安装包时被总超时强制掐断并反复重试。
+	cli := req.C().SetTimeout(0)
+	cli.GetTransport().SetResponseHeaderTimeout(downloadResponseHeaderTimeout)
 	if len(proxyUrl) > 0 {
 		cli = cli.SetProxyURL(proxyUrl)
 	}
@@ -137,69 +146,111 @@ func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, 
 	runAttempt := func() error {
 		_ = os.Remove(fileFullPath)
 
-		var resp *req.Response
-		var err error
-		if showProgress || onProgress != nil {
-			// 使用 req 的下载回调驱动进度条和远程进度上报
-			var (
-				mu        sync.Mutex
-				bar       *progressbar.ProgressBar
-				lastBytes int64
-			)
-			callback := func(info req.DownloadInfo) {
-				if info.Response == nil || info.Response.Response == nil {
-					return
-				}
-				mu.Lock()
-				defer mu.Unlock()
+		attemptCtx, cancelAttempt := context.WithCancel(ctx)
+		defer cancelAttempt()
 
-				if showProgress {
-					if bar == nil {
-						max := info.Response.ContentLength
-						if max <= 0 {
-							max = -1
+		var (
+			lastActivity atomic.Int64
+			stalled      atomic.Bool
+			lastSeen     atomic.Int64
+			mu           sync.Mutex
+			bar          *progressbar.ProgressBar
+			lastBytes    int64
+		)
+		lastActivity.Store(time.Now().UnixNano())
+
+		if downloadIdleTimeout > 0 {
+			checkInterval := downloadIdleTimeout / 3
+			if checkInterval > 5*time.Second {
+				checkInterval = 5 * time.Second
+			}
+			if checkInterval < 20*time.Millisecond {
+				checkInterval = 20 * time.Millisecond
+			}
+			go func() {
+				ticker := time.NewTicker(checkInterval)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-attemptCtx.Done():
+						return
+					case now := <-ticker.C:
+						last := time.Unix(0, lastActivity.Load())
+						if now.Sub(last) >= downloadIdleTimeout {
+							stalled.Store(true)
+							cancelAttempt()
+							return
 						}
-						bar = progressbar.NewOptions64(
-							max,
-							progressbar.OptionSetWriter(os.Stderr),
-							progressbar.OptionShowBytes(true),
-							progressbar.OptionSetWidth(24),
-							progressbar.OptionSetDescription("Downloading..."),
-							progressbar.OptionThrottle(200*time.Millisecond),
-							progressbar.OptionClearOnFinish(),
-						)
-					}
-
-					delta := info.DownloadedSize - lastBytes
-					if delta > 0 {
-						_ = bar.Add64(delta)
-						lastBytes = info.DownloadedSize
 					}
 				}
-				if onProgress != nil {
-					onProgress(info.DownloadedSize, info.Response.ContentLength)
+			}()
+		}
+
+		callbackInterval := downloadCallbackInterval
+		if downloadIdleTimeout > 0 && downloadIdleTimeout/3 < callbackInterval {
+			callbackInterval = downloadIdleTimeout / 3
+		}
+		if callbackInterval < 15*time.Millisecond {
+			callbackInterval = 15 * time.Millisecond
+		}
+
+		callback := func(info req.DownloadInfo) {
+			if info.Response == nil || info.Response.Response == nil {
+				return
+			}
+			if info.DownloadedSize > lastSeen.Load() {
+				lastSeen.Store(info.DownloadedSize)
+				lastActivity.Store(time.Now().UnixNano())
+			}
+			if !showProgress && onProgress == nil {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+
+			if showProgress {
+				if bar == nil {
+					max := info.Response.ContentLength
+					if max <= 0 {
+						max = -1
+					}
+					bar = progressbar.NewOptions64(
+						max,
+						progressbar.OptionSetWriter(os.Stderr),
+						progressbar.OptionShowBytes(true),
+						progressbar.OptionSetWidth(24),
+						progressbar.OptionSetDescription("Downloading..."),
+						progressbar.OptionThrottle(200*time.Millisecond),
+						progressbar.OptionClearOnFinish(),
+					)
+				}
+
+				delta := info.DownloadedSize - lastBytes
+				if delta > 0 {
+					_ = bar.Add64(delta)
+					lastBytes = info.DownloadedSize
 				}
 			}
-
-			resp, err = cli.R().
-				SetContext(ctx).
-				SetOutputFile(fileFullPath).
-				SetDownloadCallbackWithInterval(callback, 300*time.Millisecond).
-				SetRetryCount(0).
-				Get(url)
-
-			if bar != nil {
-				_ = bar.Finish()
-				_, _ = fmt.Fprintln(os.Stderr)
+			if onProgress != nil {
+				onProgress(info.DownloadedSize, info.Response.ContentLength)
 			}
-		} else {
-			resp, err = cli.R().
-				SetContext(ctx).
-				SetOutputFile(fileFullPath).
-				SetRetryCount(0).
-				Get(url)
+		}
+
+		resp, err := cli.R().
+			SetContext(attemptCtx).
+			SetOutputFile(fileFullPath).
+			SetDownloadCallbackWithInterval(callback, callbackInterval).
+			SetRetryCount(0).
+			Get(url)
+
+		if bar != nil {
+			_ = bar.Finish()
+			_, _ = fmt.Fprintln(os.Stderr)
 		}
 		if err != nil {
+			if stalled.Load() && ctx.Err() == nil {
+				return fmt.Errorf("download stalled: no data received for %s: %w", downloadIdleTimeout, err)
+			}
 			return err
 		}
 		if resp != nil && resp.StatusCode >= 500 {
@@ -257,6 +308,7 @@ func isRetryableDownloadErr(err error) bool {
 		"timeout",
 		"temporary failure",
 		"server error:",
+		"download stalled",
 	):
 		return true
 	default:

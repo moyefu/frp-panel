@@ -58,7 +58,10 @@ export function AgentCombobox({
         onlineOnly &&
         (!agent.connection?.online || !agent.connection.sessionId),
       label: agent.name,
-      description: t(getAgentConnectionStatus(agent).labelKey),
+      description:
+        agent.connection?.online && agent.connection.programVersion
+          ? `${t(getAgentConnectionStatus(agent).labelKey)} · ${agent.connection.programVersion}`
+          : t(getAgentConnectionStatus(agent).labelKey),
     })
   )
   const records = useQueries({

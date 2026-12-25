@@ -9,7 +9,13 @@ const alertVariants = cva(
       variant: {
         default: "bg-card text-card-foreground",
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+          "border-destructive/40 border-l-4 border-l-destructive bg-destructive/5 text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+        warning:
+          "border-amber-500/45 border-l-4 border-l-amber-500 bg-amber-50/90 text-amber-950 *:data-[slot=alert-description]:text-amber-900/90 *:[svg]:text-amber-600 dark:bg-amber-950/35 dark:text-amber-100 dark:*:data-[slot=alert-description]:text-amber-200/90 dark:*:[svg]:text-amber-400",
+        info:
+          "border-blue-500/45 border-l-4 border-l-blue-500 bg-blue-50/90 text-blue-950 *:data-[slot=alert-description]:text-blue-900/90 *:[svg]:text-blue-600 dark:bg-blue-950/35 dark:text-blue-100 dark:*:data-[slot=alert-description]:text-blue-200/90 dark:*:[svg]:text-blue-400",
+        success:
+          "border-emerald-500/45 border-l-4 border-l-emerald-500 bg-emerald-50/90 text-emerald-950 *:data-[slot=alert-description]:text-emerald-900/90 *:[svg]:text-emerald-600 dark:bg-emerald-950/35 dark:text-emerald-100 dark:*:data-[slot=alert-description]:text-emerald-200/90 dark:*:[svg]:text-emerald-400",
       },
     },
     defaultVariants: {

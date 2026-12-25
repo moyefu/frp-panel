@@ -51,7 +51,10 @@ import {
   agentMutationOptions,
 } from "@/lib/query/agent"
 import { getContainerLabel } from "@/lib/agent-runtime"
-import { isAgentUpgradeAvailable } from "@/lib/version"
+import {
+  isAgentUpgradeAvailable,
+  isBatchUpgradeCandidate,
+} from "@/lib/version"
 import { AgentDesiredState } from "@/lib/pb/types_agent"
 import type { AgentInfo } from "@/lib/pb/types_agent"
 import { listSortFields, readListQuery, writeListQuery } from "@/lib/list-query"
@@ -428,11 +431,11 @@ export function AgentList() {
         }}
       />
       {outdatedOnlineAgents.length > 0 && latestVersion && !hasActiveUpgrade && (
-        <Alert className="mb-4">
+        <Alert variant="info" className="mb-4">
           <UploadIcon />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <AlertTitle className="text-section">
+              <AlertTitle className="text-section font-semibold">
                 {t("agentUpgrade.updateBannerTitle", {
                   count: outdatedOnlineAgents.length,
                   version: latestVersion,
@@ -448,13 +451,31 @@ export function AgentList() {
               variant="outline"
               disabled={upgrading}
               onClick={() => {
+                const eligibleNonContainers = outdatedOnlineAgents.filter(
+                  (agent) =>
+                    !runtimeEnvMap[agent.agentId]?.is_container &&
+                    isBatchUpgradeCandidate(
+                      agent.connection?.programVersion,
+                      latestVersion
+                    )
+                )
+                const eligible = outdatedOnlineAgents.filter((agent) =>
+                  isBatchUpgradeCandidate(
+                    agent.connection?.programVersion,
+                    latestVersion
+                  )
+                )
                 const nonContainers = outdatedOnlineAgents.filter(
                   (agent) => !runtimeEnvMap[agent.agentId]?.is_container
                 )
                 setUpgradeDialog({
-                  agents: nonContainers.length
-                    ? nonContainers
-                    : outdatedOnlineAgents,
+                  agents: eligibleNonContainers.length
+                    ? eligibleNonContainers
+                    : eligible.length
+                      ? eligible
+                      : nonContainers.length
+                        ? nonContainers
+                        : outdatedOnlineAgents,
                   allowSelection: true,
                   initialVersion: latestVersion,
                 })

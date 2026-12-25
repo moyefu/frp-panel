@@ -1361,7 +1361,20 @@
     "updateBannerTitle": "{{count}} nœud(s) en ligne peuvent être mis à niveau vers {{version}}",
     "updateBannerAction": "Mettre à niveau",
     "updateTooltip": "Cliquer pour lancer la mise à niveau vers {{version}}",
-    "imageUpdateTooltip": "Nœud conteneur : mettez à jour l'image vers {{version}}"
+    "imageUpdateTooltip": "Nœud conteneur : mettez à jour l'image vers {{version}}",
+    "selectOutdatedAction": "Sélectionner les nœuds obsolètes",
+    "clearSelection": "Effacer",
+    "selectOutdatedRange": "(>{{minVersion}} et <{{targetVersion}})",
+    "selectOutdatedSelected": "{{count}} nœud(s) en ligne sélectionné(s) (version >{{minVersion}} et <{{targetVersion}}).",
+    "selectOutdatedSelectedWithSkipped": "{{count}} nœud(s) sélectionné(s) (>{{minVersion}} et <{{targetVersion}}) ; {{skipped}} nœud(s) ≤{{minVersion}} ignoré(s) (à mettre à jour via URL directe).",
+    "selectOutdatedEmpty": "Aucun nœud en ligne avec version >{{minVersion}} et <{{targetVersion}}.",
+    "selectOutdatedEmptyWithSkipped": "Aucun nœud entre >{{minVersion}} et <{{targetVersion}} ; {{skipped}} nœud(s) ≤{{minVersion}} ignoré(s) (URL directe requise).",
+    "skipSameVersion": "Ignorer les nœuds déjà à la version cible",
+    "skipSameVersionTagOnlyHint": "Actif uniquement pour une version précise (ex. v0.2.3) ; latest et URL directe sont toujours envoyés.",
+    "skipSameVersionPreview": "{{skipped}} nœud(s) déjà en {{version}} seront ignorés ; envoi vers {{remaining}} nœud(s).",
+    "skipSameVersionAllMatchHint": "Tous les nœuds sélectionnés sont déjà en {{version}}. Décochez pour forcer la réinstallation.",
+    "allSameVersionSkipped": "Tous les nœuds en ligne sélectionnés sont déjà en {{version}}. Décochez pour forcer la réinstallation.",
+    "acceptedWithSkippedHint": "{{skipped}} nœud(s) déjà en {{version}} ignorés ; les autres se mettent à jour en arrière-plan."
   },
   "servicePlugin": {
     "title": "Plugin FRP",

@@ -34,6 +34,8 @@ export function compareSemver(a: string, b: string): number | null {
   return pa.prerelease < pb.prerelease ? -1 : 1
 }
 
+export const MIN_SELF_REPO_UPGRADE_VERSION = "v0.2.0"
+
 export function isAgentUpgradeAvailable(
   currentVersion?: string,
   latestVersion?: string
@@ -41,4 +43,49 @@ export function isAgentUpgradeAvailable(
   if (!currentVersion || !latestVersion) return false
   const cmp = compareSemver(currentVersion, latestVersion)
   return cmp !== null && cmp < 0
+}
+
+export function resolveUpgradeTargetVersion(
+  selectedVersion?: string,
+  latestReleaseTag?: string,
+  platformReleaseTag?: string
+): string | undefined {
+  for (const candidate of [
+    selectedVersion,
+    latestReleaseTag,
+    platformReleaseTag,
+  ]) {
+    const trimmed = candidate?.trim()
+    if (trimmed && parseSemver(trimmed)) return trimmed
+  }
+  return undefined
+}
+
+export function isBatchUpgradeCandidate(
+  currentVersion?: string,
+  targetVersion?: string,
+  minExclusiveVersion = MIN_SELF_REPO_UPGRADE_VERSION
+): boolean {
+  if (!currentVersion || !targetVersion) return false
+  const minCmp = compareSemver(currentVersion, minExclusiveVersion)
+  const targetCmp = compareSemver(currentVersion, targetVersion)
+  return minCmp !== null && minCmp > 0 && targetCmp !== null && targetCmp < 0
+}
+
+export function isLegacyRepoVersion(
+  currentVersion?: string,
+  maxInclusiveVersion = MIN_SELF_REPO_UPGRADE_VERSION
+): boolean {
+  if (!currentVersion) return false
+  const cmp = compareSemver(currentVersion, maxInclusiveVersion)
+  return cmp !== null && cmp <= 0
+}
+
+export function isSameSemverVersion(
+  currentVersion?: string,
+  targetVersion?: string
+): boolean {
+  if (!currentVersion || !targetVersion) return false
+  const cmp = compareSemver(currentVersion, targetVersion)
+  return cmp !== null && cmp === 0
 }

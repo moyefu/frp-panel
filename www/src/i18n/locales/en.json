@@ -1356,7 +1356,20 @@
     "updateBannerTitle": "{{count}} online node(s) can be upgraded to {{version}}",
     "updateBannerAction": "Upgrade outdated nodes",
     "updateTooltip": "Click to open remote upgrade to {{version}}",
-    "imageUpdateTooltip": "Container node: update the image to {{version}} (click to open details)"
+    "imageUpdateTooltip": "Container node: update the image to {{version}} (click to open details)",
+    "selectOutdatedAction": "Select outdated nodes",
+    "clearSelection": "Clear selection",
+    "selectOutdatedRange": "(>{{minVersion}} and <{{targetVersion}})",
+    "selectOutdatedSelected": "Selected {{count}} online node(s) with version >{{minVersion}} and <{{targetVersion}}.",
+    "selectOutdatedSelectedWithSkipped": "Selected {{count}} online node(s) (>{{minVersion}} and <{{targetVersion}}); skipped {{skipped}} legacy node(s) ≤{{minVersion}} (upgrade individually using a direct URL).",
+    "selectOutdatedEmpty": "No online nodes found with version >{{minVersion}} and <{{targetVersion}}.",
+    "selectOutdatedEmptyWithSkipped": "No online nodes between >{{minVersion}} and <{{targetVersion}}; skipped {{skipped}} legacy node(s) ≤{{minVersion}} (upgrade individually using a direct URL).",
+    "skipSameVersion": "Skip nodes already on target version",
+    "skipSameVersionTagOnlyHint": "Applies only when a specific version tag (e.g. v0.2.3) is selected; latest and direct URL always dispatch.",
+    "skipSameVersionPreview": "{{skipped}} node(s) already on {{version}} will be skipped; dispatching to {{remaining}} remaining node(s).",
+    "skipSameVersionAllMatchHint": "All selected nodes are already on {{version}}. Uncheck this option to force reinstall.",
+    "allSameVersionSkipped": "All selected online nodes are already on {{version}}. Uncheck \"Skip nodes already on target version\" to force reinstall.",
+    "acceptedWithSkippedHint": "Skipped {{skipped}} node(s) already on {{version}}. Remaining nodes are downloading, replacing, and restarting in the background."
   },
   "servicePlugin": {
     "title": "FRP plugin",

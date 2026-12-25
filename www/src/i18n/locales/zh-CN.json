@@ -1351,7 +1351,20 @@
     "updateBannerTitle": "发现 {{count}} 个在线节点可升级到 {{version}}",
     "updateBannerAction": "一键升级可更新节点",
     "updateTooltip": "点击打开发起远程升级到 {{version}}",
-    "imageUpdateTooltip": "容器节点建议通过更新镜像升级到 {{version}}，点击查看详情"
+    "imageUpdateTooltip": "容器节点建议通过更新镜像升级到 {{version}}，点击查看详情",
+    "selectOutdatedAction": "一键选择需升级节点",
+    "clearSelection": "清空已选",
+    "selectOutdatedRange": "(>{{minVersion}} 且 <{{targetVersion}})",
+    "selectOutdatedSelected": "已选中 {{count}} 个在线节点（版本 >{{minVersion}} 且 <{{targetVersion}}）。",
+    "selectOutdatedSelectedWithSkipped": "已选中 {{count}} 个在线节点（>{{minVersion}} 且 <{{targetVersion}}）；已跳过 {{skipped}} 个 ≤{{minVersion}} 旧版节点（请改用指定下载地址单独升级）。",
+    "selectOutdatedEmpty": "未找到符合条件的在线节点（版本 >{{minVersion}} 且 <{{targetVersion}}）。",
+    "selectOutdatedEmptyWithSkipped": "未找到 >{{minVersion}} 且 <{{targetVersion}} 的在线节点；另有 {{skipped}} 个 ≤{{minVersion}} 旧版节点已跳过（请改用指定下载地址单独升级）。",
+    "skipSameVersion": "跳过已是目标版本的节点",
+    "skipSameVersionTagOnlyHint": "仅在指定具体版本号（如 v0.2.3）时生效；选择 latest 或指定下载地址时会正常下发。",
+    "skipSameVersionPreview": "将自动跳过 {{skipped}} 个已是 {{version}} 的节点，仅向其余 {{remaining}} 个节点下发。",
+    "skipSameVersionAllMatchHint": "所选节点均已是 {{version}}；如需强制覆盖或重装，请取消勾选此项。",
+    "allSameVersionSkipped": "所选在线节点均已是 {{version}}，已全部跳过。如需强制重装，请取消勾选「跳过已是目标版本的节点」。",
+    "acceptedWithSkippedHint": "已跳过 {{skipped}} 个已是 {{version}} 的节点；其余节点正在后台下载、替换并按设置重启。"
   },
   "servicePlugin": {
     "title": "FRP 插件",

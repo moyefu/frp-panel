@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { compareSemver, isAgentUpgradeAvailable, parseSemver } from "./version"
+import {
+  compareSemver,
+  isAgentUpgradeAvailable,
+  isBatchUpgradeCandidate,
+  isLegacyRepoVersion,
+  isSameSemverVersion,
+  parseSemver,
+  resolveUpgradeTargetVersion,
+} from "./version"
 
 test("parses valid semver strings", () => {
   assert.deepEqual(parseSemver("v0.2.2"), {
@@ -44,4 +52,49 @@ test("detects when an upgrade is available", () => {
   assert.equal(isAgentUpgradeAvailable("dev", "v0.2.2"), false)
   assert.equal(isAgentUpgradeAvailable("", "v0.2.2"), false)
   assert.equal(isAgentUpgradeAvailable("v0.2.1", ""), false)
+})
+
+test("resolves upgrade target version from valid semver candidates", () => {
+  assert.equal(
+    resolveUpgradeTargetVersion("v0.2.3", "v0.2.2", "v0.2.1"),
+    "v0.2.3"
+  )
+  assert.equal(
+    resolveUpgradeTargetVersion("latest", "v0.2.2", "v0.2.1"),
+    "v0.2.2"
+  )
+  assert.equal(
+    resolveUpgradeTargetVersion("latest", "alpha", "v0.2.1"),
+    "v0.2.1"
+  )
+  assert.equal(
+    resolveUpgradeTargetVersion("latest", "alpha", "dev"),
+    undefined
+  )
+})
+
+test("filters batch upgrade candidates strictly between v0.2.0 and target", () => {
+  assert.equal(isBatchUpgradeCandidate("v0.1.38", "v0.2.3"), false)
+  assert.equal(isBatchUpgradeCandidate("v0.2.0", "v0.2.3"), false)
+  assert.equal(isBatchUpgradeCandidate("v0.2.1", "v0.2.3"), true)
+  assert.equal(isBatchUpgradeCandidate("v0.2.2", "v0.2.3"), true)
+  assert.equal(isBatchUpgradeCandidate("v0.2.2", "v0.2.2"), false)
+  assert.equal(isBatchUpgradeCandidate("v0.2.3", "v0.2.3"), false)
+  assert.equal(isBatchUpgradeCandidate("dev", "v0.2.3"), false)
+  assert.equal(isBatchUpgradeCandidate("", "v0.2.3"), false)
+  assert.equal(isBatchUpgradeCandidate("v0.2.1", ""), false)
+
+  assert.equal(isLegacyRepoVersion("v0.1.38"), true)
+  assert.equal(isLegacyRepoVersion("v0.2.0"), true)
+  assert.equal(isLegacyRepoVersion("v0.2.1"), false)
+  assert.equal(isLegacyRepoVersion("dev"), false)
+})
+
+test("detects identical semver versions for skip-same-version check", () => {
+  assert.equal(isSameSemverVersion("v0.2.3", "v0.2.3"), true)
+  assert.equal(isSameSemverVersion("0.2.3", "v0.2.3"), true)
+  assert.equal(isSameSemverVersion("v0.2.3-local", "v0.2.3"), false)
+  assert.equal(isSameSemverVersion("v0.2.2", "v0.2.3"), false)
+  assert.equal(isSameSemverVersion("v0.2.3", "latest"), false)
+  assert.equal(isSameSemverVersion("", "v0.2.3"), false)
 })

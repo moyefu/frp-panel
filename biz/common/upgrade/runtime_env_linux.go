@@ -31,6 +31,9 @@ func readSmallFile(path string) string {
 func detectPlatformRuntimeEnv(env *RuntimeEnv) {
 	cgroup := readSmallFile("/proc/1/cgroup") + "\n" + readSmallFile("/proc/self/cgroup")
 	mountinfo := readSmallFile("/proc/1/mountinfo")
+	if mountinfo == "" {
+		mountinfo = readSmallFile("/proc/self/mountinfo")
+	}
 	env.IsContainer, env.ContainerRuntime = detectContainerFromProbes(
 		fileExists("/.dockerenv"),
 		fileExists("/run/.containerenv"),

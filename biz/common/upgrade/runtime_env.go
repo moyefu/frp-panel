@@ -38,6 +38,24 @@ func DetectRuntimeEnv() RuntimeEnv {
 	return env
 }
 
+// filterContainerRelevantMountInfo 仅保留 mountinfo 中挂载点为根文件系统或常见容器注入文件的行，
+// 避免宿主机本身运行 Docker/containerd 时因 /var/lib/docker/... 等子挂载导致误判。
+func filterContainerRelevantMountInfo(mountinfo string) string {
+	var b strings.Builder
+	for _, line := range strings.Split(mountinfo, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 5 {
+			continue
+		}
+		switch fields[4] {
+		case "/", "/etc/hosts", "/etc/resolv.conf", "/etc/hostname":
+			b.WriteString(line)
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
 // detectContainerFromProbes 根据常见的容器标记文件、环境变量与 cgroup/mountinfo 判断是否处于容器内。
 func detectContainerFromProbes(
 	hasDockerEnv bool,
@@ -59,9 +77,9 @@ func detectContainerFromProbes(
 	if c := strings.ToLower(strings.TrimSpace(containerEnv)); c != "" {
 		return true, c
 	}
-	combined := strings.ToLower(cgroupContent + "\n" + mountinfoContent)
+	combined := strings.ToLower(cgroupContent + "\n" + filterContainerRelevantMountInfo(mountinfoContent))
 	switch {
-	case strings.Contains(combined, "kubepods"):
+	case strings.Contains(combined, "kubepods"), strings.Contains(combined, "/kubelet/pods/"):
 		return true, "kubernetes"
 	case strings.Contains(combined, "docker"):
 		return true, "docker"

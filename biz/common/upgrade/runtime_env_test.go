@@ -25,8 +25,43 @@ func TestDetectContainerFromProbes(t *testing.T) {
 		{"container_env", false, false, "", "Podman", "", "", true, "podman"},
 		{"cgroup_kubepods", false, false, "", "", "0::/kubepods/burstable/pod-1", "", true, "kubernetes"},
 		{"cgroup_docker", false, false, "", "", "12:pids:/docker/abcdef", "", true, "docker"},
-		{"mountinfo_containerd", false, false, "", "", "", "overlay / overlay rw,workdir=/var/lib/containerd/io", true, "docker"},
+		{"mountinfo_containerd", false, false, "", "", "", "42 30 0:40 / / rw,relatime - overlay overlay rw,workdir=/var/lib/containerd/io", true, "docker"},
 		{"cgroup_lxc", false, false, "", "", "0::/lxc/vm1", "", true, "container"},
+		{
+			"host_running_docker_containers",
+			false,
+			false,
+			"",
+			"",
+			"0::/init.scope\n0::/system.slice/frpp-agent-v02.service\n",
+			"30 1 253:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw,discard\n" +
+				"488 30 0:48 / /var/lib/docker/rootfs/overlayfs/ff17a68d rw,relatime shared:420 - overlay overlay rw,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/104/fs\n" +
+				"500 28 0:4 net:[4026531840] /run/docker/netns/default rw shared:432 - nsfs nsfs rw\n",
+			false,
+			"",
+		},
+		{
+			"container_etc_hosts_docker",
+			false,
+			false,
+			"",
+			"",
+			"0::/\n",
+			"45 30 253:1 /var/lib/docker/containers/abc/hosts /etc/hosts rw,relatime - ext4 /dev/vda1 rw\n",
+			true,
+			"docker",
+		},
+		{
+			"container_etc_resolv_k8s",
+			false,
+			false,
+			"",
+			"",
+			"0::/\n",
+			"46 30 253:1 /var/lib/kubelet/pods/123/etc-hosts /etc/resolv.conf rw,relatime - ext4 /dev/vda1 rw\n",
+			true,
+			"kubernetes",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

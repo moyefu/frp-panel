@@ -8,8 +8,53 @@ import {
   UpdateRuntimeConfigRequest,
 } from "../pb/api_runtime_config"
 import type { OverviewRange } from "../platform-overview"
-import { request } from "./request"
+import type { AgentRuntimeEnv, AgentUpgradeProgress } from "./agent"
+import { request, requestJSON } from "./request"
 import type { RequestOptions } from "./request"
+
+export type MasterUpgradeStatusPayload = {
+  version: string
+  git_commit?: string
+  build_date?: string
+  platform?: string
+  runtime_env: AgentRuntimeEnv
+  default_service_name: string
+  progress?: AgentUpgradeProgress
+}
+
+export type UpgradeMasterRequest = {
+  version?: string
+  download_url?: string
+  use_github_proxy?: boolean
+  github_proxy?: string
+  http_proxy?: string
+  service_name?: string
+  backup?: boolean
+  restart_service?: boolean
+}
+
+export function getMasterUpgradeStatus(
+  options?: RequestOptions
+): Promise<MasterUpgradeStatusPayload> {
+  return requestJSON<MasterUpgradeStatusPayload>(
+    "/api/v2/platform/master/upgrade/status",
+    "GET",
+    undefined,
+    options
+  )
+}
+
+export function upgradeMaster(
+  req: UpgradeMasterRequest,
+  options?: RequestOptions
+): Promise<{ progress?: AgentUpgradeProgress }> {
+  return requestJSON<{ progress?: AgentUpgradeProgress }>(
+    "/api/v2/platform/master/upgrade",
+    "POST",
+    req,
+    options
+  )
+}
 
 export function getPlatformInfo(
   options?: RequestOptions

@@ -22,7 +22,11 @@ import {
   listAgents,
   upgradeAgent,
 } from "@/lib/api/agent"
-import type { AgentUpgradePhase, AgentUpgradeProgress } from "@/lib/api/agent"
+import type {
+  AgentUpgradeBinaryType,
+  AgentUpgradePhase,
+  AgentUpgradeProgress,
+} from "@/lib/api/agent"
 import { $session, isSessionCurrent } from "@/lib/api/session"
 import {
   GetAgentRequest,
@@ -155,6 +159,7 @@ function AgentUpgradeForm({
     agents.map((agent) => agent.agentId)
   )
   const [source, setSource] = useState("release")
+  const [binaryType, setBinaryType] = useState<AgentUpgradeBinaryType>("auto")
   const [versionDraft, setVersionDraft] = useState<string>()
   const [customVersionSelected, setCustomVersionSelected] = useState(false)
   const [showPrereleases, setShowPrereleases] = useState(
@@ -213,7 +218,9 @@ function AgentUpgradeForm({
       }
       // 下发后失败也可能已有部分节点受理，重试由用户明确触发。
       setOutcome("uncertain")
-      return upgradeAgent(request)
+      return upgradeAgent(request, {
+        binaryType: source === "release" ? binaryType : "auto",
+      })
     },
     onSuccess: () => {
       if (isSessionCurrent(sessionOrigin)) setOutcome("accepted")
@@ -505,9 +512,17 @@ function AgentUpgradeForm({
     return connection?.programVersion
   }
   const sameVersionTargetIds = skipSameVersionActive
-    ? targets.filter((_, index) =>
-        isSameSemverVersion(knownVersionAt(index), trimmedVersion)
-      )
+    ? targets.filter((id, index) => {
+        const currentBinaryType = runtimeEnvByAgent[id]?.binary_type
+        if (
+          binaryType !== "auto" &&
+          (currentBinaryType === "agent" || currentBinaryType === "full") &&
+          currentBinaryType !== binaryType
+        ) {
+          return false
+        }
+        return isSameSemverVersion(knownVersionAt(index), trimmedVersion)
+      })
     : []
   const effectiveTargetCount = targets.length - sameVersionTargetIds.length
   const refreshing =
@@ -771,6 +786,16 @@ function AgentUpgradeForm({
                             {item.containerLabel}
                           </Badge>
                         )}
+                        {(item.runtimeEnv?.binary_type === "agent" ||
+                          item.runtimeEnv?.binary_type === "full") && (
+                          <Badge variant="secondary" className="text-ui">
+                            {t(
+                              item.runtimeEnv.binary_type === "agent"
+                                ? "agent.runtime.binaryAgent"
+                                : "agent.runtime.binaryFull"
+                            )}
+                          </Badge>
+                        )}
                         {!item.runtimeEnv?.is_container &&
                           item.runtimeEnv &&
                           !item.runtimeEnv.has_service_manager && (
@@ -852,6 +877,16 @@ function AgentUpgradeForm({
                           {item.containerLabel && (
                             <span className="shrink-0 rounded-full border border-border/70 px-1.5 py-0 text-[10px] text-muted-foreground">
                               {item.containerLabel}
+                            </span>
+                          )}
+                          {(item.runtimeEnv?.binary_type === "agent" ||
+                            item.runtimeEnv?.binary_type === "full") && (
+                            <span className="shrink-0 rounded-full border border-border/70 bg-background px-1.5 py-0 text-[10px] text-muted-foreground">
+                              {t(
+                                item.runtimeEnv.binary_type === "agent"
+                                  ? "agent.runtime.binaryAgent"
+                                  : "agent.runtime.binaryFull"
+                              )}
                             </span>
                           )}
                           {!item.runtimeEnv?.is_container &&
@@ -1093,6 +1128,56 @@ function AgentUpgradeForm({
           )}
           {source === "release" && (
             <>
+              {(() => {
+                const binaryItems: Array<{
+                  value: AgentUpgradeBinaryType
+                  label: string
+                }> = [
+                  { value: "auto", label: t("agentUpgrade.binaryTypeAuto") },
+                  { value: "agent", label: t("agentUpgrade.binaryTypeAgent") },
+                  { value: "full", label: t("agentUpgrade.binaryTypeFull") },
+                ]
+                return (
+                  <Field data-disabled={locked}>
+                    <FieldLabel
+                      className="text-ui"
+                      htmlFor={`${id}-binaryType`}
+                    >
+                      {t("agentUpgrade.binaryType")}
+                    </FieldLabel>
+                    <Select
+                      value={binaryType}
+                      onValueChange={(value) => {
+                        if (
+                          value === "auto" ||
+                          value === "agent" ||
+                          value === "full"
+                        ) {
+                          setBinaryType(value)
+                        }
+                      }}
+                      disabled={locked}
+                      items={binaryItems}
+                    >
+                      <SelectTrigger id={`${id}-binaryType`} className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {binaryItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    <FieldDescription className="text-ui">
+                      {t("agentUpgrade.binaryTypeHint")}
+                    </FieldDescription>
+                  </Field>
+                )
+              })()}
               {(() => {
                 const matched = !useGithubProxy
                   ? GITHUB_PROXY_DIRECT

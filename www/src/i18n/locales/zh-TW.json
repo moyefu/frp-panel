@@ -407,7 +407,10 @@
       "hostNoService": "主機 (無系統服務)",
       "noServiceManager": "無系統服務",
       "installed": "已安裝",
-      "notInstalled": "未安裝"
+      "notInstalled": "未安裝",
+      "binaryType": "程式包類型",
+      "binaryAgent": "精簡版 (agent)",
+      "binaryFull": "全量版 (full)"
     },
     "visitors": {
       "search": "依名稱搜尋訪問者",
@@ -1397,7 +1400,12 @@
     "skipSameVersionPreview": "將自動略過 {{skipped}} 個已是 {{version}} 的節點，僅向其餘 {{remaining}} 個節點下發。",
     "skipSameVersionAllMatchHint": "所選節點均已是 {{version}}；如需強制覆蓋或重裝，請取消勾選此項。",
     "allSameVersionSkipped": "所選線上節點均已是 {{version}}，已全部略過。如需強制重裝，請取消勾選「略過已是目標版本的節點」。",
-    "acceptedWithSkippedHint": "已略過 {{skipped}} 個已是 {{version}} 的節點；其餘節點正在背景下載、替換並依設定重啟。"
+    "acceptedWithSkippedHint": "已略過 {{skipped}} 個已是 {{version}} 的節點；其餘節點正在背景下載、替換並依設定重啟。",
+    "binaryType": "安裝包類型",
+    "binaryTypeAuto": "依節點類型自動比對（建議）",
+    "binaryTypeAgent": "精簡版 (frp-panel-agent)",
+    "binaryTypeFull": "全量版 (frp-panel)",
+    "binaryTypeHint": "精簡版自動維持精簡版，全量版自動維持全量版以防誤刪 master 指令；也可手動切換包類型。"
   },
   "servicePlugin": {
     "title": "FRP 外掛",
@@ -1507,5 +1515,25 @@
     "installing": "正在下載並安裝...",
     "installed": "節點「{{name}}」已成功安裝 WireGuard",
     "alreadyInstalled": "節點「{{name}}」已安裝 WireGuard，已跳過"
+  },
+  "masterUpgrade": {
+    "title": "Master 程式升級",
+    "currentVersion": "目前版本",
+    "updateAvailable": "可升級 {{version}}",
+    "imageUpdateAvailable": "新映像檔 {{version}}",
+    "upToDate": "已是最新穩定版",
+    "action": "升級 Master",
+    "dialogTitle": "升級 Master 程式",
+    "dialogDesc": "目前版本：{{version}}。升級會替換 Master 二進位檔；重啟服務期間控制台與 API 會短暫中斷。",
+    "confirm": "開始升級",
+    "invalidUrl": "請輸入有效的 http 或 https 位址。",
+    "containerBlockedTitle": "偵測到容器部署 Master",
+    "containerBlockedDesc": "容器部署請透過拉取新映像檔並重建容器完成升級，已停用原地替換二進位檔。",
+    "copyDockerCmd": "複製 Docker 指令",
+    "noServiceManagerHint": "未偵測到 systemd/openrc 服務管理員；替換完成後需手動重啟 Master 程序。",
+    "restartingTitle": "Master 正在重啟",
+    "restartingDesc": "正在等待 Master（{{version}}）恢復連線…",
+    "reconnectedTitle": "Master 升級完成",
+    "reconnectedDesc": "已重新連線，目前執行版本：{{version}}。"
   }
 }

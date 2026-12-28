@@ -8,12 +8,15 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/VaalaCat/frp-panel/conf"
 )
 
 // RuntimeEnv 描述节点当前运行的操作系统、容器环境与系统服务管理器能力。
 type RuntimeEnv struct {
 	OS                string `json:"os"`
 	Arch              string `json:"arch"`
+	BinaryType        string `json:"binary_type,omitempty"`
 	OSName            string `json:"os_name,omitempty"`
 	OSVersion         string `json:"os_version,omitempty"`
 	OSPretty          string `json:"os_pretty,omitempty"`
@@ -90,8 +93,9 @@ func FindWorkerdBinary() string {
 // DetectRuntimeEnv 探测当前进程的运行环境（操作系统、版本、容器、服务管理器、可执行路径）。
 func DetectRuntimeEnv() RuntimeEnv {
 	env := RuntimeEnv{
-		OS:   runtime.GOOS,
-		Arch: runtime.GOARCH,
+		OS:         runtime.GOOS,
+		Arch:       runtime.GOARCH,
+		BinaryType: conf.GetBinaryType(),
 	}
 	if exe, err := os.Executable(); err == nil && exe != "" {
 		resolved := exe

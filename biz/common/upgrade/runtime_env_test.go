@@ -187,6 +187,7 @@ func TestDetectRuntimeEnvPopulatesOS(t *testing.T) {
 	require.NotEmpty(t, env.OSName)
 	require.NotEmpty(t, env.OSPretty)
 	require.NotNil(t, env.HasWorkerd)
+	require.Contains(t, []string{"full", "agent"}, env.BinaryType)
 }
 
 func TestFindWorkerdBinary(t *testing.T) {

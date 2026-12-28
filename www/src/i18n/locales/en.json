@@ -407,7 +407,10 @@
       "hostNoService": "Host (no service manager)",
       "noServiceManager": "No service mgr",
       "installed": "Installed",
-      "notInstalled": "Not installed"
+      "notInstalled": "Not installed",
+      "binaryType": "Binary flavor",
+      "binaryAgent": "Slim (agent)",
+      "binaryFull": "Full (master+agent)"
     },
     "visitors": {
       "search": "Search visitors by name",
@@ -1402,7 +1405,12 @@
     "skipSameVersionPreview": "{{skipped}} node(s) already on {{version}} will be skipped; dispatching to {{remaining}} remaining node(s).",
     "skipSameVersionAllMatchHint": "All selected nodes are already on {{version}}. Uncheck this option to force reinstall.",
     "allSameVersionSkipped": "All selected online nodes are already on {{version}}. Uncheck \"Skip nodes already on target version\" to force reinstall.",
-    "acceptedWithSkippedHint": "Skipped {{skipped}} node(s) already on {{version}}. Remaining nodes are downloading, replacing, and restarting in the background."
+    "acceptedWithSkippedHint": "Skipped {{skipped}} node(s) already on {{version}}. Remaining nodes are downloading, replacing, and restarting in the background.",
+    "binaryType": "Package type",
+    "binaryTypeAuto": "Match node binary automatically (recommended)",
+    "binaryTypeAgent": "Slim agent (frp-panel-agent)",
+    "binaryTypeFull": "Full binary (frp-panel)",
+    "binaryTypeHint": "Slim nodes stay slim and full nodes stay full to preserve master commands. You can also switch flavor explicitly."
   },
   "servicePlugin": {
     "title": "FRP plugin",
@@ -1512,5 +1520,25 @@
     "installing": "Downloading and installing...",
     "installed": "WireGuard installed successfully on \"{{name}}\"",
     "alreadyInstalled": "WireGuard is already installed on \"{{name}}\""
+  },
+  "masterUpgrade": {
+    "title": "Master Self-Upgrade",
+    "currentVersion": "Current version",
+    "updateAvailable": "Update {{version}}",
+    "imageUpdateAvailable": "New image {{version}}",
+    "upToDate": "Up to date",
+    "action": "Upgrade Master",
+    "dialogTitle": "Upgrade Master Binary",
+    "dialogDesc": "Current version: {{version}}. Replacing and restarting Master will briefly interrupt the web console and API.",
+    "confirm": "Start upgrade",
+    "invalidUrl": "Enter a valid http or https URL.",
+    "containerBlockedTitle": "Containerized Master Detected",
+    "containerBlockedDesc": "Update this Master by pulling the new container image and recreating the container. In-place binary upgrade is disabled.",
+    "copyDockerCmd": "Copy Docker command",
+    "noServiceManagerHint": "No systemd/openrc service manager detected. Restart Master manually after replacement.",
+    "restartingTitle": "Master is restarting",
+    "restartingDesc": "Waiting for Master ({{version}}) to come back online…",
+    "reconnectedTitle": "Master upgraded",
+    "reconnectedDesc": "Reconnected successfully. Now running {{version}}."
   }
 }

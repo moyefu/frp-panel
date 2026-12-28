@@ -407,7 +407,10 @@
       "hostNoService": "Hôte (sans gestionnaire)",
       "noServiceManager": "Sans service",
       "installed": "Installé",
-      "notInstalled": "Non installé"
+      "notInstalled": "Non installé",
+      "binaryType": "Variante du binaire",
+      "binaryAgent": "Allégée (agent)",
+      "binaryFull": "Complète (full)"
     },
     "visitors": {
       "search": "Rechercher des visiteurs par nom",
@@ -1407,7 +1410,12 @@
     "skipSameVersionPreview": "{{skipped}} nœud(s) déjà en {{version}} seront ignorés ; envoi vers {{remaining}} nœud(s).",
     "skipSameVersionAllMatchHint": "Tous les nœuds sélectionnés sont déjà en {{version}}. Décochez pour forcer la réinstallation.",
     "allSameVersionSkipped": "Tous les nœuds en ligne sélectionnés sont déjà en {{version}}. Décochez pour forcer la réinstallation.",
-    "acceptedWithSkippedHint": "{{skipped}} nœud(s) déjà en {{version}} ignorés ; les autres se mettent à jour en arrière-plan."
+    "acceptedWithSkippedHint": "{{skipped}} nœud(s) déjà en {{version}} ignorés ; les autres se mettent à jour en arrière-plan.",
+    "binaryType": "Type de paquet",
+    "binaryTypeAuto": "Correspondance automatique (recommandé)",
+    "binaryTypeAgent": "Agent allégé (frp-panel-agent)",
+    "binaryTypeFull": "Binaire complet (frp-panel)",
+    "binaryTypeHint": "Les nœuds allégés restent allégés et les complets restent complets. Vous pouvez aussi changer de variante."
   },
   "servicePlugin": {
     "title": "Plugin FRP",
@@ -1517,5 +1525,25 @@
     "installing": "Téléchargement et installation...",
     "installed": "WireGuard installé avec succès sur « {{name}} »",
     "alreadyInstalled": "WireGuard est déjà installé sur « {{name}} »"
+  },
+  "masterUpgrade": {
+    "title": "Mise à niveau du Master",
+    "currentVersion": "Version actuelle",
+    "updateAvailable": "MàJ {{version}}",
+    "imageUpdateAvailable": "Nouvelle image {{version}}",
+    "upToDate": "À jour",
+    "action": "Mettre à niveau",
+    "dialogTitle": "Mettre à niveau le Master",
+    "dialogDesc": "Version actuelle : {{version}}. Le remplacement et le redémarrage interrompront brièvement la console et l’API.",
+    "confirm": "Lancer la mise à niveau",
+    "invalidUrl": "Saisissez une URL http ou https valide.",
+    "containerBlockedTitle": "Master conteneurisé détecté",
+    "containerBlockedDesc": "Mettez à jour ce Master en récupérant la nouvelle image et en recréant le conteneur. La mise à niveau sur place est désactivée.",
+    "copyDockerCmd": "Copier la commande Docker",
+    "noServiceManagerHint": "Aucun gestionnaire systemd/openrc détecté. Redémarrez le Master manuellement après le remplacement.",
+    "restartingTitle": "Redémarrage du Master",
+    "restartingDesc": "En attente du retour du Master ({{version}})…",
+    "reconnectedTitle": "Master mis à niveau",
+    "reconnectedDesc": "Reconnecté avec succès. Version active : {{version}}."
   }
 }

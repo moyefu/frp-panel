@@ -3,6 +3,7 @@ package utils
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -111,4 +112,39 @@ func TestDownloadFileAbortsWhenStalled(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "download stalled")
 	require.Less(t, elapsed, 6*time.Second)
+}
+
+func TestDownloadFileRetriesWithFreshHTTP1Client(t *testing.T) {
+	require.True(t, isRetryableDownloadErr(errors.New("http2: timeout awaiting response headers")))
+	require.True(t, isRetryableDownloadErr(errors.New("stream error: stream ID 1; CANCEL")))
+
+	oldHeader := downloadResponseHeaderTimeout
+	downloadResponseHeaderTimeout = 300 * time.Millisecond
+	defer func() {
+		downloadResponseHeaderTimeout = oldHeader
+	}()
+
+	var hits atomic.Int32
+	var retryProtoMajor atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := hits.Add(1)
+		if n == 1 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		retryProtoMajor.Store(int32(r.ProtoMajor))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("recovered"))
+	}))
+	defer srv.Close()
+
+	fp, err := DownloadFileWithProgress(context.Background(), srv.URL+"/retry", "", nil)
+	require.NoError(t, err)
+	defer os.Remove(fp)
+
+	got, err := os.ReadFile(fp)
+	require.NoError(t, err)
+	require.Equal(t, []byte("recovered"), got)
+	require.Equal(t, int32(2), hits.Load())
+	require.Equal(t, int32(1), retryProtoMajor.Load())
 }

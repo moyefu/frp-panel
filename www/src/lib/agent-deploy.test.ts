@@ -599,11 +599,15 @@ test("Windows service install stops old process and stages the executable", () =
 test("release downloads and environment export use current Agent identity", () => {
   assert.equal(
     agentReleaseURL("windows", "arm64", "v2.0.0"),
-    "https://github.com/moyefu/frp-panel/releases/download/v2.0.0/frp-panel-windows-arm64.exe"
+    "https://github.com/moyefu/frp-panel/releases/download/v2.0.0/frp-panel-agent-windows-arm64.exe"
   )
   assert.equal(
     agentReleaseURL("linux", "amd64", "latest", "https://mirror.example.com/"),
-    "https://mirror.example.com/https://github.com/moyefu/frp-panel/releases/latest/download/frp-panel-linux-amd64"
+    "https://mirror.example.com/https://github.com/moyefu/frp-panel/releases/latest/download/frp-panel-agent-linux-amd64"
+  )
+  assert.equal(
+    agentReleaseURL("linux", "amd64", "v2.0.0", "", "full"),
+    "https://github.com/moyefu/frp-panel/releases/download/v2.0.0/frp-panel-linux-amd64"
   )
   assert.equal(GITHUB_PROXY_PRESETS[0].url, "https://githubdown.moyefu.cn/")
   assert.equal(matchGithubProxyPreset(""), GITHUB_PROXY_DIRECT)

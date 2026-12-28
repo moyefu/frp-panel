@@ -53,14 +53,16 @@ export function agentReleaseURL(
   system: AgentDeploySettings["system"],
   architecture: AgentDeploySettings["architecture"],
   version = "latest",
-  githubProxy = ""
+  githubProxy = "",
+  binaryType: "agent" | "full" = "agent"
 ) {
   version = version.trim() || "latest"
   const release =
     version === "latest"
       ? "latest/download"
       : `download/${encodeURIComponent(version)}`
-  const url = `https://github.com/${GITHUB_REPO}/releases/${release}/frp-panel-${system}-${architecture}${system === "windows" ? ".exe" : ""}`
+  const prefix = binaryType === "full" ? "frp-panel" : "frp-panel-agent"
+  const url = `https://github.com/${GITHUB_REPO}/releases/${release}/${prefix}-${system}-${architecture}${system === "windows" ? ".exe" : ""}`
   const proxy = normalizeGithubProxyUrl(githubProxy)
   return proxy ? proxy + url : url
 }

@@ -4,11 +4,43 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/stretchr/testify/require"
 )
 
+func TestAssetNameAndBuildReleaseDownloadURL(t *testing.T) {
+	name, err := AssetNameForPlatform("linux", "amd64", conf.BinaryTypeFull)
+	require.NoError(t, err)
+	require.Equal(t, "frp-panel-linux-amd64", name)
+
+	name, err = AssetNameForPlatform("linux", "amd64", conf.BinaryTypeAgent)
+	require.NoError(t, err)
+	require.Equal(t, "frp-panel-agent-linux-amd64", name)
+
+	name, err = AssetNameForPlatform("windows", "amd64", conf.BinaryTypeAgent)
+	require.NoError(t, err)
+	require.Equal(t, "frp-panel-agent-windows-amd64.exe", name)
+
+	name, err = AssetNameForPlatform("darwin", "arm64", conf.BinaryTypeFull)
+	require.NoError(t, err)
+	require.Equal(t, "frp-panel-darwin-arm64", name)
+
+	_, err = AssetNameForPlatform("freebsd", "amd64", conf.BinaryTypeAgent)
+	require.Error(t, err)
+
+	url, err := BuildReleaseDownloadURL("v0.2.5", "windows", "amd64", conf.BinaryTypeAgent, true, "https://githubdown.moyefu.cn/")
+	require.NoError(t, err)
+	require.Equal(t, "https://githubdown.moyefu.cn/https://github.com/moyefu/frp-panel/releases/download/v0.2.5/frp-panel-agent-windows-amd64.exe", url)
+}
+
 func TestBuildDownloadURL(t *testing.T) {
-	asset, err := detectAssetName()
+	prevType := conf.GetBinaryType()
+	t.Cleanup(func() { conf.SetBinaryType(prevType) })
+	conf.SetBinaryType(conf.BinaryTypeFull)
+
+	asset, err := detectAssetName(conf.BinaryTypeFull)
+	require.NoError(t, err)
+	agentAsset, err := detectAssetName(conf.BinaryTypeAgent)
 	require.NoError(t, err)
 
 	t.Run("explicit download url wins", func(t *testing.T) {
@@ -17,6 +49,7 @@ func TestBuildDownloadURL(t *testing.T) {
 			Version:        "v0.2.0",
 			UseGithubProxy: true,
 			GithubProxy:    "https://githubdown.moyefu.cn/",
+			BinaryType:     conf.BinaryTypeAgent,
 		})
 		require.NoError(t, err)
 		require.Equal(t, "https://example.com/custom-frpp", got)
@@ -49,5 +82,26 @@ func TestBuildDownloadURL(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.Equal(t, fmt.Sprintf("https://github.com/moyefu/frp-panel/releases/latest/download/%s", asset), got)
+	})
+
+	t.Run("auto mode respects compiled agent binary type", func(t *testing.T) {
+		conf.SetBinaryType(conf.BinaryTypeAgent)
+		got, err := buildDownloadURL(Options{
+			Version:        "v0.2.5",
+			UseGithubProxy: false,
+		})
+		require.NoError(t, err)
+		require.Equal(t, fmt.Sprintf("https://github.com/moyefu/frp-panel/releases/download/v0.2.5/%s", agentAsset), got)
+	})
+
+	t.Run("explicit full overrides compiled agent binary type", func(t *testing.T) {
+		conf.SetBinaryType(conf.BinaryTypeAgent)
+		got, err := buildDownloadURL(Options{
+			Version:        "v0.2.5",
+			UseGithubProxy: false,
+			BinaryType:     conf.BinaryTypeFull,
+		})
+		require.NoError(t, err)
+		require.Equal(t, fmt.Sprintf("https://github.com/moyefu/frp-panel/releases/download/v0.2.5/%s", asset), got)
 	})
 }

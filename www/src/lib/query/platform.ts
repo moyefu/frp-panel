@@ -1,10 +1,20 @@
 import { queryOptions } from "@tanstack/react-query"
 import {
+  getMasterUpgradeStatus,
   getOverviewTraffic,
   getPlatformInfo,
   getPlatformOverview,
 } from "../api/platform"
 import type { OverviewRange } from "../platform-overview"
+
+export function masterUpgradeStatusOptions(active: boolean, fastPoll = false) {
+  return queryOptions({
+    queryKey: ["platform", "masterUpgradeStatus"],
+    queryFn: ({ signal }) => getMasterUpgradeStatus({ signal }),
+    refetchInterval: active ? (fastPoll ? 1500 : false) : false,
+    retry: false,
+  })
+}
 
 export const platformOptions = queryOptions({
   queryKey: ["platform"],

@@ -111,6 +111,20 @@ func DownloadFile(ctx context.Context, url string, proxyUrl string) (string, err
 	return DownloadFileWithProgress(ctx, url, proxyUrl, nil)
 }
 
+func newDownloadClient(proxyUrl string, forceHTTP1 bool) *req.Client {
+	// 禁用 req/v3 默认的 2 分钟总请求超时，改用响应头超时 + 无数据卡死检测，
+	// 避免慢速网络下载几十 MB 安装包时被总超时强制掐断并反复重试。
+	cli := req.C().SetTimeout(0)
+	cli.GetTransport().SetResponseHeaderTimeout(downloadResponseHeaderTimeout)
+	if forceHTTP1 {
+		cli.EnableForceHTTP1()
+	}
+	if len(proxyUrl) > 0 {
+		cli = cli.SetProxyURL(proxyUrl)
+	}
+	return cli
+}
+
 // DownloadFileWithProgress 下载文件到一个临时文件，并通过 onProgress 回调上报已下载字节数与总字节数。
 func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, onProgress func(downloaded, total int64)) (string, error) {
 	os.MkdirAll(TmpFileDir, 0777)
@@ -122,14 +136,6 @@ func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, 
 
 	tmpFileName := generateRandomFileName("download", ".tmp")
 	fileFullPath := path.Join(tmpPath, tmpFileName)
-
-	// 禁用 req/v3 默认的 2 分钟总请求超时，改用响应头超时 + 无数据卡死检测，
-	// 避免慢速网络下载几十 MB 安装包时被总超时强制掐断并反复重试。
-	cli := req.C().SetTimeout(0)
-	cli.GetTransport().SetResponseHeaderTimeout(downloadResponseHeaderTimeout)
-	if len(proxyUrl) > 0 {
-		cli = cli.SetProxyURL(proxyUrl)
-	}
 
 	logger.Logger(ctx).Infof("Downloading file from url: %s with proxy: %s", url, proxyUrl)
 
@@ -143,7 +149,16 @@ func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, 
 		WithBackoff(500*time.Millisecond, 2*time.Second).
 		Build()
 
+	var attempt int
 	runAttempt := func() error {
+		attempt++
+		forceHTTP1 := attempt > 1
+		if forceHTTP1 {
+			logger.Logger(ctx).Warnf("retrying download (attempt %d) with fresh HTTP/1.1 connection: %s", attempt, url)
+		}
+		cli := newDownloadClient(proxyUrl, forceHTTP1)
+		defer cli.GetTransport().CloseIdleConnections()
+
 		_ = os.Remove(fileFullPath)
 
 		attemptCtx, cancelAttempt := context.WithCancel(ctx)
@@ -309,6 +324,8 @@ func isRetryableDownloadErr(err error) bool {
 		"temporary failure",
 		"server error:",
 		"download stalled",
+		"http2:",
+		"stream error",
 	):
 		return true
 	default:

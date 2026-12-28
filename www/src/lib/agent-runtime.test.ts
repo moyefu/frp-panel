@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { getOSLabel, getOSPlatformDetail } from "./agent-runtime"
+import { getOSIconKind, getOSLabel, getOSPlatformDetail } from "./agent-runtime"
 import type { AgentRuntimeEnv } from "./api/agent"
 
 function env(overrides: Partial<AgentRuntimeEnv>): AgentRuntimeEnv {
@@ -55,4 +55,36 @@ test("getOSPlatformDetail combines OS label and platform", () => {
   )
   assert.equal(getOSPlatformDetail(undefined, "linux/arm64"), "linux/arm64")
   assert.equal(getOSPlatformDetail(undefined, undefined), undefined)
+})
+
+test("getOSIconKind classifies OS and common Linux distros", () => {
+  assert.equal(getOSIconKind(undefined), "unknown")
+  assert.equal(getOSIconKind(env({ os: "windows" })), "windows")
+  assert.equal(
+    getOSIconKind(env({ os: "windows", os_pretty: "Windows Server 2022 21H2" })),
+    "windows"
+  )
+  assert.equal(getOSIconKind(env({ os: "darwin" })), "macos")
+  assert.equal(
+    getOSIconKind(env({ os: "linux", os_pretty: "Ubuntu 24.04" })),
+    "ubuntu"
+  )
+  assert.equal(
+    getOSIconKind(env({ os: "linux", os_pretty: "Debian 12" })),
+    "debian"
+  )
+  assert.equal(
+    getOSIconKind(env({ os: "linux", os_pretty: "Alpine Linux 3.20" })),
+    "alpine"
+  )
+  assert.equal(
+    getOSIconKind(env({ os: "linux", os_pretty: "Arch Linux" })),
+    "arch"
+  )
+  assert.equal(
+    getOSIconKind(env({ os: "linux", os_pretty: "Kali GNU/Linux" })),
+    "linux"
+  )
+  assert.equal(getOSIconKind(env({ os: "linux" })), "linux")
+  assert.equal(getOSIconKind(env({ os: "freebsd" })), "unknown")
 })

@@ -10,14 +10,37 @@ import (
 	"github.com/VaalaCat/frp-panel/pb"
 )
 
+const (
+	BinaryTypeFull  = "full"
+	BinaryTypeAgent = "agent"
+)
+
 var (
 	gitVersion = "dev-build"
 	gitCommit  = ""
 	gitBranch  = ""
 	buildDate  = "1970-01-01T00:00:00Z"
+	binaryType = BinaryTypeFull
 	// ReleaseTag 是发布构建对应的下载标签。
 	ReleaseTag = "latest"
 )
+
+// SetBinaryType 记录当前二进制类型（full 或 agent）。
+func SetBinaryType(t string) {
+	if strings.EqualFold(strings.TrimSpace(t), BinaryTypeAgent) {
+		binaryType = BinaryTypeAgent
+		return
+	}
+	binaryType = BinaryTypeFull
+}
+
+// GetBinaryType 返回当前二进制类型（full 或 agent）。
+func GetBinaryType() string {
+	if strings.EqualFold(strings.TrimSpace(binaryType), BinaryTypeAgent) {
+		return BinaryTypeAgent
+	}
+	return BinaryTypeFull
+}
 
 // GetReleaseTag 返回构建的下载标签。
 func GetReleaseTag() string {

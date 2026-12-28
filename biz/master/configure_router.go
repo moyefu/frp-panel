@@ -164,6 +164,8 @@ func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 		platformRouter.GET("/overview/traffic", platform.GetOverviewTraffic(appInstance))
 		platformRouter.GET("/runtime-config", middleware.AuthAdmin, platform.GetRuntimeConfig(appInstance))
 		platformRouter.PUT("/runtime-config", middleware.AuthAdmin, platform.UpdateRuntimeConfig(appInstance))
+		platformRouter.GET("/master/upgrade/status", middleware.AuthAdmin, platform.GetMasterUpgradeStatus(appInstance))
+		platformRouter.POST("/master/upgrade", middleware.AuthAdmin, platform.UpgradeMaster(appInstance))
 	}
 
 }

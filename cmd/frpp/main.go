@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/VaalaCat/frp-panel/cmd/frpp/shared"
+	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/utils/logger"
 	"github.com/VaalaCat/frp-panel/www"
 	"github.com/fatedier/golib/crypto"
@@ -11,6 +12,7 @@ import (
 )
 
 func main() {
+	conf.SetBinaryType(conf.BinaryTypeFull)
 	crypto.DefaultSalt = "frp"
 	logger.InitLogger()
 	cobra.MousetrapHelpText = ""

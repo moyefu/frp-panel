@@ -1,6 +1,44 @@
 import type { TFunction } from "i18next"
 import type { AgentRuntimeEnv } from "./api/agent"
 
+export type OSIconKind =
+  | "windows"
+  | "macos"
+  | "ubuntu"
+  | "debian"
+  | "alpine"
+  | "arch"
+  | "linux"
+  | "unknown"
+
+export function getOSIconKind(env: AgentRuntimeEnv | undefined): OSIconKind {
+  if (!env) return "unknown"
+  const os = env.os?.trim().toLowerCase() ?? ""
+  const hint = `${env.os_name ?? ""} ${env.os_pretty ?? ""}`.toLowerCase()
+  if (os === "windows" || hint.includes("windows")) return "windows"
+  if (os === "darwin" || hint.includes("macos") || hint.includes("darwin")) {
+    return "macos"
+  }
+  if (hint.includes("ubuntu")) return "ubuntu"
+  if (hint.includes("debian")) return "debian"
+  if (hint.includes("alpine")) return "alpine"
+  if (hint.includes("arch")) return "arch"
+  if (
+    os === "linux" ||
+    hint.includes("kali") ||
+    hint.includes("centos") ||
+    hint.includes("rocky") ||
+    hint.includes("alma") ||
+    hint.includes("fedora") ||
+    hint.includes("rhel") ||
+    hint.includes("suse") ||
+    hint.includes("linux")
+  ) {
+    return "linux"
+  }
+  return "unknown"
+}
+
 export function getOSLabel(
   env: AgentRuntimeEnv | undefined
 ): string | undefined {

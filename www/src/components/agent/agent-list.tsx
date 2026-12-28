@@ -14,7 +14,6 @@ import {
 } from "lucide-react"
 import { entityIcons } from "@/lib/entity-icons"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ResourceStatusBadge } from "@/components/base/status-badge"
 import {
@@ -50,11 +49,7 @@ import {
   agentUpgradeStatusOptions,
   agentMutationOptions,
 } from "@/lib/query/agent"
-import {
-  getContainerLabel,
-  getOSLabel,
-  getOSPlatformDetail,
-} from "@/lib/agent-runtime"
+import { AgentRuntimeMeta } from "./agent-os-meta"
 import {
   formatUpgradePhaseLabel,
   isAgentUpgradeAvailable,
@@ -209,12 +204,10 @@ export function AgentList() {
       sortField: "name",
       cell: (agent) => {
         const runtimeEnv = runtimeEnvMap[agent.agentId]
-        const osLabel = getOSLabel(runtimeEnv)
-        const containerLabel = getContainerLabel(runtimeEnv, t)
         return (
-          <div className="flex max-w-80 items-center gap-1.5">
+          <div className="flex max-w-48 flex-col items-start gap-0.5">
             <Link
-              className="min-w-0 truncate text-link"
+              className="max-w-full truncate text-link"
               onMouseEnter={updateOverflowTitle}
               onFocus={updateOverflowTitle}
               to={
@@ -224,20 +217,7 @@ export function AgentList() {
             >
               {agent.name || t("common.notProvided")}
             </Link>
-            {osLabel && (
-              <Badge
-                variant="secondary"
-                className="shrink-0 text-[11px]"
-                title={getOSPlatformDetail(runtimeEnv)}
-              >
-                {osLabel}
-              </Badge>
-            )}
-            {containerLabel && (
-              <Badge variant="outline" className="shrink-0 text-[11px]">
-                {containerLabel}
-              </Badge>
-            )}
+            <AgentRuntimeMeta runtimeEnv={runtimeEnv} />
           </div>
         )
       },

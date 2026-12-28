@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { getRuntimeConfig, updateRuntimeConfig } from "@/lib/api/platform"
 import { GeoIPDBStatus } from "@/lib/pb/api_runtime_config"
 import { platformOptions } from "@/lib/query/platform"
+import { MasterUpgradeSection } from "./master-upgrade-section"
 
 // SystemSettings 编辑 Master 的来源 IP 请求头、Agent 下载版本和城市库地址。
 export function SystemSettings({ userId }: { userId: string }) {
@@ -211,6 +212,7 @@ export function SystemSettings({ userId }: { userId: string }) {
           )}
         </form>
       )}
+      <MasterUpgradeSection />
     </>
   )
 }

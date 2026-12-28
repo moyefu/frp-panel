@@ -63,6 +63,18 @@ export function AgentSummary({
                   {getRuntimeSummary(runtimeEnv, t)}
                 </InformationField>
               )}
+              {(runtimeEnv?.binary_type === "agent" ||
+                runtimeEnv?.binary_type === "full") && (
+                <InformationField label={t("agent.runtime.binaryType")}>
+                  <Badge variant="secondary" className="text-ui">
+                    {t(
+                      runtimeEnv.binary_type === "agent"
+                        ? "agent.runtime.binaryAgent"
+                        : "agent.runtime.binaryFull"
+                    )}
+                  </Badge>
+                </InformationField>
+              )}
               {runtimeEnv?.has_workerd !== undefined && (
                 <InformationField label="workerd">
                   {runtimeEnv.has_workerd ? (

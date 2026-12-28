@@ -136,17 +136,24 @@ export function startAgent(
   )
 }
 
+export type AgentUpgradeBinaryType = "auto" | "agent" | "full"
+
 export function upgradeAgent(
   req: UpgradeAgentRequest,
-  options?: RequestOptions
+  options?: RequestOptions & { binaryType?: AgentUpgradeBinaryType }
 ): Promise<CommonResponse> {
+  const { binaryType, ...requestOptions } = options ?? {}
+  const path =
+    binaryType === "agent" || binaryType === "full"
+      ? `/api/v2/agent/upgrade?binary_type=${binaryType}`
+      : "/api/v2/agent/upgrade"
   return request(
-    "/api/v2/agent/upgrade",
+    path,
     "POST",
     UpgradeAgentRequest,
     CommonResponse,
     req,
-    options
+    requestOptions
   )
 }
 
@@ -182,6 +189,7 @@ export type AgentUpgradeProgress = {
 export type AgentRuntimeEnv = {
   os: string
   arch: string
+  binary_type?: "full" | "agent" | string
   os_name?: string
   os_version?: string
   os_pretty?: string

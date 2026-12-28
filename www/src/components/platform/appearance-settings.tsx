@@ -37,8 +37,14 @@ import {
 import {
   $terminalAppearance,
   defaultTerminalAppearance,
+  resolveTerminalTheme,
   setTerminalAppearance,
+  terminalFonts,
   terminalLineHeights,
+  terminalThemeLabelKeys,
+  terminalThemes,
+  terminalThemeSwatches,
+  type TerminalThemeId,
 } from "@/lib/appearance/terminal-preferences"
 import {
   defaultAppearance,
@@ -94,9 +100,25 @@ function PreferenceField<K extends keyof AppearancePreferences>({
 
 export function AppearanceSettings() {
   const { t } = useTranslation()
+  const appearancePrefs = useStore($appearance)
   const terminalPrefs = useStore($terminalAppearance)
   const [fontSizeDraft, setFontSizeDraft] = useState<string | null>(null)
   const fontSize = fontSizeDraft ?? String(terminalPrefs.fontSize)
+  const isDocumentDark =
+    appearancePrefs.mode === "dark" ||
+    (appearancePrefs.mode === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches)
+  const previewTheme = resolveTerminalTheme(terminalPrefs.theme, {
+    background: "var(--background)",
+    foreground: "var(--foreground)",
+    selectionBackground: "var(--muted)",
+    isDark: isDocumentDark,
+  })
+  const themeOptions = terminalThemes.map((value) => ({
+    value,
+    label: t(terminalThemeLabelKeys[value]),
+  }))
   useEffect(
     () =>
       $terminalAppearance.listen((prefs, previous) => {
@@ -209,9 +231,13 @@ export function AppearanceSettings() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <FieldGroup className="grid items-start gap-4 md:grid-cols-3">
+          <FieldGroup className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-4">
             {(
               [
+                {
+                  name: "theme",
+                  options: themeOptions,
+                },
                 {
                   name: "font",
                   options: [
@@ -288,7 +314,11 @@ export function AppearanceSettings() {
                         setTerminalAppearance({
                           ...terminalPrefs,
                           [field.name]:
-                            field.name === "font" ? value : Number(value),
+                            field.name === "lineHeight"
+                              ? Number(value)
+                              : field.name === "theme"
+                                ? (value as TerminalThemeId)
+                                : value,
                         })
                     }}
                   >
@@ -301,7 +331,33 @@ export function AppearanceSettings() {
                     <SelectContent>
                       {field.options.map((option) => (
                         <SelectItem key={option.value} value={option.value}>
-                          {option.label}
+                          {field.name === "theme" ? (
+                            <span className="inline-flex items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className="inline-flex size-3.5 shrink-0 items-center justify-center border border-border/80"
+                                style={{
+                                  backgroundColor: terminalThemeSwatches(
+                                    option.value as TerminalThemeId,
+                                    isDocumentDark
+                                  ).background,
+                                }}
+                              >
+                                <span
+                                  className="size-1.5 rounded-full"
+                                  style={{
+                                    backgroundColor: terminalThemeSwatches(
+                                      option.value as TerminalThemeId,
+                                      isDocumentDark
+                                    ).accent,
+                                  }}
+                                />
+                              </span>
+                              <span>{option.label}</span>
+                            </span>
+                          ) : (
+                            option.label
+                          )}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -310,6 +366,31 @@ export function AppearanceSettings() {
               </Field>
             ))}
           </FieldGroup>
+          <div
+            aria-label={t("appearance.preview.label")}
+            className="mt-4 overflow-x-auto border p-3 font-mono whitespace-pre"
+            style={{
+              backgroundColor: previewTheme.background,
+              color: previewTheme.foreground,
+              fontFamily: terminalFonts[terminalPrefs.font],
+              fontSize: `${terminalPrefs.fontSize}px`,
+              lineHeight: terminalPrefs.lineHeight,
+            }}
+          >
+            <div>
+              <span>{"PS D:\\frpp> "}</span>
+              <span style={{ color: previewTheme.brightYellow }}>
+                Get-Service
+              </span>
+              <span style={{ color: previewTheme.cyan }}>{" -Name frpp*"}</span>
+            </div>
+            <div>
+              <span style={{ color: previewTheme.brightGreen }}>root@node</span>
+              <span>:</span>
+              <span style={{ color: previewTheme.brightBlue }}>~/frp-panel</span>
+              <span>{"# ls -la"}</span>
+            </div>
+          </div>
         </CardContent>
         <CardFooter>
           <Button

@@ -1,7 +1,30 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react"
+import { useStore } from "@nanostores/react"
 import { useTranslation } from "react-i18next"
-import { RefreshCwIcon, EraserIcon, UnplugIcon } from "lucide-react"
+import {
+  EraserIcon,
+  PaletteIcon,
+  RefreshCwIcon,
+  UnplugIcon,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { $appearance } from "@/lib/appearance/preferences"
+import {
+  $terminalAppearance,
+  setTerminalAppearance,
+  terminalThemeLabelKeys,
+  terminalThemes,
+  terminalThemeSwatches,
+  type TerminalThemeId,
+} from "@/lib/appearance/terminal-preferences"
 import { AgentTerminalSession } from "@/lib/debug-terminal"
 import {
   terminalKeySequence,
@@ -66,6 +89,67 @@ function TerminalKeys({ session }: { session: AgentTerminalSession }) {
   )
 }
 
+function TerminalThemeMenu({ session }: { session: AgentTerminalSession }) {
+  const { t } = useTranslation()
+  const terminalPrefs = useStore($terminalAppearance)
+  const appearancePrefs = useStore($appearance)
+  const isDocumentDark =
+    appearancePrefs.mode === "dark" ||
+    (appearancePrefs.mode === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("appearance.terminal.theme")}
+            title={t("appearance.terminal.theme")}
+          />
+        }
+      >
+        <PaletteIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto min-w-44 text-ui">
+        <DropdownMenuLabel>{t("appearance.terminal.theme")}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={terminalPrefs.theme}
+          onValueChange={(value) => {
+            if (typeof value === "string") {
+              setTerminalAppearance({
+                ...terminalPrefs,
+                theme: value as TerminalThemeId,
+              })
+              session.terminal.focus()
+            }
+          }}
+        >
+          {terminalThemes.map((themeId) => {
+            const swatch = terminalThemeSwatches(themeId, isDocumentDark)
+            return (
+              <DropdownMenuRadioItem key={themeId} value={themeId}>
+                <span
+                  aria-hidden="true"
+                  className="inline-flex size-3.5 shrink-0 items-center justify-center border border-border/80"
+                  style={{ backgroundColor: swatch.background }}
+                >
+                  <span
+                    className="size-1.5 rounded-full"
+                    style={{ backgroundColor: swatch.accent }}
+                  />
+                </span>
+                <span>{t(terminalThemeLabelKeys[themeId])}</span>
+              </DropdownMenuRadioItem>
+            )
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function AgentTerminal({
   session,
   name,
@@ -84,6 +168,7 @@ export function AgentTerminal({
         connection={snapshot.connection}
         actions={
           <>
+            <TerminalThemeMenu session={session} />
             <DebugPanelAction
               label={t("debug.clear")}
               onClick={() => session.terminal.clear()}

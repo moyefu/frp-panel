@@ -6,6 +6,7 @@ import type { DebugConnection } from "./debug-logs"
 import { terminalControlKey } from "./debug-terminal-input"
 import {
   $terminalAppearance,
+  resolveTerminalTheme,
   terminalFonts,
 } from "./appearance/terminal-preferences"
 
@@ -16,6 +17,7 @@ export class AgentTerminalSession {
     cursorBlink: true,
     scrollback: 5000,
     disableStdin: true,
+    minimumContrastRatio: 4.5,
   })
   readonly fit = new FitAddon()
   private socket?: WebSocket
@@ -57,12 +59,16 @@ export class AgentTerminalSession {
       terminal.options.fontFamily = terminalFonts[prefs.font]
       terminal.options.fontSize = prefs.fontSize
       terminal.options.lineHeight = prefs.lineHeight
-      terminal.options.theme = {
+      const isDark = document.documentElement.classList.contains("dark")
+      const resolved = resolveTerminalTheme(prefs.theme, {
         background: color("--background"),
         foreground: color("--foreground"),
-        cursor: color("--foreground"),
         selectionBackground: color("--muted"),
-      }
+        isDark,
+      })
+      terminal.options.theme = resolved
+      container.style.backgroundColor = resolved.background ?? ""
+      container.style.color = resolved.foreground ?? ""
     }
     let frame = 0
     const fit = () => {
@@ -108,6 +114,8 @@ export class AgentTerminalSession {
       appearance.disconnect()
       stopAppearance()
       cancelAnimationFrame(frame)
+      container.style.backgroundColor = ""
+      container.style.color = ""
     }
   }
   getSnapshot = () => this.snapshot

@@ -17,6 +17,26 @@ English | [中文](./README_zh.md)
 
 The sections below list only what was added or changed on top of [`VaalaCat/frp-panel`](https://github.com/VaalaCat/frp-panel), ordered from newest to oldest.
 
+### `v0.2.5`
+
+- **OS & distribution version badges**
+  - Extended `RuntimeEnv` to report OS name, version, and pretty label (e.g. `Windows 10 22H2`, `Windows 11 24H2`, `Ubuntu 24.04`, `Kali`, `CentOS`, `macOS`), with Windows 11 promotion for build ≥ 22000.
+  - Displayed OS badges across the agents list, detail header, and environment summary card.
+- **Windows WireGuard remote installer & kernel tunnel reliability**
+  - Fixed a Windows kernel WireGuard startup race where the temporary `<name>.conf` was deleted before the asynchronous tunnel service finished loading it; extended `wgctrl` configure retry window.
+  - Added remote silent installation for official WireGuard for Windows MSI (`POST /api/v2/agent/install_wireguard` over `Event_EVENT_DATA`), normalizing Windows backslashes for `msiexec.exe`, decoding UTF-16LE errors safely for protobuf, and stopping portal form-submit event bubbling.
+  - Changed `HasWireGuard` to `*bool` for proper 3-state JSON reporting (`true` / `false` / omitted for legacy agents).
+  - Enforced Windows WireGuard form guards: auto-switches to `kernel`, disables `embedded`, and validates ASCII tunnel names (`1–32` chars).
+- **Windows & macOS `workerd` remote installation & runtime prompts**
+  - Added default Cloudflare `v1.20250505.0` release URLs for `windows/amd64`, `darwin/amd64`, and `darwin/arm64`; removed the Linux-only restriction and extracted `workerd.exe` into the agent executable directory on Windows (avoiding `C:\Windows\System32` under Windows Service).
+  - Updated `workerd` install dialog to detect both OS and architecture, preventing Windows nodes from previewing/submitting Linux binaries.
+  - Added 3-state `has_workerd` / `workerd_path` detection, immediate Master cache updates, missing-`workerd` warning buttons and one-click install on `/workers` and `/workers/detail`, and environment capability status/install controls on `/agents/detail`.
+  - Fixed `exec_manager_windows.go` leaking `uid` entries when `workerd.exe` is missing, added `binaryMu` locking and wake signaling so waiting Workers start immediately once `workerd` is installed, and tightened `completeWorkerdBinaryPath` to exact `workerd.exe` / `workerd` matching.
+- **Upgrade dialog prerelease filtering & unified Release workflow**
+  - Default-hid prerelease versions in the upgrade dialog behind a **Show prereleases** checkbox; grouped dropdown entries into `Stable` / `Prereleases (latest 5)` / `Custom version`, filtered out superseded prereleases, and aligned both frontend and backend SemVer 2.0.0 numeric prerelease ordering (`alpha.10 > alpha.2`).
+  - Unified stable and prerelease builds into a single tag-triggered `Release` workflow using SemVer prerelease tags (`vX.Y.Z-alpha.N`), rolling Docker `:alpha` channel tags, and skipping the rolling `alpha` GitHub Release for prereleases.
+  - Fixed false-positive container detection on Linux hosts running Docker/containerd by checking only container-relevant mount points (`/`, `/etc/hosts`, `/etc/resolv.conf`, `/etc/hostname`).
+
 ### `v0.2.4`
 
 - **Dynamic GitHub repository button in the header**

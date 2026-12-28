@@ -405,7 +405,9 @@
       "kubernetes": "K8s",
       "hostWithService": "Host ({{manager}})",
       "hostNoService": "Host (no service manager)",
-      "noServiceManager": "No service mgr"
+      "noServiceManager": "No service mgr",
+      "installed": "Installed",
+      "notInstalled": "Not installed"
     },
     "visitors": {
       "search": "Search visitors by name",
@@ -979,6 +981,7 @@
     "confirm": "Confirm",
     "install": "Install workerd",
     "installTitle": "Install workerd on node “{{node}}” for Worker “{{name}}”",
+    "installNodeTitle": "Install workerd on node “{{node}}”",
     "installUrl": "workerd download URL (optional)",
     "installHelp": "Leave blank for the default source; redeploy after installation.",
     "publishedServices": "Published services",
@@ -1373,6 +1376,9 @@
     },
     "latestBadge": "Latest",
     "prereleaseBadge": "Prerelease",
+    "stableGroup": "Stable",
+    "prereleaseGroup": "Prereleases (latest 5)",
+    "showPrereleases": "Show prereleases ({{count}})",
     "customVersion": "Custom version",
     "refreshReleases": "Refresh releases",
     "releasesLoadFailed": "Unable to load GitHub releases right now. You can enter a version manually or retry.",

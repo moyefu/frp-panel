@@ -21,6 +21,33 @@ export function parseSemver(raw?: string): ParsedSemver | null {
   }
 }
 
+const NUMERIC_IDENTIFIER_RE = /^\d+$/
+
+function comparePrerelease(a: string, b: string): number {
+  if (a === b) return 0
+  if (!a) return 1
+  if (!b) return -1
+  const partsA = a.split(".")
+  const partsB = b.split(".")
+  const len = Math.min(partsA.length, partsB.length)
+  for (let i = 0; i < len; i++) {
+    const idA = partsA[i]
+    const idB = partsB[i]
+    if (idA === idB) continue
+    const numA = NUMERIC_IDENTIFIER_RE.test(idA)
+    const numB = NUMERIC_IDENTIFIER_RE.test(idB)
+    if (numA && numB) {
+      return Number(idA) < Number(idB) ? -1 : 1
+    }
+    if (numA !== numB) {
+      return numA ? -1 : 1
+    }
+    return idA < idB ? -1 : 1
+  }
+  if (partsA.length === partsB.length) return 0
+  return partsA.length < partsB.length ? -1 : 1
+}
+
 export function compareSemver(a: string, b: string): number | null {
   const pa = parseSemver(a)
   const pb = parseSemver(b)
@@ -28,10 +55,107 @@ export function compareSemver(a: string, b: string): number | null {
   if (pa.major !== pb.major) return pa.major < pb.major ? -1 : 1
   if (pa.minor !== pb.minor) return pa.minor < pb.minor ? -1 : 1
   if (pa.patch !== pb.patch) return pa.patch < pb.patch ? -1 : 1
-  if (pa.prerelease === pb.prerelease) return 0
-  if (!pa.prerelease) return 1
-  if (!pb.prerelease) return -1
-  return pa.prerelease < pb.prerelease ? -1 : 1
+  return comparePrerelease(pa.prerelease, pb.prerelease)
+}
+
+export const MAX_VISIBLE_PRERELEASES = 5
+
+const PRERELEASE_KEYWORD_RE = /(?:alpha|beta|rc)/i
+
+export function isPrereleaseTagName(tag?: string): boolean {
+  const trimmed = tag?.trim()
+  if (!trimmed) return false
+  const parsed = parseSemver(trimmed)
+  if (parsed) return parsed.prerelease !== ""
+  return PRERELEASE_KEYWORD_RE.test(trimmed)
+}
+
+export type ReleaseOptionEntry = {
+  tag_name: string
+  prerelease: boolean
+  published_at?: string
+}
+
+function comparePublishedDesc(a: ReleaseOptionEntry, b: ReleaseOptionEntry): number {
+  const pa = a.published_at ?? ""
+  const pb = b.published_at ?? ""
+  if (pa === pb) return 0
+  return pa > pb ? -1 : 1
+}
+
+function compareReleasesDesc(a: ReleaseOptionEntry, b: ReleaseOptionEntry): number {
+  const pa = parseSemver(a.tag_name)
+  const pb = parseSemver(b.tag_name)
+  if (pa && pb) {
+    const cmp = compareSemver(a.tag_name, b.tag_name)
+    if (cmp !== null && cmp !== 0) return -cmp
+    return comparePublishedDesc(a, b)
+  }
+  if (pa !== null) return -1
+  if (pb !== null) return 1
+  return comparePublishedDesc(a, b)
+}
+
+export function partitionUpgradeReleases<T extends ReleaseOptionEntry>(
+  releases: readonly T[],
+  options: {
+    latestReleaseTag?: string
+    includePrereleases: boolean
+    maxPrereleases?: number
+  }
+): {
+  stable: T[]
+  prereleases: T[]
+  availablePrereleaseCount: number
+} {
+  const seen = new Set<string>()
+  const stable: T[] = []
+  const rawPrereleases: T[] = []
+
+  for (const rel of releases) {
+    const tag = rel.tag_name.trim()
+    if (!tag || seen.has(tag)) continue
+    seen.add(tag)
+    if (rel.prerelease || isPrereleaseTagName(tag)) {
+      rawPrereleases.push(rel)
+    } else {
+      stable.push(rel)
+    }
+  }
+
+  stable.sort(compareReleasesDesc)
+
+  const latestStableTag =
+    options.latestReleaseTag?.trim() ||
+    stable.find((rel) => parseSemver(rel.tag_name) !== null)?.tag_name.trim()
+  const latestStableParsed = latestStableTag ? parseSemver(latestStableTag) : null
+  const latestStablePublishedAt =
+    stable.find((rel) => rel.tag_name.trim() === latestStableTag)?.published_at ??
+    stable[0]?.published_at ??
+    ""
+
+  const eligiblePrereleases = rawPrereleases.filter((rel) => {
+    const tag = rel.tag_name.trim()
+    if (parseSemver(tag) && latestStableParsed && latestStableTag) {
+      const cmp = compareSemver(tag, latestStableTag)
+      return cmp !== null && cmp > 0
+    }
+    if (latestStablePublishedAt) {
+      const pub = rel.published_at ?? ""
+      return pub !== "" && pub > latestStablePublishedAt
+    }
+    return true
+  })
+
+  eligiblePrereleases.sort(compareReleasesDesc)
+  const cap = options.maxPrereleases ?? MAX_VISIBLE_PRERELEASES
+  const capped = eligiblePrereleases.slice(0, Math.max(0, cap))
+
+  return {
+    stable,
+    prereleases: options.includePrereleases ? capped : [],
+    availablePrereleaseCount: capped.length,
+  }
 }
 
 export const MIN_SELF_REPO_UPGRADE_VERSION = "v0.2.0"

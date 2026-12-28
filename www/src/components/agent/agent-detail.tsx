@@ -23,8 +23,12 @@ import { getAgentConnectionStatus } from "@/lib/agent-connection"
 import { getContainerLabel, getOSLabel } from "@/lib/agent-runtime"
 import { isAgentUpgradeAvailable } from "@/lib/version"
 import { Badge } from "@/components/ui/badge"
-import { $session } from "@/lib/api/session"
-import type { GetAgentResponse } from "@/lib/pb/api_agent"
+import { $session, isSessionCurrent } from "@/lib/api/session"
+import { installAgentWorkerd } from "@/lib/api/agent"
+import {
+  InstallAgentWorkerdRequest,
+  type GetAgentResponse,
+} from "@/lib/pb/api_agent"
 import { getReturnTarget } from "@/lib/return-path"
 import type { ReturnTarget } from "@/lib/return-path"
 import { notifySuccess } from "@/lib/notify"
@@ -48,6 +52,7 @@ import { AgentSettings } from "./agent-settings"
 import { AgentInstances } from "./agent-instances"
 import { AgentUpgradeDialog } from "./agent-upgrade-dialog"
 import { WireGuardInstallDialog } from "@/components/wireguard/wireguard-install-dialog"
+import { WorkerdInstallDialog } from "@/components/worker/workerd-install-dialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 
 export function AgentDetail() {
@@ -117,6 +122,21 @@ function AgentDetailEditor({
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [upgradeInitialVersion, setUpgradeInitialVersion] = useState<string>()
   const [wgInstallOpen, setWgInstallOpen] = useState(false)
+  const [workerdInstallOpen, setWorkerdInstallOpen] = useState(false)
+  const workerdInstall = useMutation({
+    retry: false,
+    mutationFn: (downloadUrl: string) =>
+      installAgentWorkerd(
+        InstallAgentWorkerdRequest.create({
+          agentId,
+          downloadUrl,
+        })
+      ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["agents"] })
+      void client.invalidateQueries({ queryKey: ["workers"] })
+    },
+  })
   const agent = response.agent!
   const status = useQuery({
     ...agentStatusOptions(agentId, agent.connection?.sessionId ?? ""),
@@ -297,6 +317,32 @@ function AgentDetailEditor({
         arch={runtimeEnv?.arch}
         onOpenChange={setWgInstallOpen}
       />
+      <WorkerdInstallDialog
+        open={workerdInstallOpen}
+        agentId={agentId}
+        agentName={agent.name}
+        agentOnline={agent.connection?.online}
+        agentSessionId={agent.connection?.sessionId}
+        pending={workerdInstall.isPending}
+        error={workerdInstall.error}
+        onOpenChange={(open) => {
+          if (!open && !workerdInstall.isPending) setWorkerdInstallOpen(false)
+        }}
+        onSubmit={(resolvedUrl) => {
+          const origin = $session.get()
+          void workerdInstall
+            .mutateAsync(resolvedUrl)
+            .then(() => {
+              if (isSessionCurrent(origin)) {
+                setWorkerdInstallOpen(false)
+                notifySuccess(
+                  t("worker.installSuccess", { node: agent.name || agentId })
+                )
+              }
+            })
+            .catch(() => {})
+        }}
+      />
       {runtimeEnv?.os?.toLowerCase() === "windows" &&
         runtimeEnv.has_wireguard === false &&
         !!agent.connection?.online && (
@@ -348,7 +394,16 @@ function AgentDetailEditor({
               agent={agent}
               active={tab === "overview" && !pending && !node.isError}
             />
-            <AgentSummary agent={agent} probe={probe} runtimeEnv={runtimeEnv} />
+            <AgentSummary
+              agent={agent}
+              probe={probe}
+              runtimeEnv={runtimeEnv}
+              onInstallWorkerd={() => {
+                workerdInstall.reset()
+                setWorkerdInstallOpen(true)
+              }}
+              onInstallWireGuard={() => setWgInstallOpen(true)}
+            />
             <AgentHostMetrics
               agent={agent}
               active={visible && tab === "overview"}

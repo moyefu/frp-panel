@@ -108,3 +108,27 @@ func TestReleaseFetcherAtomFallback(t *testing.T) {
 	require.Equal(t, "v0.2.1", res.Releases[1].TagName)
 	require.True(t, res.Releases[2].Prerelease)
 }
+
+func TestNormalizeReleasesSemverPrereleaseOrder(t *testing.T) {
+	latest, sorted := normalizeReleases([]GithubReleaseInfo{
+		{TagName: "alpha", Prerelease: true, PublishedAt: "2026-12-28T05:00:00Z"},
+		{TagName: "v0.2.5-alpha", Prerelease: true, PublishedAt: "2026-12-26T00:00:00Z"},
+		{TagName: "v0.2.5-alpha.2", Prerelease: true, PublishedAt: "2026-12-27T00:00:00Z"},
+		{TagName: "v0.2.5-alpha.10", Prerelease: true, PublishedAt: "2026-12-28T00:00:00Z"},
+		{TagName: "v0.2.5-alpha.1", Prerelease: true, PublishedAt: "2026-12-26T12:00:00Z"},
+		{TagName: "v0.2.4", Prerelease: false, PublishedAt: "2026-12-25T00:00:00Z"},
+	})
+	require.Equal(t, "v0.2.4", latest)
+	got := make([]string, 0, len(sorted))
+	for _, r := range sorted {
+		got = append(got, r.TagName)
+	}
+	require.Equal(t, []string{
+		"v0.2.4",
+		"v0.2.5-alpha.10",
+		"v0.2.5-alpha.2",
+		"v0.2.5-alpha.1",
+		"v0.2.5-alpha",
+		"alpha",
+	}, got)
+}

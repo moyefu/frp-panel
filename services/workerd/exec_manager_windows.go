@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"sync"
 	"syscall"
 	"time"
 
@@ -16,16 +18,17 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+type workerCommand struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
 type workerExecManager struct {
-	// 用于外层循环的退出
-	signMap *utils.SyncMap[string, bool]
-	// 用于执行cancel函数
-	chanMap *utils.SyncMap[string, chan struct{}]
-	// 用于等待命令完全退出
-	doneMap *utils.SyncMap[string, chan struct{}]
-	// 可执行文件路径
-	binaryPath string
-	// 默认参数
+	commands utils.SyncMap[string, *workerCommand]
+	// 保护 binaryPath 与 wakeCh，避免并发读写并在安装完成后立即唤醒等待中的 Worker
+	binaryMu    sync.RWMutex
+	binaryPath  string
+	wakeCh      chan struct{}
 	defaultArgs []string
 }
 
@@ -45,21 +48,24 @@ func NewExecManager(binPath string, defaultArgs []string) app.WorkerExecManager 
 	}
 
 	return &workerExecManager{
-		signMap:     new(utils.SyncMap[string, bool]),
-		chanMap:     new(utils.SyncMap[string, chan struct{}]),
-		doneMap:     new(utils.SyncMap[string, chan struct{}]),
 		binaryPath:  binPath,
+		wakeCh:      make(chan struct{}),
 		defaultArgs: defaultArgs,
 	}
 }
 
-func (m *workerExecManager) resolveBinaryPath() string {
-	if m.binaryPath != "" {
-		if _, err := os.Stat(m.binaryPath); err == nil {
-			return m.binaryPath
+func (m *workerExecManager) resolveBinaryPathAndWake() (string, <-chan struct{}) {
+	m.binaryMu.RLock()
+	configured := m.binaryPath
+	wake := m.wakeCh
+	m.binaryMu.RUnlock()
+
+	if configured != "" {
+		if _, err := os.Stat(configured); err == nil {
+			return configured, wake
 		}
-		if _, err := os.Stat(m.binaryPath + ".exe"); err == nil {
-			return m.binaryPath + ".exe"
+		if _, err := os.Stat(configured + ".exe"); err == nil {
+			return configured + ".exe", wake
 		}
 	}
 
@@ -81,60 +87,72 @@ func (m *workerExecManager) resolveBinaryPath() string {
 		`C:\Program Files\frpp\workerd.exe`,
 	)
 
+	var found string
 	for _, cand := range candidates {
-		if _, err := os.Stat(cand); err == nil {
-			m.binaryPath = cand
-			return cand
+		if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+			found = cand
+			break
 		}
 	}
-
-	if lp, err := exec.LookPath("workerd.exe"); err == nil {
-		m.binaryPath = lp
-		return lp
+	if found == "" {
+		if lp, err := exec.LookPath("workerd.exe"); err == nil {
+			found = lp
+		} else if lp, err := exec.LookPath("workerd"); err == nil {
+			found = lp
+		}
 	}
-	if lp, err := exec.LookPath("workerd"); err == nil {
-		m.binaryPath = lp
-		return lp
+	if found != "" {
+		m.binaryMu.Lock()
+		if m.binaryPath == "" {
+			m.binaryPath = found
+		}
+		wake = m.wakeCh
+		m.binaryMu.Unlock()
+		return found, wake
 	}
 
-	return m.binaryPath
+	return "", wake
 }
 
 func (m *workerExecManager) RunCmd(uid string, cwd string, argv []string) {
-	ctx := context.Background()
-	logger.Logger(ctx).Infof("start to run command, command id: [%s], argv: %s", uid, utils.MarshalForJson(argv))
-	if _, ok := m.chanMap.Load(uid); ok {
+	ctx, cancel := context.WithCancel(context.Background())
+	command := &workerCommand{cancel: cancel, done: make(chan struct{})}
+	if _, loaded := m.commands.LoadOrStore(uid, command); loaded {
+		cancel()
 		logger.Logger(ctx).Infof("command id: [%s] is already running, ignore", uid)
 		return
 	}
 
-	c := make(chan struct{})
-	m.chanMap.Store(uid, c)
+	args := slices.Concat(m.defaultArgs, argv)
+	logger.Logger(ctx).Infof("start to run command, command id: [%s], argv: %s", uid, utils.MarshalForJson(argv))
 
-	done := make(chan struct{})
-	m.doneMap.Store(uid, done)
-
-	ctx, cancel := context.WithCancel(context.Background())
-
-	binPath := m.resolveBinaryPath()
-	if binPath == "" {
-		logger.Logger(ctx).Errorf("command id: [%s] run failed: workerd binary not found on Windows", uid)
-		return
-	}
-
-	go func(ctx context.Context, uid string, argv []string, m *workerExecManager, binPath string, done chan struct{}) {
+	go func() {
 		defer func() {
-			m.signMap.Delete(uid)
-			close(done)
-			m.doneMap.Delete(uid)
+			m.commands.Delete(uid)
+			close(command.done)
 		}()
 
 		logger.Logger(ctx).Infof("command id: [%s] is running!", uid)
+		warnedMissing := false
 
 		for {
-			args := []string{}
-			args = append(args, m.defaultArgs...)
-			args = append(args, argv...)
+			binPath, wake := m.resolveBinaryPathAndWake()
+			if binPath == "" {
+				if !warnedMissing {
+					logger.Logger(ctx).Warnf("command id: [%s] waiting for workerd binary installation on Windows", uid)
+					warnedMissing = true
+				}
+				select {
+				case <-ctx.Done():
+					logger.Logger(ctx).Infof("command id: [%s] stopped by context cancel", uid)
+					return
+				case <-wake:
+					continue
+				case <-time.After(3 * time.Second):
+					continue
+				}
+			}
+			warnedMissing = false
 
 			cmd := exec.CommandContext(ctx, binPath, args...)
 			cmd.Dir = cwd
@@ -144,10 +162,6 @@ func (m *workerExecManager) RunCmd(uid string, cwd string, argv []string) {
 			cmd.Stdout = logger.LoggerWriter("workerd", logrus.InfoLevel)
 			cmd.Stderr = logger.LoggerWriter("workerd", logrus.ErrorLevel)
 			if err := cmd.Run(); err != nil {
-				if exit, ok := m.signMap.Load(uid); ok && exit {
-					logger.Logger(ctx).Infof("command id: [%s] stopped successfully", uid)
-					return
-				}
 				if ctx.Err() != nil {
 					logger.Logger(ctx).Infof("command id: [%s] stopped by context cancel", uid)
 					return
@@ -155,56 +169,40 @@ func (m *workerExecManager) RunCmd(uid string, cwd string, argv []string) {
 				logger.Logger(ctx).WithError(err).Errorf("command id: [%s] run failed, binary path: [%s], args: %s", uid, binPath, utils.MarshalForJson(args))
 			}
 
-			if exit, ok := m.signMap.Load(uid); ok && exit {
+			select {
+			case <-ctx.Done():
 				return
+			case <-wake:
+				continue
+			case <-time.After(3 * time.Second):
 			}
-			if ctx.Err() != nil {
-				return
-			}
-			time.Sleep(3 * time.Second)
 		}
-	}(ctx, uid, argv, m, binPath, done)
-
-	go func(cancel context.CancelFunc, uid string, m *workerExecManager) {
-		defer func(uid string, m *workerExecManager) {
-			m.chanMap.Delete(uid)
-		}(uid, m)
-
-		if channel, ok := m.chanMap.Load(uid); ok {
-			<-channel
-			m.signMap.Store(uid, true)
-			cancel()
-			return
-		} else {
-			logger.Logger(ctx).Errorf("command id: [%s] is not running!", uid)
-			return
-		}
-	}(cancel, uid, m)
+	}()
 }
 
 func (m *workerExecManager) ExitCmd(uid string) {
-	done, hasDone := m.doneMap.Load(uid)
-	if channel, ok := m.chanMap.Load(uid); ok {
-		m.signMap.Store(uid, true)
+	if command, ok := m.commands.Load(uid); ok {
+		command.cancel()
 		select {
-		case channel <- struct{}{}:
-		default:
-		}
-	}
-	if hasDone && done != nil {
-		select {
-		case <-done:
-		case <-time.After(3 * time.Second):
+		case <-command.done:
+		case <-time.After(5 * time.Second):
 		}
 	}
 }
 
 func (m *workerExecManager) ExitAllCmd() {
-	for uid := range m.chanMap.ToMap() {
+	for _, uid := range m.commands.Keys() {
 		m.ExitCmd(uid)
 	}
 }
 
 func (m *workerExecManager) UpdateBinaryPath(path string) {
+	m.binaryMu.Lock()
 	m.binaryPath = path
+	oldWake := m.wakeCh
+	m.wakeCh = make(chan struct{})
+	m.binaryMu.Unlock()
+	if oldWake != nil {
+		close(oldWake)
+	}
 }

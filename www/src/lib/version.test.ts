@@ -6,10 +6,12 @@ import {
   isAgentUpgradeAvailable,
   isBatchUpgradeCandidate,
   isLegacyRepoVersion,
+  isPrereleaseTagName,
   isSameSemverVersion,
   isUpgradeAlreadySatisfied,
   isUpgradeTargetOutdated,
   parseSemver,
+  partitionUpgradeReleases,
   resolveUpgradeTargetVersion,
 } from "./version"
 
@@ -43,7 +45,72 @@ test("compares semver versions numerically and handles prereleases", () => {
   assert.equal(compareSemver("v0.2.2", "v0.2.2"), 0)
   assert.equal(compareSemver("v0.2.3", "v0.2.2"), 1)
   assert.equal(compareSemver("v1.10.0", "v1.2.0"), 1)
+  assert.equal(compareSemver("v0.2.5-alpha", "v0.2.5-alpha.1"), -1)
+  assert.equal(compareSemver("v0.2.5-alpha.2", "v0.2.5-alpha.10"), -1)
+  assert.equal(compareSemver("v0.2.5-alpha.10", "v0.2.5-alpha.2"), 1)
+  assert.equal(compareSemver("v0.2.5-alpha.2", "v0.2.5"), -1)
   assert.equal(compareSemver("dev", "v0.2.2"), null)
+})
+
+test("partitions upgrade releases, hides prereleases by default, filters superseded, and caps at 5", () => {
+  assert.equal(isPrereleaseTagName("v0.2.5-alpha.2"), true)
+  assert.equal(isPrereleaseTagName("alpha"), true)
+  assert.equal(isPrereleaseTagName("v0.2.4"), false)
+  assert.equal(isPrereleaseTagName("latest"), false)
+
+  const sample = [
+    { tag_name: "v0.2.3", prerelease: false, published_at: "2026-12-20T00:00:00Z" },
+    { tag_name: "v0.2.4", prerelease: false, published_at: "2026-12-25T00:00:00Z" },
+    { tag_name: "v0.2.4-alpha.1", prerelease: true, published_at: "2026-12-24T00:00:00Z" },
+    { tag_name: "alpha", prerelease: true, published_at: "2026-12-24T12:00:00Z" },
+    { tag_name: "v0.2.5-alpha", prerelease: true, published_at: "2026-12-26T00:00:00Z" },
+    { tag_name: "v0.2.5-alpha.1", prerelease: true, published_at: "2026-12-26T01:00:00Z" },
+    { tag_name: "v0.2.5-alpha.2", prerelease: true, published_at: "2026-12-27T00:00:00Z" },
+    { tag_name: "v0.2.5-alpha.3", prerelease: true, published_at: "2026-12-27T01:00:00Z" },
+    { tag_name: "v0.2.5-alpha.4", prerelease: true, published_at: "2026-12-27T02:00:00Z" },
+    { tag_name: "v0.2.5-alpha.10", prerelease: true, published_at: "2026-12-28T00:00:00Z" },
+    { tag_name: "v0.2.5-alpha.2", prerelease: true, published_at: "2026-12-27T00:00:00Z" }, // dup
+  ]
+
+  const hidden = partitionUpgradeReleases(sample, {
+    latestReleaseTag: "v0.2.4",
+    includePrereleases: false,
+  })
+  assert.deepEqual(
+    hidden.stable.map((r) => r.tag_name),
+    ["v0.2.4", "v0.2.3"]
+  )
+  assert.deepEqual(hidden.prereleases, [])
+  assert.equal(hidden.availablePrereleaseCount, 5)
+
+  const shown = partitionUpgradeReleases(sample, {
+    latestReleaseTag: "v0.2.4",
+    includePrereleases: true,
+  })
+  assert.deepEqual(
+    shown.prereleases.map((r) => r.tag_name),
+    [
+      "v0.2.5-alpha.10",
+      "v0.2.5-alpha.4",
+      "v0.2.5-alpha.3",
+      "v0.2.5-alpha.2",
+      "v0.2.5-alpha.1",
+    ]
+  )
+
+  // Once v0.2.5 becomes stable, all v0.2.5-alpha.* and stale rolling alpha are filtered out.
+  const afterStable = partitionUpgradeReleases(
+    [
+      ...sample,
+      { tag_name: "v0.2.5", prerelease: false, published_at: "2026-12-29T00:00:00Z" },
+    ],
+    {
+      latestReleaseTag: "v0.2.5",
+      includePrereleases: true,
+    }
+  )
+  assert.deepEqual(afterStable.prereleases, [])
+  assert.equal(afterStable.availablePrereleaseCount, 0)
 })
 
 test("detects when an upgrade is available", () => {

@@ -405,7 +405,9 @@
       "kubernetes": "K8s",
       "hostWithService": "Hôte ({{manager}})",
       "hostNoService": "Hôte (sans gestionnaire)",
-      "noServiceManager": "Sans service"
+      "noServiceManager": "Sans service",
+      "installed": "Installé",
+      "notInstalled": "Non installé"
     },
     "visitors": {
       "search": "Rechercher des visiteurs par nom",
@@ -984,6 +986,7 @@
     "confirm": "Confirmer",
     "install": "Installer workerd",
     "installTitle": "Installer workerd sur le nœud « {{node}} » pour le Worker « {{name}} »",
+    "installNodeTitle": "Installer workerd sur le nœud « {{node}} »",
     "installUrl": "URL workerd (facultative)",
     "installHelp": "Laisser vide pour la source par défaut ; redéployer après installation.",
     "publishedServices": "Services publiés",
@@ -1378,6 +1381,9 @@
     },
     "latestBadge": "Dernière stable",
     "prereleaseBadge": "Préversion",
+    "stableGroup": "Stable",
+    "prereleaseGroup": "Préversions (5 dernières)",
+    "showPrereleases": "Afficher les préversions ({{count}})",
     "customVersion": "Version personnalisée",
     "refreshReleases": "Actualiser les versions",
     "releasesLoadFailed": "Impossible de charger les versions GitHub. Vous pouvez saisir une version manuellement ou réessayer.",

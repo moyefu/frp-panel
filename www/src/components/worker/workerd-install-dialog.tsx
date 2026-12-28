@@ -54,7 +54,7 @@ type WorkerdInstallDialogProps = {
   agentName?: string
   agentOnline?: boolean
   agentSessionId?: string
-  workerName: string
+  workerName?: string
   pending: boolean
   error: unknown
   onOpenChange: (open: boolean) => void
@@ -174,10 +174,14 @@ function WorkerdInstallForm({
     <DialogContent className="text-body" showCloseButton={!pending}>
       <DialogHeader>
         <DialogTitle className="text-section">
-          {t("worker.installTitle", {
-            name: workerName,
-            node: agentName || agentId,
-          })}
+          {workerName
+            ? t("worker.installTitle", {
+                name: workerName,
+                node: agentName || agentId,
+              })
+            : t("worker.installNodeTitle", {
+                node: agentName || agentId,
+              })}
         </DialogTitle>
         <DialogDescription className="text-ui">
           {t("worker.installHelp")}

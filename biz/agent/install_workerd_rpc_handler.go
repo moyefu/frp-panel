@@ -82,6 +82,7 @@ func InstallWorkerd(ctx *app.Context, req *pb.InstallAgentWorkerdRequest) (*pb.C
 	}
 	if controller := ctx.GetApp().GetAgentController(); controller != nil {
 		controller.RequestSync()
+		controller.RequestReport()
 	}
 	reportRuntimeEnvAsync(ctx.GetApp().GetConfig())
 

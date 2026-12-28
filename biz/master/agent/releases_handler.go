@@ -96,6 +96,70 @@ func parseReleaseSemver(raw string) (releaseSemver, bool) {
 	}, true
 }
 
+func isNumericIdentifier(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func comparePrereleaseIdentifiers(a, b string) int {
+	if a == b {
+		return 0
+	}
+	if a == "" {
+		return 1
+	}
+	if b == "" {
+		return -1
+	}
+	partsA := strings.Split(a, ".")
+	partsB := strings.Split(b, ".")
+	limit := len(partsA)
+	if len(partsB) < limit {
+		limit = len(partsB)
+	}
+	for i := 0; i < limit; i++ {
+		idA, idB := partsA[i], partsB[i]
+		if idA == idB {
+			continue
+		}
+		numA, numB := isNumericIdentifier(idA), isNumericIdentifier(idB)
+		if numA && numB {
+			nA, errA := strconv.Atoi(idA)
+			nB, errB := strconv.Atoi(idB)
+			if errA == nil && errB == nil {
+				if nA < nB {
+					return -1
+				}
+				return 1
+			}
+		}
+		if numA != numB {
+			if numA {
+				return -1
+			}
+			return 1
+		}
+		if idA < idB {
+			return -1
+		}
+		return 1
+	}
+	if len(partsA) < len(partsB) {
+		return -1
+	}
+	if len(partsA) > len(partsB) {
+		return 1
+	}
+	return 0
+}
+
 func compareReleaseSemver(a, b releaseSemver) int {
 	if a.major != b.major {
 		if a.major < b.major {
@@ -115,19 +179,7 @@ func compareReleaseSemver(a, b releaseSemver) int {
 		}
 		return 1
 	}
-	if a.prerelease == b.prerelease {
-		return 0
-	}
-	if a.prerelease == "" {
-		return 1
-	}
-	if b.prerelease == "" {
-		return -1
-	}
-	if a.prerelease < b.prerelease {
-		return -1
-	}
-	return 1
+	return comparePrereleaseIdentifiers(a.prerelease, b.prerelease)
 }
 
 func normalizeReleases(raw []GithubReleaseInfo) (latestVersion string, sorted []GithubReleaseInfo) {
@@ -170,8 +222,12 @@ func normalizeReleases(raw []GithubReleaseInfo) (latestVersion string, sorted []
 		if stableI != stableJ {
 			return stableI
 		}
-		if stableI && stableJ {
-			return compareReleaseSemver(si, sj) > 0
+		if oki && okj {
+			if cmp := compareReleaseSemver(si, sj); cmp != 0 {
+				return cmp > 0
+			}
+		} else if oki != okj {
+			return oki
 		}
 		return list[i].PublishedAt > list[j].PublishedAt
 	})

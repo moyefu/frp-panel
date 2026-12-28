@@ -37,8 +37,10 @@ import {
   formatUpgradePhaseLabel,
   isBatchUpgradeCandidate,
   isLegacyRepoVersion,
+  isPrereleaseTagName,
   isSameSemverVersion,
   parseSemver,
+  partitionUpgradeReleases,
   resolveUpgradeTargetVersion,
 } from "@/lib/version"
 import {
@@ -89,6 +91,8 @@ import {
   SelectContent,
   SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
@@ -153,6 +157,9 @@ function AgentUpgradeForm({
   const [source, setSource] = useState("release")
   const [versionDraft, setVersionDraft] = useState<string>()
   const [customVersionSelected, setCustomVersionSelected] = useState(false)
+  const [showPrereleases, setShowPrereleases] = useState(
+    () => !!initialVersion && isPrereleaseTagName(initialVersion)
+  )
   const [refreshingReleases, setRefreshingReleases] = useState(false)
   const [selectingOutdated, setSelectingOutdated] = useState(false)
   const [selectionSummary, setSelectionSummary] = useState<string>()
@@ -324,35 +331,79 @@ function AgentUpgradeForm({
       if (isSessionCurrent(sessionOrigin)) setSelectingOutdated(false)
     }
   }
-  const versionSelectItems = useMemo(() => {
-    const items: Array<{ value: string; label: string }> = []
-    const seen = new Set<string>()
-    for (const rel of releasesQuery.data?.releases ?? []) {
-      const tag = rel.tag_name.trim()
-      if (!tag || seen.has(tag)) continue
-      seen.add(tag)
-      let label = tag
-      if (latestReleaseTag && tag === latestReleaseTag) {
-        label = `${tag} (${t("agentUpgrade.latestBadge")})`
-      } else if (rel.prerelease) {
-        label = `${tag} (${t("agentUpgrade.prereleaseBadge")})`
+  const partitionedReleases = useMemo(
+    () =>
+      partitionUpgradeReleases(releasesQuery.data?.releases ?? [], {
+        latestReleaseTag,
+        includePrereleases: showPrereleases,
+      }),
+    [latestReleaseTag, releasesQuery.data?.releases, showPrereleases]
+  )
+  const { stableItems, prereleaseItems, customItem, versionSelectItems } =
+    useMemo(() => {
+      const seen = new Set<string>()
+      const stableList: Array<{ value: string; label: string }> = []
+      const preList: Array<{ value: string; label: string }> = []
+
+      for (const rel of partitionedReleases.stable) {
+        const tag = rel.tag_name.trim()
+        if (!tag || seen.has(tag)) continue
+        seen.add(tag)
+        const label =
+          latestReleaseTag && tag === latestReleaseTag
+            ? `${tag} (${t("agentUpgrade.latestBadge")})`
+            : tag
+        stableList.push({ value: tag, label })
       }
-      items.push({ value: tag, label })
-    }
-    if (!seen.has("latest")) {
-      seen.add("latest")
-      items.push({ value: "latest", label: "latest" })
-    }
-    if (initialVersion && !seen.has(initialVersion)) {
-      seen.add(initialVersion)
-      items.unshift({ value: initialVersion, label: initialVersion })
-    }
-    items.push({
-      value: CUSTOM_VERSION_VALUE,
-      label: t("agentUpgrade.customVersion"),
-    })
-    return items
-  }, [initialVersion, latestReleaseTag, releasesQuery.data?.releases, t])
+      if (!seen.has("latest")) {
+        seen.add("latest")
+        stableList.push({ value: "latest", label: "latest" })
+      }
+
+      if (showPrereleases) {
+        for (const rel of partitionedReleases.prereleases) {
+          const tag = rel.tag_name.trim()
+          if (!tag || seen.has(tag)) continue
+          seen.add(tag)
+          preList.push({
+            value: tag,
+            label: `${tag} (${t("agentUpgrade.prereleaseBadge")})`,
+          })
+        }
+      }
+
+      if (initialVersion && !seen.has(initialVersion)) {
+        seen.add(initialVersion)
+        if (isPrereleaseTagName(initialVersion)) {
+          if (showPrereleases) {
+            preList.unshift({
+              value: initialVersion,
+              label: `${initialVersion} (${t("agentUpgrade.prereleaseBadge")})`,
+            })
+          }
+        } else {
+          stableList.unshift({ value: initialVersion, label: initialVersion })
+        }
+      }
+
+      const custom = {
+        value: CUSTOM_VERSION_VALUE,
+        label: t("agentUpgrade.customVersion"),
+      }
+      return {
+        stableItems: stableList,
+        prereleaseItems: preList,
+        customItem: custom,
+        versionSelectItems: [...stableList, ...preList, custom],
+      }
+    }, [
+      initialVersion,
+      latestReleaseTag,
+      partitionedReleases.prereleases,
+      partitionedReleases.stable,
+      showPrereleases,
+      t,
+    ])
   const selectVersionValue =
     customVersionSelected ||
     !versionSelectItems.some(
@@ -959,14 +1010,65 @@ function AgentUpgradeForm({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      {versionSelectItems.map((item) => (
+                      <SelectLabel>{t("agentUpgrade.stableGroup")}</SelectLabel>
+                      {stableItems.map((item) => (
                         <SelectItem key={item.value} value={item.value}>
                           {item.label}
                         </SelectItem>
                       ))}
                     </SelectGroup>
+                    {prereleaseItems.length > 0 && (
+                      <>
+                        <SelectSeparator />
+                        <SelectGroup>
+                          <SelectLabel>
+                            {t("agentUpgrade.prereleaseGroup")}
+                          </SelectLabel>
+                          {prereleaseItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </>
+                    )}
+                    <SelectSeparator />
+                    <SelectGroup>
+                      <SelectItem value={customItem.value}>
+                        {customItem.label}
+                      </SelectItem>
+                    </SelectGroup>
                   </SelectContent>
                 </Select>
+                {(partitionedReleases.availablePrereleaseCount > 0 ||
+                  showPrereleases) && (
+                  <Field orientation="horizontal" data-disabled={locked}>
+                    <Checkbox
+                      id={`${id}-showPrereleases`}
+                      checked={showPrereleases}
+                      onCheckedChange={(checked) => {
+                        const next = checked === true
+                        setShowPrereleases(next)
+                        if (
+                          !next &&
+                          !customVersionSelected &&
+                          !stableItems.some((item) => item.value === version)
+                        ) {
+                          setVersionDraft(undefined)
+                        }
+                      }}
+                      disabled={locked}
+                    />
+                    <FieldLabel
+                      className="text-ui font-normal text-muted-foreground"
+                      htmlFor={`${id}-showPrereleases`}
+                    >
+                      {t("agentUpgrade.showPrereleases", {
+                        count: partitionedReleases.availablePrereleaseCount,
+                      })}
+                    </FieldLabel>
+                  </Field>
+                )}
                 {releasesQuery.isError && (
                   <FieldDescription className="text-ui text-warning">
                     {t("agentUpgrade.releasesLoadFailed")}

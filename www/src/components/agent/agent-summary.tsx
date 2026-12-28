@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next"
 import { ResourceStatusBadge } from "@/components/base/status-badge"
 import { CopyButton } from "@/components/base/copy-button"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   OverviewLayout,
   OverviewSection,
@@ -27,10 +29,14 @@ export function AgentSummary({
   agent,
   probe,
   runtimeEnv,
+  onInstallWorkerd,
+  onInstallWireGuard,
 }: {
   agent: AgentInfo
   probe?: GetAgentStatusResponse
   runtimeEnv?: AgentRuntimeEnv
+  onInstallWorkerd?: () => void
+  onInstallWireGuard?: () => void
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage as Locale
@@ -55,6 +61,92 @@ export function AgentSummary({
               {runtimeEnv && (
                 <InformationField label={t("agent.runtime.label")}>
                   {getRuntimeSummary(runtimeEnv, t)}
+                </InformationField>
+              )}
+              {runtimeEnv?.has_workerd !== undefined && (
+                <InformationField label="workerd">
+                  {runtimeEnv.has_workerd ? (
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      >
+                        {t("agent.runtime.installed")}
+                      </Badge>
+                      {runtimeEnv.workerd_path && (
+                        <span
+                          className="max-w-full truncate font-mono text-xs text-muted-foreground"
+                          title={runtimeEnv.workerd_path}
+                        >
+                          {runtimeEnv.workerd_path}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+                      >
+                        {t("agent.runtime.notInstalled")}
+                      </Badge>
+                      {online && onInstallWorkerd && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-6 px-2 text-xs"
+                          onClick={onInstallWorkerd}
+                        >
+                          {t("worker.install")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </InformationField>
+              )}
+              {runtimeEnv?.has_wireguard !== undefined && (
+                <InformationField label="WireGuard">
+                  {runtimeEnv.has_wireguard ? (
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      >
+                        {t("agent.runtime.installed")}
+                      </Badge>
+                      {runtimeEnv.wireguard_path && (
+                        <span
+                          className="max-w-full truncate font-mono text-xs text-muted-foreground"
+                          title={runtimeEnv.wireguard_path}
+                        >
+                          {runtimeEnv.wireguard_path}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+                      >
+                        {t("agent.runtime.notInstalled")}
+                      </Badge>
+                      {runtimeEnv.os.toLowerCase() === "windows" &&
+                        online &&
+                        onInstallWireGuard && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-xs"
+                            onClick={onInstallWireGuard}
+                          >
+                            {t("wg.installWireGuard")}
+                          </Button>
+                        )}
+                    </div>
+                  )}
                 </InformationField>
               )}
               <InformationField label={t("agent.columns.desiredState")}>

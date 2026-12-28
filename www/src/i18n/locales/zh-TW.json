@@ -405,7 +405,9 @@
       "kubernetes": "K8s",
       "hostWithService": "主機 ({{manager}})",
       "hostNoService": "主機 (無系統服務)",
-      "noServiceManager": "無系統服務"
+      "noServiceManager": "無系統服務",
+      "installed": "已安裝",
+      "notInstalled": "未安裝"
     },
     "visitors": {
       "search": "依名稱搜尋訪問者",
@@ -974,6 +976,7 @@
     "confirm": "確認",
     "install": "安裝 workerd",
     "installTitle": "為 Worker「{{name}}」在節點「{{node}}」安裝 workerd",
+    "installNodeTitle": "為節點「{{node}}」安裝 workerd",
     "installUrl": "workerd 下載位址（選填）",
     "installHelp": "留空使用節點預設來源；安裝成功後重新部署。",
     "publishedServices": "已發布服務",
@@ -1368,6 +1371,9 @@
     },
     "latestBadge": "最新穩定版",
     "prereleaseBadge": "預發布",
+    "stableGroup": "穩定版",
+    "prereleaseGroup": "預發布（最新 5 個）",
+    "showPrereleases": "顯示預發布版本（{{count}}）",
     "customVersion": "自訂版本",
     "refreshReleases": "重新整理版本清單",
     "releasesLoadFailed": "暫時無法取得 GitHub 版本清單，可手動輸入或重試。",

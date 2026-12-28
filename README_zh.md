@@ -17,6 +17,26 @@
 
 以下仅列出在 [`VaalaCat/frp-panel`](https://github.com/VaalaCat/frp-panel) 基础上新增或修改的内容，按版本倒序排列。
 
+### `v0.2.5`
+
+- **节点操作系统与发行版版本徽章**
+  - 扩展 `RuntimeEnv` 上报系统名称、版本号与友好名称（如 `Windows 10 22H2`、`Windows 11 24H2`、`Ubuntu 24.04`、`Kali`、`CentOS`、`macOS`），支持 build ≥ 22000 自动识别为 `Windows 11`。
+  - 在节点列表、节点详情头部及部署环境摘要卡片中展示系统徽章。
+- **Windows WireGuard 远程 MSI 安装与内核态稳定性**
+  - 修复 Windows 内核态 WireGuard 启动竞态问题（`wireguard.exe /installtunnelservice` 异步读取配置前临时 `.conf` 被提前删除），并放宽 `wgctrl` 配置重试窗口。
+  - 新增官方 WireGuard for Windows MSI 远程静默安装接口（`POST /api/v2/agent/install_wireguard`，基于 `Event_EVENT_DATA` JSON 信封，无需改动 protobuf），修复 `msiexec.exe` 混合斜杠路径 1619 报错、UTF-16LE 错误文本解码以及弹窗提交事件冒泡问题。
+  - 将 `HasWireGuard` 改为 `*bool`，实现 `true` / `false` / 旧版未上报三态 JSON 序列化。
+  - 增强 Windows 组网表单护栏：自动切换为 `内核 WireGuard`、禁用 `用户态 WireGuard`，并校验 1–32 位 ASCII 接口名。
+- **Windows / macOS `workerd` 远程安装与缺失提示**
+  - 补齐 Cloudflare `v1.20250505.0` 的 `windows/amd64`、`darwin/amd64`、`darwin/arm64` 默认下载地址，移除 Linux 限制；Windows 服务模式下解压 `workerd.exe` 至程序目录，避免落入 `C:\Windows\System32`。
+  - 安装弹窗同时识别节点系统与架构，不再向 Windows 节点预览或提交 Linux 包。
+  - 新增三态 `has_workerd` / `workerd_path` 探测与 Master 缓存即时回写；在 Worker 列表、Worker 详情及节点详情页展示安装状态与一键安装入口。
+  - 修复 `exec_manager_windows.go` 在缺失 `workerd.exe` 时泄漏 `uid` 导致安装后无法启动 Worker 的问题，增加并发锁与唤醒通道（安装完成后自动拉起等待中的 Worker），并将 `completeWorkerdBinaryPath` 改为精确匹配 `workerd.exe` / `workerd`。
+- **升级弹窗预发布过滤与统一 Release 工作流**
+  - 升级弹窗默认隐藏预发布版本，新增「显示预发布版本」勾选框，按 `稳定版` / `预发布（最新 5 个）` / `自定义版本` 分组展示，自动过滤已被正式版覆盖的旧预发布；前后端统一支持 SemVer 2.0.0 预发布数字段比较（`alpha.10 > alpha.2`）。
+  - 合并为单一 tag 触发的 `Release` 工作流，遵循 SemVer 预发布序号（`vX.Y.Z-alpha.N`），Docker 使用滚动 `:alpha` 标签，预发布不再生成滚动 `alpha` GitHub Release。
+  - 修复宿主机运行 Docker/containerd 时的容器误判（仅检查 `/`、`/etc/hosts`、`/etc/resolv.conf`、`/etc/hostname` 挂载点）。
+
 ### `v0.2.4`
 
 - **面板右上角动态 GitHub 仓库按钮**

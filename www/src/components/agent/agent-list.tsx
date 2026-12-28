@@ -50,7 +50,11 @@ import {
   agentUpgradeStatusOptions,
   agentMutationOptions,
 } from "@/lib/query/agent"
-import { getContainerLabel } from "@/lib/agent-runtime"
+import {
+  getContainerLabel,
+  getOSLabel,
+  getOSPlatformDetail,
+} from "@/lib/agent-runtime"
 import {
   formatUpgradePhaseLabel,
   isAgentUpgradeAvailable,
@@ -204,9 +208,11 @@ export function AgentList() {
       className: "w-px",
       sortField: "name",
       cell: (agent) => {
-        const containerLabel = getContainerLabel(runtimeEnvMap[agent.agentId], t)
+        const runtimeEnv = runtimeEnvMap[agent.agentId]
+        const osLabel = getOSLabel(runtimeEnv)
+        const containerLabel = getContainerLabel(runtimeEnv, t)
         return (
-          <div className="flex max-w-64 items-center gap-1.5">
+          <div className="flex max-w-80 items-center gap-1.5">
             <Link
               className="min-w-0 truncate text-link"
               onMouseEnter={updateOverflowTitle}
@@ -218,6 +224,15 @@ export function AgentList() {
             >
               {agent.name || t("common.notProvided")}
             </Link>
+            {osLabel && (
+              <Badge
+                variant="secondary"
+                className="shrink-0 text-[11px]"
+                title={getOSPlatformDetail(runtimeEnv)}
+              >
+                {osLabel}
+              </Badge>
+            )}
             {containerLabel && (
               <Badge variant="outline" className="shrink-0 text-[11px]">
                 {containerLabel}

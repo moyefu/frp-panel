@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
 import { networkMembersOptions } from "@/lib/query/wireguard"
-import { agentNameOptions } from "@/lib/query/agent"
+import { agentNameOptions, agentUpgradeStatusOptions } from "@/lib/query/agent"
+import { isValidWindowsTunnelName } from "@/lib/wireguard-windows"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { WireGuardInstallDialog } from "./wireguard-install-dialog"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { WireGuardConfig } from "@/lib/pb/types_wg"
@@ -99,6 +102,7 @@ export function InterfaceEditor({
   const [failure, setFailure] = useState<unknown>()
   const mounted = useMountedRef()
   const [confirm, setConfirm] = useState<WireGuardConfig>()
+  const [installOpen, setInstallOpen] = useState(false)
   const [keyMode, setKeyMode] = useState(
     saved?.publicKey && !saved?.privateKey ? "supplied" : "generated"
   )
@@ -107,6 +111,31 @@ export function InterfaceEditor({
     ...agentNameOptions(draft.agentId),
     enabled: !saved && !external && !!draft.agentId,
   })
+  const runtimeStatus = useQuery(
+    agentUpgradeStatusOptions(
+      draft.agentId ? [draft.agentId] : [],
+      active && !external && !!draft.agentId
+    )
+  )
+  const runtimeEnv = draft.agentId
+    ? runtimeStatus.data?.runtimeEnvs?.[draft.agentId]
+    : undefined
+  const isWindowsNode = runtimeEnv?.os?.toLowerCase() === "windows"
+  const wireGuardMissing =
+    !external && isWindowsNode && runtimeEnv?.has_wireguard === false
+  useEffect(() => {
+    if (!external && isWindowsNode && draft.backendType !== "kernel") {
+      edit.setDraft({
+        ...edit.draft,
+        config: {
+          ...edit.draft.config,
+          backendType: "kernel",
+          wsListenPort: 0,
+          useGvisorNet: false,
+        },
+      })
+    }
+  }, [draft.backendType, edit, external, isWindowsNode])
   const beforeNode = useQuery({
     ...agentNameOptions(edit.baseline.agentId),
     enabled: !!confirm && !!edit.baseline.agentId,
@@ -179,6 +208,14 @@ export function InterfaceEditor({
       return
     }
     if (
+      !external &&
+      isWindowsNode &&
+      !isValidWindowsTunnelName(payload.interfaceName)
+    ) {
+      setInvalid("wg.invalidWindowsInterfaceName")
+      return
+    }
+    if (
       saved &&
       !external &&
       interfaceRecreateChanges(edit.baseline, payload).length
@@ -214,6 +251,22 @@ export function InterfaceEditor({
         </p>
       )}
       {failure !== undefined && !confirm && <RequestError error={failure} />}
+      {wireGuardMissing && (
+        <Alert variant="warning">
+          <AlertTitle>{t("wg.windowsMissingTitle")}</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>{t("wg.windowsMissingDescription")}</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setInstallOpen(true)}
+            >
+              {t("wg.installWireGuard")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {external && members.error && (
         <RequestError
           error={members.error}
@@ -280,6 +333,11 @@ export function InterfaceEditor({
                 value={draft.interfaceName}
                 readOnly={!!saved}
                 required
+                description={
+                  !saved && isWindowsNode
+                    ? t("wg.windowsInterfaceNameHelp")
+                    : undefined
+                }
                 disabled={pending}
                 onChange={(event) =>
                   patch({ interfaceName: event.target.value })
@@ -343,11 +401,17 @@ export function InterfaceEditor({
           <div className="grid min-w-0 items-start gap-3 md:grid-cols-2">
             <WGSelect
               label={t("wg.backend")}
-              description={t("wg.backendHelp")}
-              value={draft.backendType || "embedded"}
+              description={t(
+                isWindowsNode ? "wg.windowsKernelOnlyHelp" : "wg.backendHelp"
+              )}
+              value={isWindowsNode ? "kernel" : draft.backendType || "embedded"}
               disabled={pending}
               items={[
-                { value: "embedded", label: t("wg.embedded") },
+                {
+                  value: "embedded",
+                  label: t("wg.embedded"),
+                  disabled: isWindowsNode,
+                },
                 { value: "kernel", label: t("wg.kernel") },
               ]}
               onChange={(backendType) =>
@@ -359,7 +423,7 @@ export function InterfaceEditor({
                 })
               }
             />
-            {draft.backendType !== "kernel" && (
+            {!isWindowsNode && draft.backendType !== "kernel" && (
               <WGSelect
                 label={t("wg.networkStack")}
                 description={t("wg.gvisorHelp")}
@@ -513,6 +577,13 @@ export function InterfaceEditor({
         onConfirm={() => {
           if (confirm && !pending) void save(confirm)
         }}
+      />
+      <WireGuardInstallDialog
+        open={installOpen}
+        agentId={draft.agentId}
+        agentName={agent.data?.name || draft.agentId}
+        arch={runtimeEnv?.arch}
+        onOpenChange={setInstallOpen}
       />
     </form>
   )

@@ -160,7 +160,7 @@ func (k *kernelWireGuard) buildFullDeviceConfigLocked() (wgtypes.Config, error) 
 // configureDeviceWithRetry Windows 隧道服务异步就绪,重试等待 device 可见
 func (k *kernelWireGuard) configureDeviceWithRetry(cfg wgtypes.Config, log *logrus.Entry) error {
 	var lastErr error
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 20; i++ {
 		if lastErr = k.wgClient.ConfigureDevice(k.ifce.GetInterfaceName(), cfg); lastErr == nil {
 			return nil
 		}

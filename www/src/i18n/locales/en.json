@@ -981,7 +981,6 @@
     "installTitle": "Install workerd on node “{{node}}” for Worker “{{name}}”",
     "installUrl": "workerd download URL (optional)",
     "installHelp": "Leave blank for the default source; redeploy after installation.",
-    "installSent": "Installation requested.",
     "publishedServices": "Published services",
     "publish": "Publish service",
     "publishTitle": "Publish Worker service",
@@ -1004,10 +1003,14 @@
     "installUseGithubProxy": "Use GitHub acceleration proxy",
     "installGithubProxy": "GitHub mirror",
     "installCustomGithubProxy": "Custom mirror URL",
-    "installUrlHint": "Leave blank to use the default workerd release for the node architecture. Already-proxied URLs and private mirrors are never double-wrapped.",
+    "installUrlHint": "Leave blank to use the default workerd release for the node OS and architecture. Already-proxied URLs and private mirrors are never double-wrapped.",
     "installResolvedUrl": "Effective download URL",
-    "installDefaultFallback": "Empty: node uses its own default source",
-    "installInvalidUrl": "Enter a full HTTP or HTTPS URL."
+    "installDefaultFallback": "Empty: node uses its own OS/architecture default source",
+    "installInvalidUrl": "Enter a full HTTP or HTTPS URL.",
+    "installSuccess": "Installed workerd on {{node}}.",
+    "installUnsupportedPlatform": "No official prebuilt workerd release is available for this OS/architecture. Provide a custom download URL.",
+    "workerdMissing": "workerd not installed",
+    "workerdMissingCount": "{{count}} nodes missing workerd"
   },
   "wg": {
     "title": "Networking",
@@ -1255,7 +1258,13 @@
     "running": "Running",
     "stopped": "Stopped",
     "runtimeReportedAt": "Reported at {{time}}",
-    "runtimeAfterOnline": "Runtime information appears once the node is online."
+    "runtimeAfterOnline": "Runtime information appears once the node is online.",
+    "windowsKernelOnlyHelp": "Windows nodes only support kernel WireGuard (UDP only); embedded mode is disabled.",
+    "windowsInterfaceNameHelp": "Windows tunnel names allow 1–32 ASCII letters, digits, or _ = + . - only.",
+    "invalidWindowsInterfaceName": "Invalid Windows interface name: use 1–32 ASCII letters, digits, or _ = + . -.",
+    "windowsMissingTitle": "WireGuard for Windows not installed",
+    "windowsMissingDescription": "This Windows node does not have the official WireGuard client installed yet. Install it silently from here; configured interfaces will start automatically afterward.",
+    "installWireGuard": "Install WireGuard"
   },
   "accountSettings": {
     "title": "Account settings",
@@ -1480,5 +1489,22 @@
     "upgradeAgents": "View nodes eligible for {{version}}",
     "noFreshNodes": "No nodes to rank",
     "sortBy": "Sort by"
+  },
+  "wireguardInstall": {
+    "title": "Install WireGuard on \"{{name}}\"",
+    "description": "Downloads the official WireGuard for Windows MSI and installs it silently (DO_NOT_LAUNCH=1). Skips automatically if already installed.",
+    "defaultSource": "Default official download URL",
+    "customUrl": "Custom MSI download URL (optional)",
+    "customUrlPlaceholder": "Leave blank to use the default official URL above",
+    "customUrlHint": "Provide a full http/https MSI URL if using a private mirror.",
+    "invalidUrl": "Please enter a valid http or https URL.",
+    "httpProxy": "HTTP proxy URL (optional)",
+    "httpProxyPlaceholder": "http://127.0.0.1:7890",
+    "httpProxyHint": "Only needed if the node cannot reach the download host directly.",
+    "invalidProxy": "Please enter a valid http or https proxy URL.",
+    "submit": "Install now",
+    "installing": "Downloading and installing...",
+    "installed": "WireGuard installed successfully on \"{{name}}\"",
+    "alreadyInstalled": "WireGuard is already installed on \"{{name}}\""
   }
 }

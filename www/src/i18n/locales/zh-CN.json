@@ -976,7 +976,6 @@
     "installTitle": "为 Worker「{{name}}」在节点「{{node}}」安装 workerd",
     "installUrl": "workerd 下载地址（可选）",
     "installHelp": "留空使用节点默认下载源；安装成功后重新部署。",
-    "installSent": "安装请求已发送。",
     "publishedServices": "已发布服务",
     "publish": "发布服务",
     "publishTitle": "发布 Worker 服务",
@@ -999,10 +998,14 @@
     "installUseGithubProxy": "使用 GitHub 下载加速",
     "installGithubProxy": "GitHub 下载加速",
     "installCustomGithubProxy": "自定义加速地址",
-    "installUrlHint": "留空时自动按节点架构使用默认 workerd 地址；填写自定义直链时如已是加速地址或私有镜像，不会重复拼接。",
+    "installUrlHint": "留空时自动按节点系统与架构使用默认 workerd 地址；填写自定义直链时如已是加速地址或私有镜像，不会重复拼接。",
     "installResolvedUrl": "实际下载地址",
-    "installDefaultFallback": "留空：由节点按自身架构与默认下载源决定",
-    "installInvalidUrl": "请输入完整的 HTTP 或 HTTPS 地址。"
+    "installDefaultFallback": "留空：由节点按自身系统与架构及默认下载源决定",
+    "installInvalidUrl": "请输入完整的 HTTP 或 HTTPS 地址。",
+    "installSuccess": "节点「{{node}}」已安装 workerd。",
+    "installUnsupportedPlatform": "当前节点系统或架构暂无官方预编译默认包，请手动填写下载地址。",
+    "workerdMissing": "未安装 workerd",
+    "workerdMissingCount": "{{count}} 个节点未安装 workerd"
   },
   "wg": {
     "title": "组网",
@@ -1250,7 +1253,13 @@
     "running": "运行中",
     "stopped": "已停止",
     "runtimeReportedAt": "报告时间：{{time}}",
-    "runtimeAfterOnline": "节点上线后显示运行信息。"
+    "runtimeAfterOnline": "节点上线后显示运行信息。",
+    "windowsKernelOnlyHelp": "Windows 节点仅支持内核 WireGuard（仅 UDP 传输），已自动禁用用户态模式。",
+    "windowsInterfaceNameHelp": "Windows 隧道名仅允许 1–32 位英文字母、数字或 _ = + . -，不能含中文或括号。",
+    "invalidWindowsInterfaceName": "Windows 接口名无效：仅允许 1–32 位英文字母、数字或 _ = + . -。",
+    "windowsMissingTitle": "未检测到 WireGuard for Windows",
+    "windowsMissingDescription": "该 Windows 节点尚未安装官方 WireGuard 客户端，可一键远程静默安装；安装完成后组网接口将自动生效。",
+    "installWireGuard": "安装 WireGuard"
   },
   "accountSettings": {
     "title": "账号设置",
@@ -1475,5 +1484,22 @@
     "upgradeAgents": "可升级至 {{version}}，查看节点",
     "noFreshNodes": "暂无可排名的节点",
     "sortBy": "排序指标"
+  },
+  "wireguardInstall": {
+    "title": "为节点「{{name}}」安装 WireGuard",
+    "description": "将下载官方 WireGuard for Windows MSI 安装包并在节点上静默安装（DO_NOT_LAUNCH=1）；若已安装则自动跳过。",
+    "defaultSource": "默认官方下载地址",
+    "customUrl": "自定义 MSI 下载地址（可选）",
+    "customUrlPlaceholder": "留空使用上方默认官方地址",
+    "customUrlHint": "如需走内网镜像或自建加速源，可填写完整的 http/https MSI 链接。",
+    "invalidUrl": "请输入有效的 http 或 https 下载地址。",
+    "httpProxy": "HTTP 代理地址（可选）",
+    "httpProxyPlaceholder": "http://127.0.0.1:7890",
+    "httpProxyHint": "仅在节点无法直连下载时填写。",
+    "invalidProxy": "请输入有效的 http 或 https 代理地址。",
+    "submit": "下发安装",
+    "installing": "正在下载并安装...",
+    "installed": "节点「{{name}}」已成功安装 WireGuard",
+    "alreadyInstalled": "节点「{{name}}」已安装 WireGuard，已跳过"
   }
 }

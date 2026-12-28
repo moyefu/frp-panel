@@ -60,11 +60,9 @@ func (o *windowsKernelOps) createLink(ifce *defs.WireGuardConfig, log *logrus.En
 	if err != nil {
 		return fmt.Errorf("installtunnelservice failed: %s: %w", string(out), err)
 	}
-	// WireGuardNT 只在安装瞬间读取 conf 建服务,此后配置走 wgctrl 命名管道;
-	// 立即删除明文私钥文件,把暴露窗口从隧道生命周期收窄到一次 exec 调用
-	if err := os.Remove(path); err != nil {
-		log.WithError(err).Warn("remove tunnel conf after install failed")
-	}
+	// wireguard.exe /installtunnelservice 异步拉起隧道服务，服务启动时才读取 conf 文件；
+	// 此处若立即删除会导致服务报 file not found。清理延迟到 postUp（wgctrl 确认网卡就绪后）
+	// 以及 destroyLink（失败/停止时）执行。
 	return nil
 }
 
@@ -77,6 +75,10 @@ func (o *windowsKernelOps) destroyLink(ifce *defs.WireGuardConfig, log *logrus.E
 }
 
 func (o *windowsKernelOps) postUp(ifce *defs.WireGuardConfig, log *logrus.Entry) (RelayCapability, error) {
+	// 网卡就绪且 wgctrl 配置完成后清理临时 conf，缩短明文私钥暴露窗口。
+	if err := os.Remove(o.confPath(ifce)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.WithError(err).Warn("remove tunnel conf after startup failed")
+	}
 	// Windows kernel 一期不做转发/中继(无 sysctl/iptables 等价实现)
 	return RelayCapability{Reason: "windows: relay/forwarding not supported in phase 1"}, nil
 }

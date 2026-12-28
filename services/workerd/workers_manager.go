@@ -237,18 +237,40 @@ func (m *workersManager) GetWorkerStatus(ctx *app.Context, id string) (defs.Work
 	return defs.WorkerStatus_Inactive, nil
 }
 
-func resolveWorkerdDownloadURL(customURL, arch, defaultArm64, defaultX8664 string, useProxy bool, githubProxyURL string) (string, error) {
+type workerdDownloadURLs struct {
+	LinuxArm64   string
+	LinuxX8664   string
+	WindowsX8664 string
+	DarwinArm64  string
+	DarwinX8664  string
+}
+
+func resolveWorkerdDownloadURL(customURL, goos, arch string, urls workerdDownloadURLs, useProxy bool, githubProxyURL string) (string, error) {
+	switch goos {
+	case "linux", "windows", "darwin":
+	default:
+		return "", fmt.Errorf("unsupported os: %s", goos)
+	}
 	if trimmed := strings.TrimSpace(customURL); trimmed != "" {
 		return trimmed, nil
 	}
 	var downloadUrl string
-	switch arch {
-	case "amd64":
-		downloadUrl = defaultX8664
-	case "arm64":
-		downloadUrl = defaultArm64
+	switch goos + "/" + arch {
+	case "linux/amd64":
+		downloadUrl = urls.LinuxX8664
+	case "linux/arm64":
+		downloadUrl = urls.LinuxArm64
+	case "windows/amd64":
+		downloadUrl = urls.WindowsX8664
+	case "darwin/amd64":
+		downloadUrl = urls.DarwinX8664
+	case "darwin/arm64":
+		downloadUrl = urls.DarwinArm64
 	default:
-		return "", fmt.Errorf("unsupported arch: %s", arch)
+		return "", fmt.Errorf("unsupported arch: %s/%s", goos, arch)
+	}
+	if strings.TrimSpace(downloadUrl) == "" {
+		return "", fmt.Errorf("missing default workerd download url for %s/%s", goos, arch)
 	}
 	if useProxy {
 		if proxy := strings.TrimRight(strings.TrimSpace(githubProxyURL), "/"); proxy != "" {
@@ -262,40 +284,18 @@ func (m *workersManager) InstallWorkerd(ctx *app.Context, url string, installDir
 	arch := runtime.GOARCH
 	goos := runtime.GOOS
 
-	if goos == "windows" {
-		candidates := []string{
-			`D:\Program Files\frpp\workerd.exe`,
-			`C:\Program Files\frpp\workerd.exe`,
-			`workerd.exe`,
-		}
-		if exePath, err := os.Executable(); err == nil {
-			candidates = append(candidates, filepath.Join(filepath.Dir(exePath), "workerd.exe"))
-		}
-		for _, cand := range candidates {
-			if _, err := os.Stat(cand); err == nil {
-				if execMgr := ctx.GetApp().GetWorkerExecManager(); execMgr != nil {
-					execMgr.UpdateBinaryPath(cand)
-				}
-				logger.Logger(ctx).Infof("workerd already installed on Windows, path: %s", cand)
-				return cand, nil
-			}
-		}
-	}
-
 	workerDownloadCfg := ctx.GetApp().GetConfig().Agent.Worker.WorkerdDownloadURL
-
-	if goos != "linux" {
-		return "", fmt.Errorf("unsupported os: %s", goos)
-	}
-	if arch != "amd64" && arch != "arm64" {
-		return "", fmt.Errorf("unsupported arch: %s", arch)
-	}
-
 	downloadUrl, err := resolveWorkerdDownloadURL(
 		url,
+		goos,
 		arch,
-		workerDownloadCfg.LinuxArm64,
-		workerDownloadCfg.LinuxX8664,
+		workerdDownloadURLs{
+			LinuxArm64:   workerDownloadCfg.LinuxArm64,
+			LinuxX8664:   workerDownloadCfg.LinuxX8664,
+			WindowsX8664: workerDownloadCfg.WindowsX8664,
+			DarwinArm64:  workerDownloadCfg.DarwinArm64,
+			DarwinX8664:  workerDownloadCfg.DarwinX8664,
+		},
 		workerDownloadCfg.UseProxy,
 		ctx.GetApp().GetConfig().App.GithubProxyUrl,
 	)
@@ -310,12 +310,26 @@ func (m *workersManager) InstallWorkerd(ctx *app.Context, url string, installDir
 		logger.Logger(ctx).WithError(err).Errorf("failed to download workerd, url: %s", downloadUrl)
 		return "", err
 	}
+	defer os.Remove(path)
 
 	if len(installDir) == 0 {
-		installDir = "/usr/local/bin"
+		if goos == "windows" {
+			if exePath, err := os.Executable(); err == nil && exePath != "" {
+				installDir = filepath.Dir(exePath)
+			} else {
+				installDir = "."
+			}
+		} else {
+			installDir = "/usr/local/bin"
+		}
 	}
 
-	finalPath, err := utils.ExtractGZTo(path, "workerd", installDir)
+	binName := "workerd"
+	if goos == "windows" {
+		binName = "workerd.exe"
+	}
+
+	finalPath, err := utils.ExtractGZTo(path, binName, installDir)
 	if err != nil {
 		logger.Logger(ctx).WithError(err).Errorf("failed to extract workerd, path: %s", path)
 		return "", err

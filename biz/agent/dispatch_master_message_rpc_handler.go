@@ -49,6 +49,7 @@ var masterMessageHandlers = map[pb.Event]func(*app.Context, *pb.MasterMessage) *
 	pb.Event_EVENT_REDEPLOY_WORKER: func(ctx *app.Context, message *pb.MasterMessage) *pb.AgentMessage {
 		return app.WrapperServerMsg(ctx, message, RedeployWorker)
 	},
+	pb.Event_EVENT_DATA:              handleAgentDataAction,
 	pb.Event_EVENT_PING:              handlePing,
 	pb.Event_EVENT_FRPCLIENT_CHANGED: handleFRPClientChanged,
 	pb.Event_EVENT_FRPSERVER_CHANGED: handleFRPServerChanged,

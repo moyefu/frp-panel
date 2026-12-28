@@ -20,7 +20,7 @@ import {
   agentUpgradeStatusOptions,
 } from "@/lib/query/agent"
 import { getAgentConnectionStatus } from "@/lib/agent-connection"
-import { getContainerLabel } from "@/lib/agent-runtime"
+import { getContainerLabel, getOSLabel } from "@/lib/agent-runtime"
 import { isAgentUpgradeAvailable } from "@/lib/version"
 import { Badge } from "@/components/ui/badge"
 import { $session } from "@/lib/api/session"
@@ -47,6 +47,8 @@ import { AgentConnection } from "./agent-connection"
 import { AgentSettings } from "./agent-settings"
 import { AgentInstances } from "./agent-instances"
 import { AgentUpgradeDialog } from "./agent-upgrade-dialog"
+import { WireGuardInstallDialog } from "@/components/wireguard/wireguard-install-dialog"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 
 export function AgentDetail() {
   const { user } = useStore($session)
@@ -114,6 +116,7 @@ function AgentDetailEditor({
   const mutation = useMutation(agentMutationOptions(client, agentId))
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [upgradeInitialVersion, setUpgradeInitialVersion] = useState<string>()
+  const [wgInstallOpen, setWgInstallOpen] = useState(false)
   const agent = response.agent!
   const status = useQuery({
     ...agentStatusOptions(agentId, agent.connection?.sessionId ?? ""),
@@ -125,6 +128,7 @@ function AgentDetailEditor({
   )
   const releases = useQuery(agentReleasesOptions(visible))
   const runtimeEnv = upgradeStatus.data?.runtimeEnvs?.[agentId]
+  const osLabel = getOSLabel(runtimeEnv)
   const containerLabel = getContainerLabel(runtimeEnv, t)
   const latestVersion = releases.data?.latest_version
   const canUpgradeNow =
@@ -181,6 +185,11 @@ function AgentDetailEditor({
       titleExtra={
         <div className="flex flex-wrap items-center gap-2">
           <ResourceStatusBadge status={getAgentConnectionStatus(agent)} />
+          {osLabel && (
+            <Badge variant="secondary" className="text-ui">
+              {osLabel}
+            </Badge>
+          )}
           {containerLabel && (
             <Badge variant="outline" className="text-ui">
               {containerLabel}
@@ -281,6 +290,31 @@ function AgentDetailEditor({
         initialVersion={upgradeInitialVersion}
         onOpenChange={setUpgradeOpen}
       />
+      <WireGuardInstallDialog
+        open={wgInstallOpen}
+        agentId={agentId}
+        agentName={agent.name}
+        arch={runtimeEnv?.arch}
+        onOpenChange={setWgInstallOpen}
+      />
+      {runtimeEnv?.os?.toLowerCase() === "windows" &&
+        runtimeEnv.has_wireguard === false &&
+        !!agent.connection?.online && (
+          <Alert variant="warning">
+            <AlertTitle>{t("wg.windowsMissingTitle")}</AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+              <span>{t("wg.windowsMissingDescription")}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setWgInstallOpen(true)}
+              >
+                {t("wg.installWireGuard")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
       {!!node.error && <RequestError error={node.error} onRetry={refresh} />}
       {!!status.error && (
         <RequestError error={status.error} onRetry={refresh} />

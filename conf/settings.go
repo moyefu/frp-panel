@@ -40,9 +40,12 @@ type AgentFeatures struct {
 
 type AgentWorkerConfig struct {
 	WorkerdDownloadURL struct {
-		UseProxy   bool   `env:"USE_PROXY" env-default:"true"`
-		LinuxArm64 string `env:"LINUX_ARM64" env-default:"https://github.com/cloudflare/workerd/releases/download/v1.20250505.0/workerd-linux-arm64.gz"`
-		LinuxX8664 string `env:"LINUX_X86_64" env-default:"https://github.com/cloudflare/workerd/releases/download/v1.20250505.0/workerd-linux-64.gz"`
+		UseProxy      bool   `env:"USE_PROXY" env-default:"true"`
+		LinuxArm64    string `env:"LINUX_ARM64" env-default:"https://github.com/cloudflare/workerd/releases/download/v1.20250505.0/workerd-linux-arm64.gz"`
+		LinuxX8664    string `env:"LINUX_X86_64" env-default:"https://github.com/cloudflare/workerd/releases/download/v1.20250505.0/workerd-linux-64.gz"`
+		WindowsX8664  string `env:"WINDOWS_X86_64" env-default:"https://github.com/cloudflare/workerd/releases/download/v1.20250505.0/workerd-windows-64.gz"`
+		DarwinArm64   string `env:"DARWIN_ARM64" env-default:"https://github.com/cloudflare/workerd/releases/download/v1.20250505.0/workerd-darwin-arm64.gz"`
+		DarwinX8664   string `env:"DARWIN_X86_64" env-default:"https://github.com/cloudflare/workerd/releases/download/v1.20250505.0/workerd-darwin-64.gz"`
 	} `env-prefix:"WORKERD_DOWNLOAD_URL_"`
 
 	WorkerdBinaryPath string `env:"WORKERD_BINARY_PATH" env-description:"workerd binary path"`
@@ -211,7 +214,10 @@ func completeWorkerdBinaryPath(binaryPath *string, cwd string) {
 		searchPaths = append(searchPaths, `D:\Program Files\frpp`, `C:\Program Files\frpp`)
 	}
 	paths, _ := utils.FindExecutableNames(func(name string) bool {
-		return strings.HasPrefix(name, "workerd")
+		if runtime.GOOS == "windows" {
+			return strings.EqualFold(name, "workerd.exe")
+		}
+		return name == "workerd"
 	}, searchPaths...)
 	if len(paths) > 0 {
 		*binaryPath = paths[0]

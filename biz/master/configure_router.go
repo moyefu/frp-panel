@@ -58,6 +58,7 @@ func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 	agentRouter.POST("/upgrade/status", agent.GetAgentUpgradeStatus(appInstance))
 	agentRouter.GET("/releases", agent.GetAgentReleases(appInstance))
 	agentRouter.POST("/install_workerd", app.Wrapper(appInstance, agent.InstallAgentWorkerd))
+	agentRouter.POST("/install_wireguard", agent.InstallAgentWireGuard(appInstance))
 	agentRouter.POST("/stop", app.Wrapper(appInstance, agent.StopAgent))
 	v2.POST("/frp/traffic/history", app.Wrapper(appInstance, frpserver.GetFRPTraffic))
 	frpClientRouter := v2.Group("/frp/client")

@@ -1,9 +1,12 @@
 import { DataTableActions } from "@/components/base/data-table-actions"
 import { Link } from "react-router"
 import { useTranslation } from "react-i18next"
+import { AlertTriangleIcon } from "lucide-react"
 import { DataTable } from "@/components/base/data-table"
 import { ResourceStatusBadge } from "@/components/base/status-badge"
+import { Button } from "@/components/ui/button"
 import { getAgentConnectionStatus } from "@/lib/agent-connection"
+import type { AgentRuntimeEnv } from "@/lib/api/agent"
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -11,12 +14,14 @@ import {
 import type { useWorkerDeployments } from "./worker-data"
 export function WorkerDeployments({
   deployments,
+  runtimeEnvs,
   returnTo,
   pending,
   onRedeploy,
   onInstall,
 }: {
   deployments: ReturnType<typeof useWorkerDeployments>
+  runtimeEnvs?: Record<string, AgentRuntimeEnv>
   returnTo: string
   pending: boolean
   onRedeploy: (id: string) => void
@@ -57,7 +62,29 @@ export function WorkerDeployments({
         {
           id: "status",
           header: t("worker.statusColumn"),
-          cell: (node) => <ResourceStatusBadge status={node.status} />,
+          cell: (node) => {
+            const isOnline = !!node.agent?.connection?.online && !node.agentError
+            const missingWorkerd =
+              isOnline && runtimeEnvs?.[node.id]?.has_workerd === false
+            return (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <ResourceStatusBadge status={node.status} />
+                {missingWorkerd && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    className="h-6 gap-1 border-amber-500/40 bg-amber-500/10 px-2 text-xs text-amber-800 hover:bg-amber-500/20 dark:text-amber-200"
+                    onClick={() => onInstall(node.id)}
+                  >
+                    <AlertTriangleIcon className="size-3.5 shrink-0" />
+                    {t("worker.workerdMissing")} · {t("worker.install")}
+                  </Button>
+                )}
+              </div>
+            )
+          },
         },
         {
           id: "applied",

@@ -976,7 +976,6 @@
     "installTitle": "為 Worker「{{name}}」在節點「{{node}}」安裝 workerd",
     "installUrl": "workerd 下載位址（選填）",
     "installHelp": "留空使用節點預設來源；安裝成功後重新部署。",
-    "installSent": "已送出安裝要求。",
     "publishedServices": "已發布服務",
     "publish": "發布服務",
     "publishTitle": "發布 Worker 服務",
@@ -999,10 +998,14 @@
     "installUseGithubProxy": "使用 GitHub 下載加速",
     "installGithubProxy": "GitHub 下載加速",
     "installCustomGithubProxy": "自訂加速位址",
-    "installUrlHint": "留空時自動依節點架構使用預設 workerd 位址；填寫自訂直連位址時，若已是加速位址或私有鏡像，不會重複拼接。",
+    "installUrlHint": "留空時自動依節點系統與架構使用預設 workerd 位址；填寫自訂直連位址時，若已是加速位址或私有鏡像，不會重複拼接。",
     "installResolvedUrl": "實際下載位址",
-    "installDefaultFallback": "留空：由節點依自身架構與預設下載來源決定",
-    "installInvalidUrl": "請輸入完整的 HTTP 或 HTTPS 位址。"
+    "installDefaultFallback": "留空：由節點依自身系統與架構及預設下載來源決定",
+    "installInvalidUrl": "請輸入完整的 HTTP 或 HTTPS 位址。",
+    "installSuccess": "節點「{{node}}」已安裝 workerd。",
+    "installUnsupportedPlatform": "目前節點系統或架構暫無官方預編譯預設套件，請手動填寫下載位址。",
+    "workerdMissing": "未安裝 workerd",
+    "workerdMissingCount": "{{count}} 個節點未安裝 workerd"
   },
   "wg": {
     "title": "組網",
@@ -1250,7 +1253,13 @@
     "running": "執行中",
     "stopped": "已停止",
     "runtimeReportedAt": "回報時間：{{time}}",
-    "runtimeAfterOnline": "節點上線後顯示執行資訊。"
+    "runtimeAfterOnline": "節點上線後顯示執行資訊。",
+    "windowsKernelOnlyHelp": "Windows 節點僅支援核心 WireGuard（僅 UDP 傳輸），已自動停用使用者態模式。",
+    "windowsInterfaceNameHelp": "Windows 通道名稱僅允許 1–32 位英文字母、數字或 _ = + . -，不可含中文或括號。",
+    "invalidWindowsInterfaceName": "Windows 介面名稱無效：僅允許 1–32 位英文字母、數字或 _ = + . -。",
+    "windowsMissingTitle": "未偵測到 WireGuard for Windows",
+    "windowsMissingDescription": "該 Windows 節點尚未安裝官方 WireGuard 用戶端，可一鍵遠端靜默安裝；安裝完成後組網介面將自動生效。",
+    "installWireGuard": "安裝 WireGuard"
   },
   "accountSettings": {
     "title": "帳號設定",
@@ -1475,5 +1484,22 @@
     "upgradeAgents": "可升級至 {{version}}，查看節點",
     "noFreshNodes": "暫無可排名的節點",
     "sortBy": "排序指標"
+  },
+  "wireguardInstall": {
+    "title": "為節點「{{name}}」安裝 WireGuard",
+    "description": "將下載官方 WireGuard for Windows MSI 安裝包並在節點上靜默安裝（DO_NOT_LAUNCH=1）；若已安裝則自動跳過。",
+    "defaultSource": "預設官方下載位址",
+    "customUrl": "自訂 MSI 下載位址（可選）",
+    "customUrlPlaceholder": "留空使用上方預設官方位址",
+    "customUrlHint": "如需透過內網鏡像或自建加速源，可填寫完整的 http/https MSI 連結。",
+    "invalidUrl": "請輸入有效的 http 或 https 下載位址。",
+    "httpProxy": "HTTP 代理位址（可選）",
+    "httpProxyPlaceholder": "http://127.0.0.1:7890",
+    "httpProxyHint": "僅在節點無法直連下載時填寫。",
+    "invalidProxy": "請輸入有效的 http 或 https 代理位址。",
+    "submit": "下發安裝",
+    "installing": "正在下載並安裝...",
+    "installed": "節點「{{name}}」已成功安裝 WireGuard",
+    "alreadyInstalled": "節點「{{name}}」已安裝 WireGuard，已跳過"
   }
 }

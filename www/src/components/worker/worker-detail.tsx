@@ -23,6 +23,7 @@ import {
   workerMutationKey,
   workerMutationOptions,
 } from "@/lib/query/worker"
+import { agentUpgradeStatusOptions } from "@/lib/query/agent"
 import { refreshResourceQueries } from "@/lib/query/resource-refresh"
 import { workerDraftValid } from "@/lib/worker-config"
 import type { DraftBaselineRules } from "@/lib/draft-baseline"
@@ -133,7 +134,7 @@ function WorkerDetailEditor({
   const [installId, setInstallId] = useState<string>()
   const [deleted, setDeleted] = useState(false)
   const mutation = useMutation(workerMutationOptions(client, saved.workerId!))
-  const install = useMutation(workerInstallOptions(saved.workerId!))
+  const install = useMutation(workerInstallOptions(client, saved.workerId!))
   const pending =
     useIsMutating({ mutationKey: workerMutationKey(saved.workerId!) }) > 0
   const edit = useDraftBaseline({ saved, pending, rules: workerRules })
@@ -147,6 +148,13 @@ function WorkerDetailEditor({
     saved,
     visible &&
       (tab === "overview" || !!redeployIds || confirmation === "remove")
+  )
+  const deploymentAgentIds = deployments.map((node) => node.id)
+  const upgradeStatus = useQuery(
+    agentUpgradeStatusOptions(
+      deploymentAgentIds,
+      visible && tab === "overview" && deploymentAgentIds.length > 0
+    )
   )
   const resources = useWorkerServices(
     saved.workerId!,
@@ -340,10 +348,12 @@ function WorkerDetailEditor({
             <h2 className="text-section">{t("worker.deployments")}</h2>
             <WorkerDeployments
               deployments={deployments}
+              runtimeEnvs={upgradeStatus.data?.runtimeEnvs}
               returnTo={selfPath}
               pending={pending}
               onRedeploy={(id) => setRedeployIds([id])}
               onInstall={(id) => {
+                install.reset()
                 setInstallId(id)
               }}
             />
@@ -562,8 +572,11 @@ function WorkerDetailEditor({
                 )
                 .then(() => {
                   if (isSessionCurrent(origin)) {
+                    const label = installNode?.agent?.name || installId
                     setInstallId(undefined)
-                    setNotice(t("worker.installSent"))
+                    const message = t("worker.installSuccess", { node: label })
+                    setNotice(message)
+                    notifySuccess(message)
                   }
                 })
                 .catch(() => {})

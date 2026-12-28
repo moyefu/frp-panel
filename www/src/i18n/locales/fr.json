@@ -986,7 +986,6 @@
     "installTitle": "Installer workerd sur le nœud « {{node}} » pour le Worker « {{name}} »",
     "installUrl": "URL workerd (facultative)",
     "installHelp": "Laisser vide pour la source par défaut ; redéployer après installation.",
-    "installSent": "Installation demandée.",
     "publishedServices": "Services publiés",
     "publish": "Publier un service",
     "publishTitle": "Publier un service Worker",
@@ -1009,10 +1008,14 @@
     "installUseGithubProxy": "Utiliser un miroir d'accélération GitHub",
     "installGithubProxy": "Miroir GitHub",
     "installCustomGithubProxy": "URL de miroir personnalisée",
-    "installUrlHint": "Laissez vide pour utiliser l'URL workerd par défaut selon l'architecture. Les URL déjà proxifiées ou privées ne sont jamais doublées.",
+    "installUrlHint": "Laissez vide pour utiliser l'URL workerd par défaut selon le système et l'architecture. Les URL déjà proxifiées ou privées ne sont jamais doublées.",
     "installResolvedUrl": "URL de téléchargement effective",
-    "installDefaultFallback": "Vide : le nœud utilise sa source par défaut",
-    "installInvalidUrl": "Saisissez une URL HTTP ou HTTPS complète."
+    "installDefaultFallback": "Vide : le nœud utilise la source par défaut selon son système et son architecture",
+    "installInvalidUrl": "Saisissez une URL HTTP ou HTTPS complète.",
+    "installSuccess": "workerd installé sur {{node}}.",
+    "installUnsupportedPlatform": "Aucun binaire workerd précompilé officiel n'est disponible pour ce système/architecture. Veuillez indiquer une URL personnalisée.",
+    "workerdMissing": "workerd non installé",
+    "workerdMissingCount": "{{count}} nœuds sans workerd"
   },
   "wg": {
     "title": "Réseau",
@@ -1260,7 +1263,13 @@
     "running": "En cours",
     "stopped": "Arrêtée",
     "runtimeReportedAt": "Rapport reçu le {{time}}",
-    "runtimeAfterOnline": "Les informations d’exécution s’affichent une fois le nœud en ligne."
+    "runtimeAfterOnline": "Les informations d’exécution s’affichent une fois le nœud en ligne.",
+    "windowsKernelOnlyHelp": "Les nœuds Windows prennent uniquement en charge WireGuard noyau (UDP uniquement) ; le mode intégré est désactivé.",
+    "windowsInterfaceNameHelp": "Les noms de tunnel Windows autorisent uniquement 1 à 32 lettres ASCII, chiffres ou _ = + . -.",
+    "invalidWindowsInterfaceName": "Nom d'interface Windows invalide : utilisez 1 à 32 lettres ASCII, chiffres ou _ = + . -.",
+    "windowsMissingTitle": "WireGuard pour Windows non installé",
+    "windowsMissingDescription": "Ce nœud Windows n'a pas encore le client officiel WireGuard. Installez-le silencieusement ici ; les interfaces configurées démarreront automatiquement ensuite.",
+    "installWireGuard": "Installer WireGuard"
   },
   "accountSettings": {
     "title": "Paramètres du compte",
@@ -1485,5 +1494,22 @@
     "upgradeAgents": "Voir les nœuds pouvant passer à {{version}}",
     "noFreshNodes": "Aucun nœud à classer",
     "sortBy": "Trier par"
+  },
+  "wireguardInstall": {
+    "title": "Installer WireGuard sur « {{name}} »",
+    "description": "Télécharge le MSI officiel WireGuard pour Windows et l'installe silencieusement (DO_NOT_LAUNCH=1). Ignoré automatiquement s'il est déjà installé.",
+    "defaultSource": "URL de téléchargement officielle par défaut",
+    "customUrl": "URL MSI personnalisée (optionnel)",
+    "customUrlPlaceholder": "Laisser vide pour utiliser l'URL officielle ci-dessus",
+    "customUrlHint": "Indiquez une URL http/https complète si vous utilisez un miroir interne.",
+    "invalidUrl": "Veuillez saisir une URL http ou https valide.",
+    "httpProxy": "Proxy HTTP (optionnel)",
+    "httpProxyPlaceholder": "http://127.0.0.1:7890",
+    "httpProxyHint": "Nécessaire uniquement si le nœud ne peut pas accéder directement à l'URL.",
+    "invalidProxy": "Veuillez saisir une URL de proxy http ou https valide.",
+    "submit": "Installer",
+    "installing": "Téléchargement et installation...",
+    "installed": "WireGuard installé avec succès sur « {{name}} »",
+    "alreadyInstalled": "WireGuard est déjà installé sur « {{name}} »"
   }
 }

@@ -21,7 +21,7 @@ import type { GetAgentStatusResponse } from "@/lib/pb/api_agent"
 import { formatTimestamp, formatNumber } from "@/i18n"
 import type { Locale } from "@/i18n"
 import type { AgentRuntimeEnv } from "@/lib/api/agent"
-import { getRuntimeSummary } from "@/lib/agent-runtime"
+import { getOSPlatformDetail, getRuntimeSummary } from "@/lib/agent-runtime"
 
 export function AgentSummary({
   agent,
@@ -47,7 +47,10 @@ export function AgentSummary({
           <OverviewSection title={t("agent.detail.environment")}>
             <InformationFields>
               <InformationField label={t("agent.detail.platform")}>
-                {validProbe?.version?.platform || t("common.notReported")}
+                {getOSPlatformDetail(
+                  runtimeEnv,
+                  validProbe?.version?.platform
+                ) || t("common.notReported")}
               </InformationField>
               {runtimeEnv && (
                 <InformationField label={t("agent.runtime.label")}>

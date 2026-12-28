@@ -182,11 +182,24 @@ export type AgentUpgradeProgress = {
 export type AgentRuntimeEnv = {
   os: string
   arch: string
+  os_name?: string
+  os_version?: string
+  os_pretty?: string
   is_container: boolean
   container_runtime?: string
   has_service_manager: boolean
   service_manager?: string
+  has_wireguard?: boolean
+  wireguard_path?: string
+  has_workerd?: boolean
+  workerd_path?: string
   executable_path?: string
+}
+
+export type InstallAgentWireGuardResult = {
+  already_installed?: boolean
+  executable_path?: string
+  runtime_env?: AgentRuntimeEnv
 }
 
 export type AgentUpgradeStatusPayload = {
@@ -246,6 +259,22 @@ export function installAgentWorkerd(
     "POST",
     InstallAgentWorkerdRequest,
     CommonResponse,
+    req,
+    options
+  )
+}
+
+export function installAgentWireGuard(
+  req: {
+    agent_id: string
+    download_url?: string
+    http_proxy?: string
+  },
+  options?: RequestOptions
+): Promise<InstallAgentWireGuardResult> {
+  return requestJSON<InstallAgentWireGuardResult>(
+    "/api/v2/agent/install_wireguard",
+    "POST",
     req,
     options
   )

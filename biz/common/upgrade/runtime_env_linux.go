@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+
+	"github.com/shirou/gopsutil/v4/host"
 )
 
 const maxProbeReadBytes = 32 * 1024
@@ -29,6 +31,18 @@ func readSmallFile(path string) string {
 }
 
 func detectPlatformRuntimeEnv(env *RuntimeEnv) {
+	osRelease := readSmallFile("/etc/os-release")
+	if osRelease == "" {
+		osRelease = readSmallFile("/usr/lib/os-release")
+	}
+	var fallbackPlatform, fallbackVersion string
+	if osRelease == "" {
+		if p, _, v, err := host.PlatformInformation(); err == nil {
+			fallbackPlatform, fallbackVersion = p, v
+		}
+	}
+	env.OSName, env.OSVersion, env.OSPretty = formatLinuxOS(osRelease, fallbackPlatform, fallbackVersion)
+
 	cgroup := readSmallFile("/proc/1/cgroup") + "\n" + readSmallFile("/proc/self/cgroup")
 	mountinfo := readSmallFile("/proc/1/mountinfo")
 	if mountinfo == "" {
@@ -42,6 +56,13 @@ func detectPlatformRuntimeEnv(env *RuntimeEnv) {
 		cgroup,
 		mountinfo,
 	)
+
+	wgPath, _ := exec.LookPath("wg")
+	hasWG := wgPath != ""
+	env.HasWireGuard = &hasWG
+	if hasWG {
+		env.WireGuardPath = wgPath
+	}
 
 	if fileExists("/run/systemd/system") {
 		if _, err := exec.LookPath("systemctl"); err == nil {

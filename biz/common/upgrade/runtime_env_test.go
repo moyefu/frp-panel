@@ -1,6 +1,10 @@
 package upgrade
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -102,4 +106,170 @@ func TestTrackerRuntimeEnv(t *testing.T) {
 	many := tr.GetManyRuntimeEnvs([]string{"a1", "missing"})
 	require.Len(t, many, 1)
 	require.Contains(t, many, "a1")
+}
+
+func TestFormatLinuxOS(t *testing.T) {
+	cases := []struct {
+		name         string
+		osRelease    string
+		fallbackPlat string
+		fallbackVer  string
+		wantName     string
+		wantVer      string
+		wantPretty   string
+	}{
+		{"ubuntu", "ID=ubuntu\nNAME=\"Ubuntu\"\nVERSION_ID=\"22.04\"\n", "", "", "Ubuntu", "22.04", "Ubuntu 22.04"},
+		{"kali", "ID=kali\nNAME=\"Kali GNU/Linux\"\nVERSION_ID=\"2024.4\"\n", "", "", "Kali", "2024.4", "Kali 2024.4"},
+		{"centos", "ID=\"centos\"\nNAME=\"CentOS Linux\"\nVERSION_ID=\"7\"\n", "", "", "CentOS", "7", "CentOS 7"},
+		{"debian", "ID=debian\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"12\"\n", "", "", "Debian", "12", "Debian 12"},
+		{"alpine", "ID=alpine\nNAME=\"Alpine Linux\"\nVERSION_ID=3.21.3\n", "", "", "Alpine", "3.21.3", "Alpine 3.21.3"},
+		{"rocky", "ID=\"rocky\"\nNAME=\"Rocky Linux\"\nVERSION_ID=\"9.4\"\n", "", "", "Rocky", "9.4", "Rocky 9.4"},
+		{"opensuse", "ID=\"opensuse-leap\"\nNAME=\"openSUSE Leap\"\nVERSION_ID=\"15.6\"\n", "", "", "openSUSE", "15.6", "openSUSE 15.6"},
+		{"arch_rolling", "ID=arch\nNAME=\"Arch Linux\"\n", "", "", "Arch", "", "Arch"},
+		{"custom_name", "ID=customos\nNAME=\"Custom GNU/Linux\"\nVERSION_ID=\"2.0\"\n", "", "", "Custom", "2.0", "Custom 2.0"},
+		{"fallback", "", "ubuntu", "24.04", "Ubuntu", "24.04", "Ubuntu 24.04"},
+		{"empty", "", "", "", "Linux", "", "Linux"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			n, v, p := formatLinuxOS(tc.osRelease, tc.fallbackPlat, tc.fallbackVer)
+			require.Equal(t, tc.wantName, n)
+			require.Equal(t, tc.wantVer, v)
+			require.Equal(t, tc.wantPretty, p)
+		})
+	}
+}
+
+func TestFormatWindowsOS(t *testing.T) {
+	cases := []struct {
+		name       string
+		platform   string
+		version    string
+		wantName   string
+		wantVer    string
+		wantPretty string
+	}{
+		{"win7_sp1", "Microsoft Windows 7 Ultimate", "Service Pack 1 Build 7601", "Windows 7", "SP1", "Windows 7 SP1"},
+		{"win10_22h2", "Microsoft Windows 10 Pro", "22H2 Build 19045", "Windows 10", "22H2", "Windows 10 22H2"},
+		{"win10_promoted_to_win11", "Microsoft Windows 10 Pro", "23H2 Build 22631", "Windows 11", "23H2", "Windows 11 23H2"},
+		{"win10_triplet_promoted", "Microsoft Windows 10 Home", "10.0.22621", "Windows 11", "", "Windows 11"},
+		{"win11_24h2", "Microsoft Windows 11 Pro", "24H2 Build 26100", "Windows 11", "24H2", "Windows 11 24H2"},
+		{"win_server_2022", "Microsoft Windows Server 2022 Standard", "21H2 Build 20348", "Windows Server 2022", "21H2", "Windows Server 2022 21H2"},
+		{"win_server_2012_r2", "Microsoft Windows Server 2012 R2 Datacenter", "Build 9600", "Windows Server 2012 R2", "", "Windows Server 2012 R2"},
+		{"empty", "", "", "Windows", "", "Windows"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			n, v, p := formatWindowsOS(tc.platform, tc.version)
+			require.Equal(t, tc.wantName, n)
+			require.Equal(t, tc.wantVer, v)
+			require.Equal(t, tc.wantPretty, p)
+		})
+	}
+}
+
+func TestFormatDarwinOS(t *testing.T) {
+	n, v, p := formatDarwinOS("15.2")
+	require.Equal(t, "macOS", n)
+	require.Equal(t, "15.2", v)
+	require.Equal(t, "macOS 15.2", p)
+
+	n, v, p = formatDarwinOS("")
+	require.Equal(t, "macOS", n)
+	require.Equal(t, "", v)
+	require.Equal(t, "macOS", p)
+}
+
+func TestDetectRuntimeEnvPopulatesOS(t *testing.T) {
+	env := DetectRuntimeEnv()
+	t.Logf("DetectRuntimeEnv: os=%s arch=%s name=%q version=%q pretty=%q hasWorkerd=%v path=%q", env.OS, env.Arch, env.OSName, env.OSVersion, env.OSPretty, env.HasWorkerd != nil && *env.HasWorkerd, env.WorkerdPath)
+	require.NotEmpty(t, env.OS)
+	require.NotEmpty(t, env.OSName)
+	require.NotEmpty(t, env.OSPretty)
+	require.NotNil(t, env.HasWorkerd)
+}
+
+func TestFindWorkerdBinary(t *testing.T) {
+	tmp := t.TempDir()
+	cwdDir := filepath.Join(tmp, "cwd")
+	exeDir := filepath.Join(tmp, "exe")
+	require.NoError(t, os.MkdirAll(cwdDir, 0755))
+	require.NoError(t, os.MkdirAll(exeDir, 0755))
+
+	// Configured path wins when present.
+	custom := filepath.Join(tmp, "custom-workerd.exe")
+	require.NoError(t, os.WriteFile(custom, []byte("bin"), 0755))
+	require.Equal(t, custom, findWorkerdBinary("windows", custom, cwdDir, filepath.Join(exeDir, "frpp.exe")))
+
+	// Windows .exe suffix fallback on configured path.
+	require.Equal(t, custom, findWorkerdBinary("windows", filepath.Join(tmp, "custom-workerd"), cwdDir, filepath.Join(exeDir, "frpp.exe")))
+
+	// Missing directory with same name should be ignored.
+	require.NoError(t, os.MkdirAll(filepath.Join(cwdDir, "workerd.exe"), 0755))
+	exeWorkerd := filepath.Join(exeDir, "workerd.exe")
+	require.NoError(t, os.WriteFile(exeWorkerd, []byte("bin"), 0755))
+	require.Equal(t, exeWorkerd, findWorkerdBinary("windows", "", cwdDir, filepath.Join(exeDir, "frpp.exe")))
+
+	// Unix executable inside cwd (POSIX exec bits only apply off Windows).
+	if runtime.GOOS != "windows" {
+		unixCwd := filepath.Join(tmp, "unix-cwd")
+		require.NoError(t, os.MkdirAll(unixCwd, 0755))
+		unixWorkerd := filepath.Join(unixCwd, "workerd")
+		require.NoError(t, os.WriteFile(unixWorkerd, []byte("#!/bin/sh\n"), 0755))
+		require.Equal(t, unixWorkerd, findWorkerdBinary("linux", "", unixCwd, ""))
+	}
+
+	// Missing everywhere returns empty (when not on PATH; check isolated fake name scenario indirectly).
+	emptyDir := filepath.Join(tmp, "empty")
+	require.NoError(t, os.MkdirAll(emptyDir, 0755))
+	got := findWorkerdBinary("windows", filepath.Join(tmp, "does-not-exist"), emptyDir, filepath.Join(emptyDir, "frpp.exe"))
+	if got != "" {
+		require.FileExists(t, got)
+	}
+}
+
+func TestRuntimeEnvHasWorkerdJSON(t *testing.T) {
+	legacy := RuntimeEnv{OS: "linux", Arch: "amd64"}
+	raw, err := json.Marshal(legacy)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "has_workerd")
+
+	f := false
+	missing := RuntimeEnv{OS: "windows", Arch: "amd64", HasWorkerd: &f}
+	raw, err = json.Marshal(missing)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"has_workerd":false`)
+
+	trVal := true
+	present := RuntimeEnv{OS: "windows", Arch: "amd64", HasWorkerd: &trVal, WorkerdPath: `D:\frpp\workerd.exe`, HasWireGuard: &f}
+	raw, err = json.Marshal(present)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"has_workerd":true`)
+	require.Contains(t, string(raw), `"workerd_path"`)
+	require.Contains(t, string(raw), `"has_wireguard":false`)
+}
+
+func TestTrackerMarkWorkerdInstalled(t *testing.T) {
+	tr := NewTracker()
+	f := false
+	tr.RecordRuntimeEnv("a1", RuntimeEnv{OS: "windows", Arch: "amd64", HasWorkerd: &f})
+
+	tr.MarkWorkerdInstalled("a1", `D:\frpp\workerd.exe`)
+	env, ok := tr.GetRuntimeEnv("a1")
+	require.True(t, ok)
+	require.NotNil(t, env.HasWorkerd)
+	require.True(t, *env.HasWorkerd)
+	require.Equal(t, `D:\frpp\workerd.exe`, env.WorkerdPath)
+
+	// Calling with empty path preserves installed=true.
+	tr.MarkWorkerdInstalled("a1", "")
+	env, ok = tr.GetRuntimeEnv("a1")
+	require.True(t, ok)
+	require.True(t, *env.HasWorkerd)
+	require.Equal(t, `D:\frpp\workerd.exe`, env.WorkerdPath)
+
+	// Unknown agent is a no-op.
+	tr.MarkWorkerdInstalled("missing", "/usr/local/bin/workerd")
+	_, ok = tr.GetRuntimeEnv("missing")
+	require.False(t, ok)
 }

@@ -32,7 +32,7 @@ export function WGSelect<T extends string | number>({
 }: {
   label: string
   value: T
-  items: { value: T; label: string }[]
+  items: { value: T; label: string; disabled?: boolean }[]
   description?: ReactNode
   error?: string
   disabled?: boolean
@@ -61,7 +61,11 @@ export function WGSelect<T extends string | number>({
         <SelectContent>
           <SelectGroup>
             {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
+              <SelectItem
+                key={item.value}
+                value={item.value}
+                disabled={item.disabled}
+              >
                 {item.label}
               </SelectItem>
             ))}

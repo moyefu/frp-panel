@@ -276,6 +276,25 @@ func (t *Tracker) RecordRuntimeEnv(agentID string, env RuntimeEnv) {
 	t.runtimeEnvs[agentID] = env
 }
 
+// MarkWorkerdInstalled 在远程安装 workerd 成功后立即更新缓存中的安装状态。
+func (t *Tracker) MarkWorkerdInstalled(agentID, workerdPath string) {
+	if agentID == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	env, ok := t.runtimeEnvs[agentID]
+	if !ok {
+		return
+	}
+	installed := true
+	env.HasWorkerd = &installed
+	if workerdPath != "" {
+		env.WorkerdPath = workerdPath
+	}
+	t.runtimeEnvs[agentID] = env
+}
+
 // GetRuntimeEnv 查询单个节点的运行环境信息。
 func (t *Tracker) GetRuntimeEnv(agentID string) (RuntimeEnv, bool) {
 	t.mu.RLock()

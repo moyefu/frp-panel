@@ -16,8 +16,9 @@ import { agentStatusOptions, agentUpgradeStatusOptions } from "@/lib/query/agent
 import { platformOptions } from "@/lib/query/platform"
 import {
   DEFAULT_WORKERD_LINUX_AMD64_URL,
-  defaultWorkerdUrlForArch,
+  defaultWorkerdUrlForPlatform,
   detectWorkerdArch,
+  detectWorkerdOS,
   resolveWorkerdInstallUrl,
 } from "@/lib/workerd-install"
 import { RequestError } from "@/components/base/request-error"
@@ -108,6 +109,10 @@ function WorkerdInstallForm({
     enabled: !!agentOnline && !!agentSessionId,
   })
   const runtimeEnv = upgradeStatus.data?.runtimeEnvs?.[agentId]
+  const os = detectWorkerdOS(
+    runtimeEnv?.os,
+    statusProbe.data?.version?.platform
+  )
   const arch = detectWorkerdArch(
     runtimeEnv?.arch,
     statusProbe.data?.version?.platform
@@ -136,17 +141,20 @@ function WorkerdInstallForm({
     ? GITHUB_PROXY_CUSTOM
     : matchGithubProxyPreset(githubProxy)
 
+  const defaultPlatformUrl = defaultWorkerdUrlForPlatform(os, arch)
+  const unsupportedPlatform = !!os && !!arch && !defaultPlatformUrl
   const resolvedUrl = resolveWorkerdInstallUrl({
     customUrl: downloadUrl,
     useGithubProxy,
     githubProxy,
+    os,
     arch,
   })
-  const placeholderUrl =
-    defaultWorkerdUrlForArch(arch) ?? DEFAULT_WORKERD_LINUX_AMD64_URL
+  const placeholderUrl = defaultPlatformUrl ?? DEFAULT_WORKERD_LINUX_AMD64_URL
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
+    event.stopPropagation()
     if (pending) return
     const issues: Record<string, string> = {}
     const trimmedUrl = downloadUrl.trim()
@@ -279,6 +287,14 @@ function WorkerdInstallForm({
             {resolvedUrl || t("worker.installDefaultFallback")}
           </div>
         </div>
+        {unsupportedPlatform && !downloadUrl.trim() && (
+          <p
+            role="status"
+            className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+          >
+            {t("worker.installUnsupportedPlatform")}
+          </p>
+        )}
         {!!error && <RequestError error={error} />}
       </form>
       <DialogFooter>

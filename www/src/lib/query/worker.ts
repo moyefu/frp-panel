@@ -121,12 +121,13 @@ export type WorkerMutation =
 export const workerMutationKey = (workerId: string) =>
   ["workers", workerId, "mutate"] as const
 // 安装 workerd 也是这个 Worker 的写操作，按 workerMutationKey 前缀一并计入进行中。
-export function workerInstallOptions(workerId: string) {
+export function workerInstallOptions(client: QueryClient, workerId: string) {
   return mutationOptions({
     mutationKey: [...workerMutationKey(workerId), "install"],
     retry: false,
     mutationFn: (request: InstallAgentWorkerdRequest) =>
       installAgentWorkerd(request),
+    onSuccess: () => invalidateWorkerReads(client),
   })
 }
 export function workerMutationOptions(client: QueryClient, workerId: string) {

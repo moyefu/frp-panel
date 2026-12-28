@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	bizupgrade "github.com/VaalaCat/frp-panel/biz/common/upgrade"
 	"github.com/VaalaCat/frp-panel/common"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
@@ -20,6 +21,9 @@ func InstallAgentWorkerd(ctx *app.Context, req *pb.InstallAgentWorkerdRequest) (
 	response := &pb.CommonResponse{}
 	if err := rpc.CallAgentTyped(app.NewContext(callCtx, ctx.GetApp()), req.GetAgentId(), pb.Event_EVENT_INSTALL_WORKERD, req, response); err != nil {
 		return nil, err
+	}
+	if response.GetStatus().GetCode() == pb.RespCode_RESP_CODE_SUCCESS {
+		bizupgrade.DefaultTracker().MarkWorkerdInstalled(req.GetAgentId(), "")
 	}
 	return response, nil
 }

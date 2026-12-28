@@ -8,16 +8,21 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { RefreshCwIcon } from "lucide-react"
+import { AlertTriangleIcon, RefreshCwIcon } from "lucide-react"
 import { entityIcons } from "@/lib/entity-icons"
 import {
   workerAgentListOptions,
+  workerInstallOptions,
   workerListOptions,
   workerMutationKey,
   workerMutationOptions,
 } from "@/lib/query/worker"
+import { agentUpgradeStatusOptions } from "@/lib/query/agent"
+import type { AgentRuntimeEnv } from "@/lib/api/agent"
 import type { Worker } from "@/lib/pb/common"
 import { RemoveWorkerRequest } from "@/lib/pb/api_worker"
+import { InstallAgentWorkerdRequest } from "@/lib/pb/api_agent"
+import { $session, isSessionCurrent } from "@/lib/api/session"
 import { usePageVisible } from "@/lib/query/visibility"
 import {
   clampListPage,
@@ -44,6 +49,7 @@ import { notifySuccess } from "@/lib/notify"
 import { WorkerDeleteDialog } from "./worker-delete"
 import { WorkerResourceIndicators } from "./worker-resources"
 import { useWorkerDeployments, useWorkerServices } from "./worker-data"
+import { WorkerdInstallDialog } from "./workerd-install-dialog"
 import { readServiceEntry } from "@/lib/service-url"
 import {
   getServiceAccessPoints,
@@ -53,39 +59,113 @@ import { ResourceStatusBadge } from "@/components/base/status-badge"
 import { getRequestErrorMessage } from "@/lib/api/request"
 import { RuntimeGraphField } from "@/components/base/runtime-graph"
 
+type WorkerWorkerdInstallTarget = {
+  worker: Worker
+  agentId: string
+  agentName?: string
+  agentOnline?: boolean
+  agentSessionId?: string
+}
+
 export function WorkerDeploymentIndicators({
   worker,
   active,
+  runtimeEnvs,
+  onInstallWorkerd,
 }: {
   worker: Worker
   active: boolean
+  runtimeEnvs?: Record<string, AgentRuntimeEnv>
+  onInstallWorkerd?: (target: WorkerWorkerdInstallTarget) => void
 }) {
   const { t } = useTranslation()
   const nodes = useWorkerDeployments(worker, active)
+  const missingWorkerdNodes = nodes.filter(
+    (node) =>
+      !!node.agent?.connection?.online &&
+      !node.agentError &&
+      runtimeEnvs?.[node.id]?.has_workerd === false
+  )
+  const toInstallTarget = (
+    node: (typeof nodes)[number]
+  ): WorkerWorkerdInstallTarget => ({
+    worker,
+    agentId: node.id,
+    agentName: node.agent?.name,
+    agentOnline: node.agent?.connection?.online,
+    agentSessionId: node.agent?.connection?.sessionId,
+  })
   return (
-    <WorkerResourceIndicators
-      title={t("worker.deployments")}
-      emptyLabel={t("worker.noNodes")}
-      icon={<entityIcons.node />}
-      entries={nodes.map((node) => ({
-        id: node.id,
-        status: node.status,
-        description: (
-          <>
-            <span>
-              {t("worker.nodeLabel", { name: node.agent?.name ?? node.id })}
-            </span>
-            <ResourceStatusBadge status={node.status} />
-            <span className="text-ui color-muted">
-              {t("worker.appliedTarget", {
-                applied: String(node.report?.runtime?.appliedVersion ?? "—"),
-                target: String(worker.version),
+    <div className="flex flex-wrap items-center gap-1.5">
+      <WorkerResourceIndicators
+        title={t("worker.deployments")}
+        emptyLabel={t("worker.noNodes")}
+        icon={<entityIcons.node />}
+        entries={nodes.map((node) => {
+          const isMissing = runtimeEnvs?.[node.id]?.has_workerd === false
+          const isOnline = !!node.agent?.connection?.online && !node.agentError
+          return {
+            id: node.id,
+            status: node.status,
+            description: (
+              <>
+                <span>
+                  {t("worker.nodeLabel", { name: node.agent?.name ?? node.id })}
+                </span>
+                <ResourceStatusBadge status={node.status} />
+                <span className="text-ui color-muted">
+                  {t("worker.appliedTarget", {
+                    applied: String(node.report?.runtime?.appliedVersion ?? "—"),
+                    target: String(worker.version),
+                  })}
+                </span>
+                {isMissing && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
+                      <AlertTriangleIcon className="size-3.5 shrink-0" />
+                      {t("worker.workerdMissing")}
+                    </span>
+                    {onInstallWorkerd && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-6 border-amber-500/40 bg-amber-500/10 px-2 text-xs text-amber-800 hover:bg-amber-500/20 dark:text-amber-200"
+                        disabled={!isOnline}
+                        title={
+                          isOnline ? undefined : t("worker.offlineAction")
+                        }
+                        onClick={() => onInstallWorkerd(toInstallTarget(node))}
+                      >
+                        {t("worker.install")}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </>
+            ),
+          }
+        })}
+      />
+      {onInstallWorkerd && missingWorkerdNodes.length > 0 && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-6 gap-1 border-amber-500/40 bg-amber-500/10 px-2 text-xs text-amber-800 hover:bg-amber-500/20 dark:text-amber-200"
+          onClick={() =>
+            onInstallWorkerd(toInstallTarget(missingWorkerdNodes[0]))
+          }
+        >
+          <AlertTriangleIcon className="size-3.5 shrink-0" />
+          {missingWorkerdNodes.length === 1
+            ? t("worker.workerdMissing")
+            : t("worker.workerdMissingCount", {
+                count: missingWorkerdNodes.length,
               })}
-            </span>
-          </>
-        ),
-      }))}
-    />
+        </Button>
+      )}
+    </div>
   )
 }
 function WorkerIngressIndicators({
@@ -276,6 +356,16 @@ export function WorkerList({
   const rows = agentId
     ? allRows?.slice((page - 1) * query.pageSize, page * query.pageSize)
     : list.data?.workers
+  const rowAgentIds = [...new Set((rows ?? []).flatMap((w) => w.agentIds))]
+  const upgradeStatus = useQuery(
+    agentUpgradeStatusOptions(rowAgentIds, visible && rowAgentIds.length > 0)
+  )
+  const client = useQueryClient()
+  const [installTarget, setInstallTarget] =
+    useState<WorkerWorkerdInstallTarget>()
+  const install = useMutation(
+    workerInstallOptions(client, installTarget?.worker.workerId ?? "")
+  )
   const total = BigInt(
     agentId ? (allRows?.length ?? 0) : (list.data?.total ?? 0)
   )
@@ -364,7 +454,15 @@ export function WorkerList({
             id: "nodes",
             header: t("worker.deployments"),
             cell: (worker) => (
-              <WorkerDeploymentIndicators worker={worker} active={visible} />
+              <WorkerDeploymentIndicators
+                worker={worker}
+                active={visible}
+                runtimeEnvs={upgradeStatus.data?.runtimeEnvs}
+                onInstallWorkerd={(target) => {
+                  install.reset()
+                  setInstallTarget(target)
+                }}
+              />
             ),
           },
           {
@@ -408,6 +506,44 @@ export function WorkerList({
         disabled={state.isFetching}
         onPageChange={(page) => update({ ...query, page })}
         onPageSizeChange={(pageSize) => update({ ...query, pageSize, page: 1 })}
+      />
+      <WorkerdInstallDialog
+        open={!!installTarget}
+        agentId={installTarget?.agentId}
+        agentName={installTarget?.agentName}
+        agentOnline={installTarget?.agentOnline}
+        agentSessionId={installTarget?.agentSessionId}
+        workerName={
+          installTarget?.worker.name ?? installTarget?.worker.workerId ?? ""
+        }
+        pending={install.isPending}
+        error={install.error}
+        onOpenChange={(open) => {
+          if (!open && !install.isPending) setInstallTarget(undefined)
+        }}
+        onSubmit={(resolvedUrl) => {
+          if (!installTarget) return
+          const target = installTarget
+          const origin = $session.get()
+          void install
+            .mutateAsync(
+              InstallAgentWorkerdRequest.create({
+                agentId: target.agentId,
+                downloadUrl: resolvedUrl,
+              })
+            )
+            .then(() => {
+              if (isSessionCurrent(origin)) {
+                setInstallTarget(undefined)
+                notifySuccess(
+                  t("worker.installSuccess", {
+                    node: target.agentName || target.agentId,
+                  })
+                )
+              }
+            })
+            .catch(() => {})
+        }}
       />
     </div>
   )

@@ -12,7 +12,7 @@ func TestGetReleaseTag(t *testing.T) {
 	ReleaseTag = "alpha"
 	require.Equal(t, "alpha", GetReleaseTag())
 	ReleaseTag = " \t"
-	require.Equal(t, "alpha", GetReleaseTag())
+	require.Equal(t, "latest", GetReleaseTag())
 	ReleaseTag = " v0.2.0 "
 	require.Equal(t, "v0.2.0", GetReleaseTag())
 }

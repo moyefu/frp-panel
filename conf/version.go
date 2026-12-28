@@ -16,16 +16,16 @@ var (
 	gitBranch  = ""
 	buildDate  = "1970-01-01T00:00:00Z"
 	// ReleaseTag 是发布构建对应的下载标签。
-	ReleaseTag = "alpha"
+	ReleaseTag = "latest"
 )
 
 // GetReleaseTag 返回构建的下载标签。
 func GetReleaseTag() string {
-	// 1. 清理构建值，未指定时使用 alpha。
+	// 1. 清理构建值，未指定时使用 latest。
 	if tag := strings.TrimSpace(ReleaseTag); tag != "" {
 		return tag
 	}
-	return "alpha"
+	return "latest"
 }
 
 type VersionInfo struct {

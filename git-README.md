@@ -9,29 +9,29 @@
 仓库已合并为统一的 Tag 发布工作流 `.github/workflows/tag.workflow.yml`（**日常直接推送 `main` 分支不会触发自动构建**）。
 
 ### 1. 正式版本发布
-当推送不含 `-` 的正式版本 Tag（如 `v0.2.4`）时，一次运行完成全部构建与发布：
-- **Release**：创建/更新 `v0.2.4` 正式版并同步覆盖 `latest`。
+当推送标准 SemVer 正式版本 Tag（如 `v0.2.5`）时，一次运行完成全部构建与发布：
+- **Release**：通过 `softprops/action-gh-release` 仅发布精确版本 `v0.2.5`（标记为 GitHub 原生 `Latest`，自动生成 Release Notes，不再额外维护名为 `latest` 的 Git Tag）。
 - **Docker 镜像（GHCR，若配置密钥则同步 Docker Hub）**：
-  - 标准镜像：`:v0.2.4`、`:latest`
-  - `workerd` 镜像：`:v0.2.4-workerd`、`:latest-workerd`
+  - 标准镜像：`:v0.2.5`、`:v0.2`、`:latest`
+  - `workerd` 镜像：`:v0.2.5-workerd`、`:v0.2-workerd`、`:latest-workerd`
 
 ```bash
-git tag v0.2.4
-git push origin v0.2.4
+git tag v0.2.5
+git push origin v0.2.5
 ```
 
 ---
 
-### 2. 预览版（Alpha / Pre-release）发布
-当推送包含 `-` 的预发布 Tag（如 `v0.2.4-alpha`、`v0.2.4-beta.1`、`v0.2.4-rc.1`）时，仅发布预览版，**不会覆盖 `latest` 正式版**：
-- **Release**：仅创建/更新对应预发布 Tag（如 `v0.2.4-alpha`，`prerelease: true`，不再单独维护 `alpha` Release）。
-- **Docker 镜像**：
-  - 标准镜像：仅推送 `:alpha`
-  - `workerd` 镜像：仅推送 `:alpha-workerd`
+### 2. 预览版（Pre-release，建议带递增序号）发布
+当推送带预发布标识的 SemVer Tag（建议带序号，如 `v0.2.5-alpha.1` → `v0.2.5-alpha.2` → `v0.2.5-rc.1`）时，仅发布预览版，**不会覆盖 `latest` 正式版**：
+- **Release**：仅创建/更新精确版本 Pre-release（如 `v0.2.5-alpha.1`，`prerelease: true`、`make_latest: false`，自动生成 Release Notes）。
+- **Docker 镜像**（通道标签取预发布前缀，如 `alpha` / `beta` / `rc`）：
+  - 标准镜像：`:v0.2.5-alpha.1`、`:alpha`
+  - `workerd` 镜像：`:v0.2.5-alpha.1-workerd`、`:alpha-workerd`
 
 ```bash
-git tag v0.2.4-alpha
-git push origin v0.2.4-alpha
+git tag v0.2.5-alpha.1
+git push origin v0.2.5-alpha.1
 ```
 
 ---

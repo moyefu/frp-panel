@@ -46,16 +46,16 @@ export function agentDockerImage(version?: string): string {
 }
 
 export function resolveAgentReleaseTag(platformTag?: string, draft?: string) {
-  return draft?.trim() || platformTag || "alpha"
+  return draft?.trim() || platformTag || "latest"
 }
 
 export function agentReleaseURL(
   system: AgentDeploySettings["system"],
   architecture: AgentDeploySettings["architecture"],
-  version = "alpha",
+  version = "latest",
   githubProxy = ""
 ) {
-  version = version.trim() || "alpha"
+  version = version.trim() || "latest"
   const release =
     version === "latest"
       ? "latest/download"

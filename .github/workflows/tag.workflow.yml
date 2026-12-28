@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag (e.g. v0.2.4 or v0.2.4-alpha; leave empty for alpha/branch)"
+        description: "Release tag (e.g. v0.2.5 or v0.2.5-alpha.1; leave empty for alpha/branch)"
         required: false
         type: string
         default: ""
@@ -48,7 +48,18 @@ jobs:
             RELEASE_TAG="${REF_NAME}"
           fi
 
-          if [ "${RELEASE_TAG}" = "alpha" ] || [ "${RELEASE_TAG#*-}" != "${RELEASE_TAG}" ] || { [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_PRERELEASE}" = "true" ]; }; then
+          MINOR_TAG=""
+          if [[ "${RELEASE_TAG}" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            IS_PRERELEASE="false"
+            CHANNEL_TAG="latest"
+            MINOR_TAG="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          elif [[ "${RELEASE_TAG}" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)-([0-9A-Za-z]+)(\.([0-9A-Za-z.-]+))?$ ]]; then
+            IS_PRERELEASE="true"
+            CHANNEL_TAG=$(echo "${BASH_REMATCH[4]}" | tr '[:upper:]' '[:lower:]')
+            if [ -z "${BASH_REMATCH[6]}" ]; then
+              echo "::warning::Prerelease tag '${RELEASE_TAG}' lacks a sequence number (recommended: ${RELEASE_TAG}.1)."
+            fi
+          elif [ "${RELEASE_TAG}" = "alpha" ] || [ "${RELEASE_TAG#*-}" != "${RELEASE_TAG}" ] || { [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_PRERELEASE}" = "true" ]; }; then
             IS_PRERELEASE="true"
             CHANNEL_TAG="alpha"
           else
@@ -56,10 +67,29 @@ jobs:
             CHANNEL_TAG="latest"
           fi
 
-          echo "release_tag=${RELEASE_TAG}" >> "${GITHUB_OUTPUT}"
-          echo "is_prerelease=${IS_PRERELEASE}" >> "${GITHUB_OUTPUT}"
-          echo "channel_tag=${CHANNEL_TAG}" >> "${GITHUB_OUTPUT}"
-          echo "Resolved release_tag=${RELEASE_TAG}, is_prerelease=${IS_PRERELEASE}, channel_tag=${CHANNEL_TAG}"
+          DOCKER_TAGS="${RELEASE_TAG}"
+          WORKERD_DOCKER_TAGS="${RELEASE_TAG}-workerd"
+          if [ -n "${MINOR_TAG}" ]; then
+            DOCKER_TAGS="${DOCKER_TAGS} ${MINOR_TAG}"
+            WORKERD_DOCKER_TAGS="${WORKERD_DOCKER_TAGS} ${MINOR_TAG}-workerd"
+          fi
+          if [ -n "${CHANNEL_TAG}" ] && [ "${CHANNEL_TAG}" != "${RELEASE_TAG}" ]; then
+            DOCKER_TAGS="${DOCKER_TAGS} ${CHANNEL_TAG}"
+            WORKERD_DOCKER_TAGS="${WORKERD_DOCKER_TAGS} ${CHANNEL_TAG}-workerd"
+          fi
+
+          {
+            echo "release_tag=${RELEASE_TAG}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+            echo "channel_tag=${CHANNEL_TAG}"
+            echo "minor_tag=${MINOR_TAG}"
+            echo "docker_tags=${DOCKER_TAGS}"
+            echo "workerd_docker_tags=${WORKERD_DOCKER_TAGS}"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Resolved release_tag=${RELEASE_TAG}, is_prerelease=${IS_PRERELEASE}, channel_tag=${CHANNEL_TAG}, minor_tag=${MINOR_TAG}"
+          echo "Docker tags: ${DOCKER_TAGS}"
+          echo "Workerd Docker tags: ${WORKERD_DOCKER_TAGS}"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -99,22 +129,13 @@ jobs:
           BUILD_VERSION: ${{ steps.meta.outputs.release_tag }}
         run: bash ./build.sh
 
-      - name: Publish tag release
-        uses: "marvinpinto/action-automatic-releases@latest"
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          repo_token: "${{ secrets.GITHUB_TOKEN }}"
-          prerelease: ${{ steps.meta.outputs.is_prerelease }}
-          automatic_release_tag: ${{ steps.meta.outputs.release_tag }}
-          files: |
-            dist/*
-
-      - name: Publish latest release
-        if: steps.meta.outputs.is_prerelease != 'true' && steps.meta.outputs.release_tag != steps.meta.outputs.channel_tag
-        uses: "marvinpinto/action-automatic-releases@latest"
-        with:
-          repo_token: "${{ secrets.GITHUB_TOKEN }}"
-          prerelease: false
-          automatic_release_tag: ${{ steps.meta.outputs.channel_tag }}
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
+          make_latest: ${{ steps.meta.outputs.is_prerelease == 'true' && 'false' || 'true' }}
+          generate_release_notes: true
           files: |
             dist/*
 
@@ -125,20 +146,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
-          CHANNEL_TAG: ${{ steps.meta.outputs.channel_tag }}
-          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          DOCKER_TAGS: ${{ steps.meta.outputs.docker_tags }}
         run: |
           REPO_LOWER=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
           export KO_DOCKER_REPO="ghcr.io/${REPO_LOWER}"
           echo "${GITHUB_TOKEN}" | ko login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
-          if [ "${IS_PRERELEASE}" = "true" ]; then
-            TAG_ARGS=(-t "${CHANNEL_TAG}")
-          else
-            TAG_ARGS=(-t "${RELEASE_TAG}")
-            if [ "${RELEASE_TAG}" != "${CHANNEL_TAG}" ]; then
-              TAG_ARGS+=(-t "${CHANNEL_TAG}")
-            fi
-          fi
+          TAG_ARGS=()
+          for tag in ${DOCKER_TAGS}; do
+            TAG_ARGS+=(-t "${tag}")
+          done
           ko build ./cmd/frpp --sbom=none --bare --platform=linux/amd64,linux/arm64 "${TAG_ARGS[@]}"
 
       - name: Build and push standard image to Docker Hub with ko
@@ -147,8 +163,7 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repo: ${{ secrets.DOCKERHUB_REPO }}
           RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
-          CHANNEL_TAG: ${{ steps.meta.outputs.channel_tag }}
-          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          DOCKER_TAGS: ${{ steps.meta.outputs.docker_tags }}
         run: |
           if [ -z "${username}" ] || [ -z "${password}" ]; then
             echo "Docker Hub secrets not configured, skipping Docker Hub push."
@@ -157,14 +172,10 @@ jobs:
           DOCKER_REPO="${repo:-${username}/frp-panel}"
           export KO_DOCKER_REPO="docker.io/${DOCKER_REPO}"
           echo "${password}" | ko login docker.io --username "${username}" --password-stdin
-          if [ "${IS_PRERELEASE}" = "true" ]; then
-            TAG_ARGS=(-t "${CHANNEL_TAG}")
-          else
-            TAG_ARGS=(-t "${RELEASE_TAG}")
-            if [ "${RELEASE_TAG}" != "${CHANNEL_TAG}" ]; then
-              TAG_ARGS+=(-t "${CHANNEL_TAG}")
-            fi
-          fi
+          TAG_ARGS=()
+          for tag in ${DOCKER_TAGS}; do
+            TAG_ARGS+=(-t "${tag}")
+          done
           ko build ./cmd/frpp --sbom=none --bare --platform=linux/amd64,linux/arm64 "${TAG_ARGS[@]}"
 
       - name: Prepare workerd ko config
@@ -174,20 +185,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
-          CHANNEL_TAG: ${{ steps.meta.outputs.channel_tag }}
-          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          WORKERD_DOCKER_TAGS: ${{ steps.meta.outputs.workerd_docker_tags }}
         run: |
           REPO_LOWER=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
           export KO_DOCKER_REPO="ghcr.io/${REPO_LOWER}"
           echo "${GITHUB_TOKEN}" | ko login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
-          if [ "${IS_PRERELEASE}" = "true" ]; then
-            TAG_ARGS=(-t "${CHANNEL_TAG}-workerd")
-          else
-            TAG_ARGS=(-t "${RELEASE_TAG}-workerd")
-            if [ "${RELEASE_TAG}" != "${CHANNEL_TAG}" ]; then
-              TAG_ARGS+=(-t "${CHANNEL_TAG}-workerd")
-            fi
-          fi
+          TAG_ARGS=()
+          for tag in ${WORKERD_DOCKER_TAGS}; do
+            TAG_ARGS+=(-t "${tag}")
+          done
           ko build ./cmd/frpp --sbom=none --bare --platform=linux/amd64,linux/arm64 "${TAG_ARGS[@]}"
 
       - name: Build and push workerd image to Docker Hub with ko
@@ -196,8 +202,7 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repo: ${{ secrets.DOCKERHUB_REPO }}
           RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
-          CHANNEL_TAG: ${{ steps.meta.outputs.channel_tag }}
-          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          WORKERD_DOCKER_TAGS: ${{ steps.meta.outputs.workerd_docker_tags }}
         run: |
           if [ -z "${username}" ] || [ -z "${password}" ]; then
             echo "Docker Hub secrets not configured, skipping Docker Hub push."
@@ -206,12 +211,8 @@ jobs:
           DOCKER_REPO="${repo:-${username}/frp-panel}"
           export KO_DOCKER_REPO="docker.io/${DOCKER_REPO}"
           echo "${password}" | ko login docker.io --username "${username}" --password-stdin
-          if [ "${IS_PRERELEASE}" = "true" ]; then
-            TAG_ARGS=(-t "${CHANNEL_TAG}-workerd")
-          else
-            TAG_ARGS=(-t "${RELEASE_TAG}-workerd")
-            if [ "${RELEASE_TAG}" != "${CHANNEL_TAG}" ]; then
-              TAG_ARGS+=(-t "${CHANNEL_TAG}-workerd")
-            fi
-          fi
+          TAG_ARGS=()
+          for tag in ${WORKERD_DOCKER_TAGS}; do
+            TAG_ARGS+=(-t "${tag}")
+          done
           ko build ./cmd/frpp --sbom=none --bare --platform=linux/amd64,linux/arm64 "${TAG_ARGS[@]}"

@@ -108,12 +108,12 @@ jobs:
           files: |
             dist/*
 
-      - name: Publish channel release
-        if: steps.meta.outputs.release_tag != steps.meta.outputs.channel_tag
+      - name: Publish latest release
+        if: steps.meta.outputs.is_prerelease != 'true' && steps.meta.outputs.release_tag != steps.meta.outputs.channel_tag
         uses: "marvinpinto/action-automatic-releases@latest"
         with:
           repo_token: "${{ secrets.GITHUB_TOKEN }}"
-          prerelease: ${{ steps.meta.outputs.is_prerelease }}
+          prerelease: false
           automatic_release_tag: ${{ steps.meta.outputs.channel_tag }}
           files: |
             dist/*

@@ -24,7 +24,7 @@ git push origin v0.2.4
 
 ### 2. 预览版（Alpha / Pre-release）发布
 当推送包含 `-` 的预发布 Tag（如 `v0.2.4-alpha`、`v0.2.4-beta.1`、`v0.2.4-rc.1`）时，仅发布预览版，**不会覆盖 `latest` 正式版**：
-- **Release**：创建/更新对应预发布 Tag（`prerelease: true`）并同步覆盖 `alpha` 预发布通道。
+- **Release**：仅创建/更新对应预发布 Tag（如 `v0.2.4-alpha`，`prerelease: true`，不再单独维护 `alpha` Release）。
 - **Docker 镜像**：
   - 标准镜像：仅推送 `:alpha`
   - `workerd` 镜像：仅推送 `:alpha-workerd`

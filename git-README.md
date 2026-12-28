@@ -6,41 +6,41 @@
 
 ## 一、GitHub Actions 自动构建与发布机制
 
-仓库已配置好全自动云端编译与发布，**日常开发与发布无需在本地手动交叉编译**。
+仓库已合并为统一的 Tag 发布工作流 `.github/workflows/tag.workflow.yml`（**日常直接推送 `main` 分支不会触发自动构建**）。
 
-### 1. 正式版本发布（推荐）
-当推送符合 `v*` 规则的 Git Tag 时，会触发 `.github/workflows/tag.workflow.yml`：
-- **云端动作**：自动拉取代码、构建前端静态页面（Next.js）、交叉编译所有平台的独立二进制包。
-- **发布产物**：
-  - 自动创建并发布对应的 GitHub Release（如 `v0.1.39`）。
-  - 自动同步覆盖更新 `latest` 发行版。
+### 1. 正式版本发布
+当推送不含 `-` 的正式版本 Tag（如 `v0.2.4`）时，一次运行完成全部构建与发布：
+- **Release**：创建/更新 `v0.2.4` 正式版并同步覆盖 `latest`。
+- **Docker 镜像（GHCR，若配置密钥则同步 Docker Hub）**：
+  - 标准镜像：`:v0.2.4`、`:latest`
+  - `workerd` 镜像：`:v0.2.4-workerd`、`:latest-workerd`
 
-**操作命令**：
 ```bash
-# 1. 提交代码
-git add .
-git commit -m "feat: 你的更新说明"
-git push origin main
-
-# 2. 打标签并推送到 GitHub
-git tag v0.1.39
-git push origin v0.1.39
+git tag v0.2.4
+git push origin v0.2.4
 ```
 
 ---
 
-### 2. 日常代码提交（主分支触发）
-当直接向 `main` 分支推送代码（`git push origin main`）时，会触发 `.github/workflows/master.workflow.yml`：
-- **云端动作**：自动构建全平台二进制包。
-- **发布产物**：自动生成/更新 GitHub 上的 **`alpha`** 预发布版本（Pre-release）。
+### 2. 预览版（Alpha / Pre-release）发布
+当推送包含 `-` 的预发布 Tag（如 `v0.2.4-alpha`、`v0.2.4-beta.1`、`v0.2.4-rc.1`）时，仅发布预览版，**不会覆盖 `latest` 正式版**：
+- **Release**：创建/更新对应预发布 Tag（`prerelease: true`）并同步覆盖 `alpha` 预发布通道。
+- **Docker 镜像**：
+  - 标准镜像：仅推送 `:alpha`
+  - `workerd` 镜像：仅推送 `:alpha-workerd`
+
+```bash
+git tag v0.2.4-alpha
+git push origin v0.2.4-alpha
+```
 
 ---
 
 ### 3. GitHub 网页手动一键构建（Workflow Dispatch）
-若需要临时重新构建全平台包，无需提交新代码：
+若需要临时重新构建，无需提交新代码或打 Tag：
 1. 打开 GitHub 仓库页面，点击顶部的 **Actions** 标签。
-2. 在左侧选择 **Master Release** 或 **Version Tag Release**。
-3. 点击右侧的 **Run workflow** 下拉框，选择分支并点击按钮运行。
+2. 在左侧选择 **Release**。
+3. 点击右侧的 **Run workflow**，按需填写 `release_tag` 并选择是否勾选 `prerelease`（默认勾选，发布到 `alpha` 通道）。
 
 ---
 

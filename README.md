@@ -17,6 +17,27 @@ English | [中文](./README_zh.md)
 
 The sections below list only what was added or changed on top of [`VaalaCat/frp-panel`](https://github.com/VaalaCat/frp-panel), ordered from newest to oldest.
 
+### `v0.2.6`
+
+- **Master self-upgrade & binary flavor management**
+  - Added Master self-upgrade UI and API under **Settings → System** (`/settings/system`), with version selection, mirror presets, and restart control.
+  - Added `full` vs `agent` binary flavor detection, matching, and switching during remote upgrades, automatic HTTP/1.1 retry fallback for downloads, and removed the dead `ghfast.top` mirror preset.
+- **Binary & frontend size reduction**
+  - Split Agent CLI/runtime into `cmd/frpp/agentcmd` and decoupled `services/dao` from `services/rpc` via `rpc.UpdateAgentLastSeenAtHook`, removing Master, DB/SQLite/Postgres/SQLServer, Casbin, GeoIP, and embedded scripts from `frp-panel-agent-*` (`linux/amd64`: **51.46 MB → 37.97 MB**, **-26.2%**).
+  - Added build-time gzip pre-compression for `www/out` (`15.98 MB → 4.31 MB`) with direct `Content-Encoding: gzip` serving and transparent gunzip fallback (`frp-panel-linux-amd64`: **67.56 MB → 55.89 MB**, **-17.3%**); removed unused legacy `cmd/frpp/out/`.
+- **Script-based deployment, Docker join & arch guards**
+  - Added Master-hosted `/scripts/:name` and GitHub Release installer scripts (`frp-panel-agent-install.{sh,ps1,bat}`) for one-line OS/arch-aware download, run, and service installation.
+  - Replaced `Kubernetes` with `Docker` (`docker run` command + downloadable `docker-compose.yml`) in the agent join dialog.
+  - Added OS/arch binary verification (`VerifyBinary`, macOS Fat Mach-O, `workerd` staging check) and shell platform guards in generated install commands.
+- **CLI & Linux service manager improvements**
+  - Updated `upgrade` to auto-detect installed system service(s) (auto-selects a single service, replaces binary only if none found, prompts only when both master and agent services exist).
+  - Added root `-v` / `--version` flag without conflicting with `upgrade -v <version>`.
+  - Expanded Linux service manager detection beyond `systemd`/`openrc` to `procd` (OpenWrt/iStoreOS), `sysvinit`, `upstart`, `runit`, and `s6`, with container false-positive guards and `$PATH` fallbacks.
+- **Component install progress & WebUI/Debug UX**
+  - Added real-time `workerd` / `WireGuard` installation progress reporting (`POST /api/v2/agent/install/report`), hiding `0%` and showing a sliding indeterminate bar before exact progress is known.
+  - Compacted agent list OS metadata into a two-line icon with hover tooltip.
+  - Fixed light-mode terminal ANSI contrast (`minimumContrastRatio: 4.5`), added an independent terminal theme switcher (`auto`/`dark`/`light`/`one-dark`/`dracula`/`powershell`), fixed Base UI `DropdownMenuGroup` crash, returned console focus in a single click when closing the theme menu, and sorted `AgentCombobox` online-first with leading status badges.
+
 ### `v0.2.5`
 
 - **OS & distribution version badges**

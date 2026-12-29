@@ -17,6 +17,27 @@
 
 以下仅列出在 [`VaalaCat/frp-panel`](https://github.com/VaalaCat/frp-panel) 基础上新增或修改的内容，按版本倒序排列。
 
+### `v0.2.6`
+
+- **Master 自升级与程序包类型管理**
+  - 在「设置 → 系统」（`/settings/system`）新增 Master 自身在线升级功能，支持选择版本、加速源与重启控制。
+  - 识别节点 `full` / `agent` 程序包类型，远程升级自动匹配并支持切换；下载链路增加 HTTP/1.1 降级重试，并移除失效加速地址 `ghfast.top`。
+- **二进制与前端产物精简**
+  - 将 Agent CLI/运行入口拆分为独立包 `cmd/frpp/agentcmd`，并通过 `rpc.UpdateAgentLastSeenAtHook` 解耦 `services/dao`，彻底剥离 `frp-panel-agent-*` 中的 Master、SQLite/DB、GeoIP 与嵌入脚本依赖（`linux/amd64`：**51.46 MB → 37.97 MB**，**-26.2%**）。
+  - 构建阶段将 `www/out` 预压缩为 `.gz`（`15.98 MB → 4.31 MB`），服务端优先直出 `Content-Encoding: gzip` 并兼容不支持 gzip 客户端的透明解压（全量版 `frp-panel-linux-amd64`：**67.56 MB → 55.89 MB**，**-17.3%**）；同时清理遗留 `cmd/frpp/out/` 目录。
+- **脚本化一键部署、Docker 接入与架构防呆**
+  - Master 内置 `/scripts/:name` 并随 Release 发布 `frp-panel-agent-install.{sh,ps1,bat}`，支持一行命令自动识别系统/架构下载运行或安装为系统服务。
+  - 加入节点弹窗将 Kubernetes 替换为 Docker，提供 `docker run` 一键命令与可下载的 `docker-compose.yml`。
+  - 增加二进制 OS/架构校验（`VerifyBinary`、macOS Fat Mach-O、`workerd` 暂存校验）以及安装命令平台/架构不匹配提示。
+- **CLI 与 Linux 服务管理器探测优化**
+  - `upgrade` 自动探测本机已安装的系统服务（单服务自动选用，无服务仅替换并提示手动重启，双服务才要求 `--service-name`）。
+  - 根命令支持 `-v` / `--version` 查看版本，且不与 `upgrade -v <版本>` 冲突。
+  - 扩展 Linux 服务管理器探测，除 `systemd` / `openrc` 外新增识别 `procd`（OpenWrt/iStoreOS）、`sysvinit`、`upstart`、`runit`、`s6`，并增强容器防误判与 `$PATH` 回退。
+- **组件安装进度与 WebUI/调试终端体验**
+  - 新增 `workerd` / `WireGuard` 实时安装进度回传（`POST /api/v2/agent/install/report`），未拿到精确百分比时隐藏 `0%` 并展示滑动不确定态进度条。
+  - 节点列表系统信息改为紧凑两行图标 + 悬停 Tooltip。
+  - 修复浅色模式终端 ANSI 对比度（`minimumContrastRatio: 4.5`），新增终端独立主题切换（`auto`/`dark`/`light`/`one-dark`/`dracula`/`powershell`），修复 Base UI 菜单崩溃及切主题后点击控制台需点两次聚焦的问题；新建会话下拉框将在线节点前置并将状态徽标移至名称前。
+
 ### `v0.2.5`
 
 - **节点操作系统与发行版版本徽章**

@@ -30,7 +30,7 @@ func TestResolveWorkerdDownloadURL(t *testing.T) {
 
 	t.Run("custom URL is used verbatim even when proxy is enabled", func(t *testing.T) {
 		custom := "https://githubdown.moyefu.cn/https://github.com/cloudflare/workerd/releases/download/v1.20250505.0/workerd-linux-64.gz"
-		got, err := resolveWorkerdDownloadURL("  "+custom+"  ", "linux", "amd64", urls, true, "https://ghfast.top/")
+		got, err := resolveWorkerdDownloadURL("  "+custom+"  ", "linux", "amd64", urls, true, "https://gh-proxy.com/")
 		require.NoError(t, err)
 		require.Equal(t, custom, got)
 	})

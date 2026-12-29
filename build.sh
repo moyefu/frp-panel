@@ -152,6 +152,13 @@ for platform in "${PLATFORMS[@]}"; do
     done
 done
 
+# Copy cross-platform Agent installer scripts into dist/ for GitHub Releases
+mkdir -p dist
+cp scripts/agent-install.sh dist/frp-panel-agent-install.sh
+cp scripts/agent-install.ps1 dist/frp-panel-agent-install.ps1
+cp scripts/agent-install.bat dist/frp-panel-agent-install.bat
+chmod +x dist/frp-panel-agent-install.sh
+
 # Move to current directory if current enabled
 if [[ "$CURRENT" == "true" ]]; then
     cp "dist/frp-panel-${PLATFORM}-${ARCH}" ./frp-panel

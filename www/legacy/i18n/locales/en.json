@@ -88,7 +88,7 @@
       "warning": "Upgrade will restart client service. Connection may drop briefly (expected).",
       "version": "Version (default latest)",
       "download_url": "Download URL (optional, highest priority)",
-      "download_url_placeholder": "e.g. https://ghfast.top/https://github.com/.../frp-panel-linux-amd64",
+      "download_url_placeholder": "e.g. https://githubdown.moyefu.cn/https://github.com/.../frp-panel-linux-amd64",
       "http_proxy": "HTTP proxy (optional)",
       "confirm": "Start upgrade"
     },

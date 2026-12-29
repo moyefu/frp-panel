@@ -33,7 +33,7 @@ func checkServiceManagerSupport(goos string, restartService bool, serviceName st
 		}
 		return fmt.Errorf("running inside %s container without a system service manager: please update the container image instead, or disable restart_service / clear service_name to replace the binary in-place", runtimeName)
 	}
-	return fmt.Errorf("no supported system service manager (systemd/openrc) detected: disable restart_service or clear service_name to replace the binary without service control")
+	return fmt.Errorf("no supported system service manager (systemd/openrc/procd/sysvinit) detected: disable restart_service or clear service_name to replace the binary without service control")
 }
 
 type StartResult struct {

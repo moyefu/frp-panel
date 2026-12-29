@@ -88,7 +88,7 @@
       "warning": "此操作無法撤消。您確定要升級該客戶端?",
       "version": "版本",
       "download_url": "下載地址",
-      "download_url_placeholder": "例如：https://ghfast.top/https://github.com/.../frp-panel-linux-amd64",
+      "download_url_placeholder": "例如：https://githubdown.moyefu.cn/https://github.com/.../frp-panel-linux-amd64",
       "http_proxy": "HTTP代理",
       "confirm": "確定升級"
     },

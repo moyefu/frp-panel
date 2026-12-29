@@ -31,6 +31,7 @@ func NewRouter(fs embed.FS, appInstance app.Application) *gin.Engine {
 
 func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 	router.POST("/auth", auth.MakeGinHandlerFunc(appInstance, auth.HandleLogin))
+	router.GET("/scripts/:name", ServeInstallScript)
 
 	api := router.Group("/api", middleware.TraceID())
 	api.POST("/v2/agent/cert", app.Wrapper(appInstance, agent.GetAgentCert))

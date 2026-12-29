@@ -18,8 +18,7 @@ import {
   GITHUB_PROXY_DIRECT,
   GITHUB_PROXY_PRESETS,
   agentDockerImage,
-  agentReleaseURL,
-  buildAgentInstallCommand,
+  buildAgentScriptCommand,
   buildAgentEnvFile,
   matchGithubProxyPreset,
   resolveAgentReleaseTag,
@@ -104,6 +103,7 @@ export function AgentConnection({
     defaultReleaseTag,
     releaseDraft
   )
+  const usesScript = settingsMethodIsScript(draft.method, installService)
   const settings: AgentDeploySettings = {
     method: "run",
     system: "linux",
@@ -111,16 +111,17 @@ export function AgentConnection({
     apiUrl,
     rpcUrl: rpcDrafts[transport] ?? defaults.rpcUrl,
     dockerImage: agentDockerImage(resolvedReleaseTag),
-    binaryUrl: agentReleaseURL(
-      draft.system ?? "linux",
-      draft.architecture ?? "amd64",
-      resolvedReleaseTag,
-      activeGithubProxy
-    ),
+    binaryUrl: "",
     binaryPath: draft.system === "windows" ? ".\\frp-panel.exe" : "./frp-panel",
     tlsRPC: defaults.tlsRPC,
     tlsSkipVerify: defaults.tlsSkipVerify,
     ...draft,
+  }
+  function settingsMethodIsScript(
+    method: AgentDeploySettings["method"] | undefined,
+    installSvc: boolean
+  ) {
+    return installSvc || method === "binary"
   }
   function change<K extends keyof Omit<AgentDeploySettings, "rpcUrl">>(
     key: K,
@@ -132,13 +133,21 @@ export function AgentConnection({
     if (value !== "grpc" && value !== "websocket") return
     setTransportDraft(value)
   }
-  const command = (
-    installService ? buildAgentInstallCommand : buildAgentDeployCommand
-  )({
-    agentId: agent.agentId,
-    secret,
-    settings,
-  })
+  const command = usesScript
+    ? buildAgentScriptCommand({
+        mode: installService ? "install" : "run",
+        agentId: agent.agentId,
+        secret,
+        settings,
+        releaseTag: resolvedReleaseTag,
+        githubProxy: activeGithubProxy,
+        customDownloadUrl: draft.binaryUrl?.trim() || undefined,
+      })
+    : buildAgentDeployCommand({
+        agentId: agent.agentId,
+        secret,
+        settings,
+      })
   const issues = command.kind === "invalid" ? command.issues : {}
   function renderTextField(
     key: "apiUrl" | "rpcUrl" | "dockerImage" | "binaryUrl" | "binaryPath"
@@ -146,7 +155,9 @@ export function AgentConnection({
     return (
       <Field data-invalid={!!issues[key]}>
         <FieldLabel className="text-ui" htmlFor={`deploy-${key}`}>
-          {t(`agent.deploy.${key}`)}
+          {key === "binaryUrl"
+            ? t("agentAccess.customDownloadUrl")
+            : t(`agent.deploy.${key}`)}
         </FieldLabel>
         <Input
           id={`deploy-${key}`}
@@ -173,10 +184,15 @@ export function AgentConnection({
             key === "dockerImage"
               ? "ghcr.io/moyefu/frp-panel:latest"
               : key === "binaryUrl"
-                ? `https://downloads.example.com/frp-panel-${settings.system}-${settings.architecture}${settings.system === "windows" ? ".exe" : ""}`
+                ? t("agentAccess.customDownloadUrlPlaceholder")
                 : undefined
           }
         />
+        {key === "binaryUrl" && !issues.binaryUrl && (
+          <FieldDescription className="text-ui">
+            {t("agentAccess.customDownloadUrlHint")}
+          </FieldDescription>
+        )}
         {key === "rpcUrl" && transport === "websocket" && !issues.rpcUrl && (
           <FieldDescription className="text-ui wrap-anywhere">
             {t("agent.deploy.webSocketEndpoint", {
@@ -321,22 +337,9 @@ export function AgentConnection({
         </ConfigurationLayout>
         <ConfigurationLayout title={t("agent.deploy.runtimeSettings")}>
           {settings.method !== "docker" && (
-            <div
-              className={
-                settings.method === "binary"
-                  ? "grid items-start gap-3 sm:grid-cols-2"
-                  : "grid gap-3"
-              }
-            >
-              {(["system", "architecture"] as const)
-                .filter(
-                  (key) => key === "system" || settings.method === "binary"
-                )
-                .map((key) => {
-                  const values =
-                    key === "system"
-                      ? ["linux", "darwin", "windows"]
-                      : ["amd64", "arm64"]
+            <div className="grid gap-3">
+              {(["system"] as const).map((key) => {
+                  const values = ["linux", "darwin", "windows"]
                   const items = values.map((value) => ({
                     value,
                     label:
@@ -358,24 +361,11 @@ export function AgentConnection({
                         items={items}
                         onValueChange={(value) => {
                           if (
-                            key === "system" &&
-                            (value === "linux" ||
-                              value === "darwin" ||
-                              value === "windows")
+                            value === "linux" ||
+                            value === "darwin" ||
+                            value === "windows"
                           )
                             change("system", value)
-                          else if (
-                            key === "architecture" &&
-                            (value === "amd64" || value === "arm64")
-                          )
-                            change("architecture", value)
-                          else return
-                          if (settings.method === "binary")
-                            setDraft((previous) => {
-                              const next = { ...previous }
-                              delete next.binaryUrl
-                              return next
-                            })
                         }}
                       >
                         <SelectTrigger aria-label={t(`agent.deploy.${key}`)}>

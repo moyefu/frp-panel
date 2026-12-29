@@ -111,11 +111,11 @@ test("resolveWorkerdInstallUrl handles empty URL with proxy, os, and arch", () =
     resolveWorkerdInstallUrl({
       customUrl: "   ",
       useGithubProxy: true,
-      githubProxy: "https://ghfast.top/",
+      githubProxy: "https://gh-proxy.com/",
       os: "linux",
       arch: "arm64",
     }),
-    `https://ghfast.top/${DEFAULT_WORKERD_LINUX_ARM64_URL}`
+    `https://gh-proxy.com/${DEFAULT_WORKERD_LINUX_ARM64_URL}`
   )
   assert.equal(
     resolveWorkerdInstallUrl({
@@ -179,7 +179,7 @@ test("resolveWorkerdInstallUrl wraps raw GitHub URL and avoids double-proxying",
     resolveWorkerdInstallUrl({
       customUrl: alreadyProxied,
       useGithubProxy: true,
-      githubProxy: "https://ghfast.top/",
+      githubProxy: "https://gh-proxy.com/",
       os: "windows",
       arch: "amd64",
     }),

@@ -23,7 +23,9 @@ import {
   GITHUB_PROXY_DIRECT,
   GITHUB_PROXY_PRESETS,
   agentDockerImage,
+  agentInstallScriptURL,
   buildAgentInstallCommand,
+  buildAgentScriptCommand,
   buildAgentEnvFile,
   agentReleaseURL,
   matchGithubProxyPreset,
@@ -791,8 +793,8 @@ test("release downloads and environment export use current Agent identity", () =
     "https://githubdown.moyefu.cn/"
   )
   assert.equal(
-    matchGithubProxyPreset("https://ghfast.top/"),
-    "https://ghfast.top/"
+    matchGithubProxyPreset("https://gh-proxy.com/"),
+    "https://gh-proxy.com/"
   )
   assert.equal(
     matchGithubProxyPreset("https://custom.example.com/"),
@@ -858,5 +860,91 @@ test("RPC defaults share IPv6, advertised WS and API override rules", () => {
       advertisedRPCURL: "ws://proxy.example/custom",
     }).rpcUrl,
     "wss://panel.example/api/v2/wsgrpc"
+  )
+})
+
+test("script command uses Master script URL and forwards mirror, version, and custom URL", () => {
+  assert.equal(
+    agentInstallScriptURL("https://panel.example.com/", false),
+    "https://panel.example.com/scripts/agent-install.sh"
+  )
+  assert.equal(
+    agentInstallScriptURL("https://panel.example.com/sub/", true),
+    "https://panel.example.com/sub/scripts/agent-install.ps1"
+  )
+
+  const linuxInstall = buildAgentScriptCommand({
+    mode: "install",
+    agentId: "node-a",
+    secret: "s'ec$ret",
+    settings: { ...settings, system: "linux" },
+    releaseTag: "v0.2.6-alpha.3",
+    githubProxy: "https://githubdown.moyefu.cn",
+  })
+  assert.equal(linuxInstall.kind, "ready")
+  if (linuxInstall.kind !== "ready") return
+  assert.ok(!linuxInstall.maskedCommand.includes("s'ec$ret"))
+  assert.match(
+    linuxInstall.command,
+    /curl -fsSL 'https:\/\/panel\.example\.com\/panel\/scripts\/agent-install\.sh' \| sh -s -- --mode 'install' --version 'v0\.2\.6-alpha\.3' --github-proxy 'https:\/\/githubdown\.moyefu\.cn\/' -- agent --id 'node-a'/
+  )
+
+  const linuxJoinInstall = buildAgentScriptCommand({
+    mode: "join-install",
+    joinToken: "join-tok-123",
+    name: "edge-1",
+    ephemeral: true,
+    settings: { ...settings, system: "linux" },
+    releaseTag: "latest",
+    githubProxy: "",
+  })
+  assert.equal(linuxJoinInstall.kind, "ready")
+  if (linuxJoinInstall.kind !== "ready") return
+  assert.ok(!linuxJoinInstall.maskedCommand.includes("join-tok-123"))
+  assert.match(linuxJoinInstall.command, /--mode 'join-install'/)
+  assert.match(linuxJoinInstall.command, /--join-token 'join-tok-123'/)
+  assert.match(linuxJoinInstall.command, /--name 'edge-1' --ephemeral/)
+  assert.doesNotMatch(linuxJoinInstall.command, /--github-proxy/)
+
+  const customUrl = buildAgentScriptCommand({
+    mode: "run",
+    agentId: "node-a",
+    secret: "sec",
+    settings: { ...settings, system: "darwin" },
+    customDownloadUrl: "https://mirror.example.com/custom-agent",
+  })
+  assert.equal(customUrl.kind, "ready")
+  if (customUrl.kind !== "ready") return
+  assert.match(
+    customUrl.command,
+    /--download-url 'https:\/\/mirror\.example\.com\/custom-agent'/
+  )
+  assert.doesNotMatch(customUrl.command, /--github-proxy|--version/)
+
+  const invalidCustom = buildAgentScriptCommand({
+    mode: "run",
+    agentId: "node-a",
+    secret: "sec",
+    settings: { ...settings, system: "linux" },
+    customDownloadUrl: "ftp://invalid.example.com/bin",
+  })
+  assert.deepEqual(invalidCustom, {
+    kind: "invalid",
+    issues: { binaryUrl: "invalid" },
+  })
+
+  const winInstall = buildAgentScriptCommand({
+    mode: "install",
+    agentId: "node-w",
+    secret: "p'ass",
+    settings: { ...settings, system: "windows" },
+    releaseTag: "v0.2.6-alpha.3",
+    githubProxy: "https://githubdown.moyefu.cn/",
+  })
+  assert.equal(winInstall.kind, "ready")
+  if (winInstall.kind !== "ready") return
+  assert.match(
+    winInstall.command,
+    /& \(\[scriptblock\]::Create\(\(Invoke-WebRequest -Uri 'https:\/\/panel\.example\.com\/panel\/scripts\/agent-install\.ps1' -UseBasicParsing\)\.Content\)\) -Mode 'install' -Version 'v0\.2\.6-alpha\.3' -GithubProxy 'https:\/\/githubdown\.moyefu\.cn\/' -- agent --id 'node-w' --secret 'p''ass'/
   )
 })

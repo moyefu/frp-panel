@@ -379,7 +379,7 @@ paths:
                   master_rpc_port: 9882
                   master_api_port: 9881
                   master_api_scheme: https
-                  github_proxy_url: https://ghfast.top/
+                  github_proxy_url: https://githubdown.moyefu.cn/
                   total_agent_count: 3
                   total_frp_client_count: 4
                   total_frp_server_count: 1

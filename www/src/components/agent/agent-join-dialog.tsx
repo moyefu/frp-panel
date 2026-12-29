@@ -14,12 +14,18 @@ import { $session, isSessionCurrent } from "@/lib/api/session"
 import { createAPIToken, signToken } from "@/lib/api/user"
 import { CreateAPITokenRequest, SignTokenRequest } from "@/lib/pb/api_auth"
 import {
-  buildAgentDeployCommand,
   buildAgentDockerJoin,
   getAgentConnectionDefaults,
 } from "@/lib/agent-deploy"
 import type { AgentDeploySettings } from "@/lib/agent-deploy"
-import { agentDockerImage } from "@/lib/agent-install"
+import {
+  GITHUB_PROXY_CUSTOM,
+  GITHUB_PROXY_DIRECT,
+  GITHUB_PROXY_PRESETS,
+  agentDockerImage,
+  buildAgentScriptCommand,
+  matchGithubProxyPreset,
+} from "@/lib/agent-install"
 import { CodeBlock } from "@/components/base/code-block"
 import { RequestError } from "@/components/base/request-error"
 import { Button } from "@/components/ui/button"
@@ -81,8 +87,9 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   )
   const [apiDraft, setApiDraft] = useState<string>()
   const [rpcDraft, setRpcDraft] = useState<string>()
-  const [pathDraft, setPathDraft] = useState<string>()
   const [dockerImageDraft, setDockerImage] = useState<string>()
+  const [installService, setInstallService] = useState(true)
+  const [proxyDraft, setProxyDraft] = useState<string>()
   const dockerImage =
     dockerImageDraft ?? agentDockerImage(platform.data?.agentReleaseTag)
   const [tokenPurpose, setTokenPurpose] = useState("")
@@ -95,6 +102,19 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   const isDocker = target === "docker"
   const isPersistent = expires === "persistent"
   const apiUrl = apiDraft ?? preference.apiUrl
+  const activeGithubProxy =
+    proxyDraft !== undefined ? proxyDraft : preference.githubProxyUrl
+  const matchedGithubProxy = matchGithubProxyPreset(activeGithubProxy)
+  const githubProxyItems = [
+    ...GITHUB_PROXY_PRESETS.map((preset) => ({
+      value: preset.url,
+      label: preset.label,
+    })),
+    { value: GITHUB_PROXY_DIRECT, label: t("agentAccess.githubProxyDirect") },
+    ...(matchedGithubProxy === GITHUB_PROXY_CUSTOM
+      ? [{ value: GITHUB_PROXY_CUSTOM, label: activeGithubProxy }]
+      : []),
+  ]
   const defaults = getAgentConnectionDefaults(apiUrl, {
     preferredRPCURL: rpcDraft ?? localPreferences.rpcUrl,
     advertisedRPCURL: platform.data?.agentRpcUrl,
@@ -108,8 +128,7 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
     architecture: "amd64",
     apiUrl,
     rpcUrl: rpcDraft ?? defaults.rpcUrl,
-    binaryPath:
-      pathDraft ?? (target === "windows" ? ".\\frp-panel.exe" : "./frp-panel"),
+    binaryPath: target === "windows" ? ".\\frp-panel.exe" : "./frp-panel",
     dockerImage,
     binaryUrl: "",
     tlsRPC: defaults.tlsRPC,
@@ -118,7 +137,14 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   // 2. 校验当前平台的输出参数，并按有效期签发对应令牌。
   const join = { joinToken: token, settings, name: nodeName.trim(), ephemeral }
   const dockerJoin = isDocker ? buildAgentDockerJoin(join) : undefined
-  const deployCommand = isDocker ? undefined : buildAgentDeployCommand(join)
+  const deployCommand = isDocker
+    ? undefined
+    : buildAgentScriptCommand({
+        ...join,
+        mode: installService ? "join-install" : "run",
+        releaseTag: platform.data?.agentReleaseTag || "latest",
+        githubProxy: activeGithubProxy,
+      })
   const outputKind = isDocker ? dockerJoin!.kind : deployCommand!.kind
   const issues = isDocker
     ? dockerJoin!.kind === "invalid"
@@ -168,17 +194,15 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   const deployFields = [
     { key: "apiUrl", label: t("agent.deploy.apiUrl"), setValue: setApiDraft },
     { key: "rpcUrl", label: t("agent.deploy.rpcUrl"), setValue: setRpcDraft },
-    isDocker
-      ? {
-          key: "dockerImage" as const,
-          label: t("agent.deploy.dockerImage"),
-          setValue: setDockerImage,
-        }
-      : {
-          key: "binaryPath" as const,
-          label: t("agent.deploy.binaryPath"),
-          setValue: setPathDraft,
-        },
+    ...(isDocker
+      ? [
+          {
+            key: "dockerImage" as const,
+            label: t("agent.deploy.dockerImage"),
+            setValue: setDockerImage,
+          },
+        ]
+      : []),
   ] as const
 
   // 3. 显示加入表单及可复制的输出。
@@ -209,7 +233,6 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
                 values[0] === "docker"
               ) {
                 setTarget(values[0])
-                setPathDraft(undefined)
               }
             }}
           >
@@ -243,6 +266,51 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
             )}
           </Field>
         ))}
+        {!isDocker && (
+          <>
+            <Field>
+              <FieldLabel className="text-ui" htmlFor="join-github-proxy">
+                {t("agentAccess.githubProxy")}
+              </FieldLabel>
+              <Select
+                value={matchedGithubProxy}
+                items={githubProxyItems}
+                onValueChange={(value) => {
+                  if (value === GITHUB_PROXY_DIRECT) setProxyDraft("")
+                  else if (value && value !== GITHUB_PROXY_CUSTOM)
+                    setProxyDraft(value)
+                }}
+              >
+                <SelectTrigger
+                  id="join-github-proxy"
+                  className="w-full"
+                  aria-label={t("agentAccess.githubProxy")}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {githubProxyItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field orientation="horizontal">
+              <Checkbox
+                id="join-install-service"
+                checked={installService}
+                onCheckedChange={setInstallService}
+              />
+              <FieldLabel className="text-ui" htmlFor="join-install-service">
+                {t("agentAccess.joinInstallService")}
+              </FieldLabel>
+            </Field>
+          </>
+        )}
         <Field>
           <FieldLabel className="text-ui">
             {t("agentAccess.expires")}

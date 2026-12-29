@@ -30,7 +30,7 @@ Master 负责存储所有节点、服务、网关、连接器、WireGuard 网络
 | `APP_COOKIE_DOMAIN` | 空 | Cookie 域名 |
 | `APP_COOKIE_SECURE` | `false` | 使用 HTTPS 访问控制台时建议开启 `true` |
 | `APP_COOKIE_HTTP_ONLY` | `true` | 禁止前端 JS 直接读取认证 Cookie |
-| `APP_GITHUB_PROXY_URL` | `https://ghfast.top/` | 下载远程组件或在线升级使用的 GitHub 代理前缀 |
+| `APP_GITHUB_PROXY_URL` | `https://githubdown.moyefu.cn/` | 下载远程组件或在线升级使用的 GitHub 代理前缀 |
 
 ## 日志统计库
 

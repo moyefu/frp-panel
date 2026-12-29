@@ -30,7 +30,7 @@ Master stores node, service, gateway, connector, WireGuard network, and Worker d
 | `APP_COOKIE_DOMAIN` | empty | Session cookie domain |
 | `APP_COOKIE_SECURE` | `false` | Set `true` when serving over HTTPS |
 | `APP_COOKIE_HTTP_ONLY` | `true` | Prevent browser JavaScript from reading the session cookie |
-| `APP_GITHUB_PROXY_URL` | `https://ghfast.top/` | GitHub proxy prefix used by upgrade and asset downloaders |
+| `APP_GITHUB_PROXY_URL` | `https://githubdown.moyefu.cn/` | GitHub proxy prefix used by upgrade and asset downloaders |
 
 ## Log and statistics database
 

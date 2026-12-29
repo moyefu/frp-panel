@@ -171,6 +171,72 @@ func detectContainerFromProbes(
 	}
 }
 
+type linuxServiceManagerProbes struct {
+	IsContainer      bool
+	PID1Name         string
+	HasSystemdRunDir bool
+	HasSystemctl     bool
+	HasRCService     bool
+	HasOpenRCRunDir  bool
+	HasOpenRCRunBin  bool
+	HasProcdBin      bool
+	HasInitctl       bool
+	HasEtcInit       bool
+	HasInitD         bool
+	HasServiceBin    bool
+	HasRCDir         bool
+	HasFrppInitD     bool
+	HasRunit         bool
+	HasS6            bool
+}
+
+func extractPID1Name(comm, cmdline string) string {
+	if c := strings.TrimSpace(comm); c != "" {
+		return c
+	}
+	first := strings.SplitN(cmdline, "\x00", 2)[0]
+	first = strings.TrimSpace(first)
+	if idx := strings.LastIndexByte(first, '/'); idx >= 0 {
+		first = first[idx+1:]
+	}
+	return strings.TrimSpace(first)
+}
+
+func isRealInitPID1(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "systemd", "init", "sysvinit", "procd", "openrc-init", "runit", "runit-init", "runsvdir", "s6-svscan":
+		return true
+	default:
+		return false
+	}
+}
+
+func detectLinuxServiceManagerFromProbes(p linuxServiceManagerProbes) (bool, string) {
+	realInit := isRealInitPID1(p.PID1Name)
+	if p.HasSystemdRunDir && p.HasSystemctl {
+		return true, "systemd"
+	}
+	if (p.HasRCService || p.HasOpenRCRunBin) && (p.HasOpenRCRunDir || !p.IsContainer || realInit) {
+		return true, "openrc"
+	}
+	if strings.EqualFold(strings.TrimSpace(p.PID1Name), "procd") || (p.HasProcdBin && p.HasInitD && !p.IsContainer) {
+		return true, "procd"
+	}
+	if p.HasInitctl && p.HasEtcInit && (!p.IsContainer || realInit) {
+		return true, "upstart"
+	}
+	if p.HasInitD && (p.HasServiceBin || p.HasRCDir || p.HasFrppInitD) && (!p.IsContainer || realInit) {
+		return true, "sysvinit"
+	}
+	if p.HasRunit && (!p.IsContainer || realInit) {
+		return true, "runit"
+	}
+	if p.HasS6 && (!p.IsContainer || realInit) {
+		return true, "s6"
+	}
+	return false, ""
+}
+
 var linuxDistroDisplayNames = map[string]string{
 	"ubuntu":      "Ubuntu",
 	"kali":        "Kali",
@@ -184,6 +250,11 @@ var linuxDistroDisplayNames = map[string]string{
 	"arch":        "Arch",
 	"manjaro":     "Manjaro",
 	"openwrt":     "OpenWrt",
+	"istoreos":    "iStoreOS",
+	"immortalwrt": "ImmortalWrt",
+	"lede":        "LEDE",
+	"armbian":     "Armbian",
+	"synology":    "Synology DSM",
 	"nixos":       "NixOS",
 	"anolis":      "Anolis",
 	"opencloudos": "OpenCloudOS",

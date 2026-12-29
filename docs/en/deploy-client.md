@@ -32,11 +32,11 @@ Before deploying the Client, ensure the corresponding Server’s configuration i
      --rpc-url grpc://frpp-rpc.example.com:9001
    ```
 
-3. If you’re in mainland China, you may want to use a GitHub proxy. For example, with `ghfast`:
+3. If you’re in mainland China, you may want to use a GitHub proxy. For example, with `githubdown.moyefu.cn`:
 
    ```bash
-   curl -fSL https://ghfast.top/https://raw.githubusercontent.com/VaalaCat/frp-panel/main/install.sh \
-     | bash -s -- --github-proxy https://ghfast.top/ client -s abc -i user.c.client1 \
+   curl -fSL https://githubdown.moyefu.cn/https://raw.githubusercontent.com/VaalaCat/frp-panel/main/install.sh \
+     | bash -s -- --github-proxy https://githubdown.moyefu.cn/ client -s abc -i user.c.client1 \
      --api-url http://frpp.example.com:9000 \
      --rpc-url grpc://frpp-rpc.example.com:9001
    ```
@@ -44,8 +44,8 @@ Before deploying the Client, ensure the corresponding Server’s configuration i
 4. If you use a reverse-proxy with TLS (443 → Master 9000/API), adjust the command:
 
    ```bash
-   curl -fSL https://ghfast.top/https://raw.githubusercontent.com/VaalaCat/frp-panel/main/install.sh \
-     | bash -s -- --github-proxy https://ghfast.top/ client -s abc -i user.c.client1 \
+   curl -fSL https://githubdown.moyefu.cn/https://raw.githubusercontent.com/VaalaCat/frp-panel/main/install.sh \
+     | bash -s -- --github-proxy https://githubdown.moyefu.cn/ client -s abc -i user.c.client1 \
      --api-url https://frpp.example.com:443 \
      --rpc-url wss://frpp.example.com:443
    ```

@@ -34,6 +34,15 @@ export function getAgentConnectionStatus(
   }
 }
 
+export function sortAgentsOnlineFirst(agents: readonly AgentInfo[]): AgentInfo[] {
+  const rank = (agent: AgentInfo) => {
+    if (agent.connection?.online) return 0
+    if (agent.connection && agent.lastSeenAtMs !== 0n) return 1
+    return 2
+  }
+  return [...agents].sort((a, b) => rank(a) - rank(b))
+}
+
 export function formatAgentLastSeen(
   agent: AgentInfo,
   language: Locale,

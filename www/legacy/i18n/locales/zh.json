@@ -88,7 +88,7 @@
       "warning": "升级会重启客户端服务，可能导致连接短暂断开（属于正常现象）。",
       "version": "版本（默认 latest）",
       "download_url": "下载地址（可选，优先级最高）",
-      "download_url_placeholder": "例如：https://ghfast.top/https://github.com/.../frp-panel-linux-amd64",
+      "download_url_placeholder": "例如：https://githubdown.moyefu.cn/https://github.com/.../frp-panel-linux-amd64",
       "http_proxy": "HTTP 代理（可选）",
       "confirm": "开始升级"
     },

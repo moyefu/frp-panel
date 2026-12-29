@@ -27,6 +27,7 @@ import { updateOverflowTitle } from "@/lib/utils"
 export type EntityOption = {
   id: string
   label: string
+  leading?: ReactNode
   description?: string
   disabled?: boolean
 }
@@ -225,6 +226,7 @@ export function EntityCombobox(
                 disabled={known.get(value)?.disabled}
                 className="min-h-8 min-w-0"
               >
+                {known.get(value)?.leading}
                 <span className="min-w-0 wrap-anywhere">
                   {known.get(value)?.label ?? value}
                 </span>

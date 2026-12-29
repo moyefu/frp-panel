@@ -45,7 +45,7 @@ else
         prefix="$custom_proxy"
         echo "检测到您的网络无法连接到 Google，使用用户提供的镜像下载: $prefix"
     else
-        prefix="https://ghfast.top/"
+        prefix="https://githubdown.moyefu.cn/"
         echo "检测到您的网络无法连接到 Google，使用默认镜像下载: $prefix"
     fi
 fi

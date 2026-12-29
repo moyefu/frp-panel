@@ -1,4 +1,4 @@
-# Download latest release from github
+﻿# Download latest release from github
 if($PSVersionTable.PSVersion.Major -lt 5){
     Write-Host "Require PS >= 5,your PSVersion:"$PSVersionTable.PSVersion.Major -BackgroundColor DarkGreen -ForegroundColor White
     exit
@@ -33,7 +33,7 @@ Write-Host "Check network connection to google" -BackgroundColor DarkGreen -Fore
 
 $networkAvailable = Test-Connection -ComputerName google.com -Count 1 -ErrorAction SilentlyContinue
 if([string]::IsNullOrEmpty($networkAvailable)){
-    $download = "https://ghfast.top/https://github.com/$clientrepo/releases/download/$version/$file"
+    $download = "https://githubdown.moyefu.cn/https://github.com/$clientrepo/releases/download/$version/$file"
     Write-Host "Location:CN,use mirror address" -BackgroundColor DarkRed -ForegroundColor Green
 }else{
     $download = "https://github.com/$clientrepo/releases/download/$version/$file"

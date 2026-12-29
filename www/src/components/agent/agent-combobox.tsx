@@ -4,10 +4,14 @@ import { Link, useLocation } from "react-router"
 import { useTranslation } from "react-i18next"
 import { EntityCombobox } from "@/components/base/entity-combobox"
 import type { EntitySelection } from "@/components/base/entity-combobox"
+import { StatusBadge } from "@/components/base/status-badge"
 import { listAgents } from "@/lib/api/agent"
 import { ListAgentsRequest } from "@/lib/pb/api_agent"
 import { agentNameOptions } from "@/lib/query/agent"
-import { getAgentConnectionStatus } from "@/lib/agent-connection"
+import {
+  getAgentConnectionStatus,
+  sortAgentsOnlineFirst,
+} from "@/lib/agent-connection"
 
 export function AgentCombobox({
   agentIds,
@@ -41,29 +45,41 @@ export function AgentCombobox({
         ListAgentsRequest.create({
           keyword,
           page: pageParam,
-          pageSize: 20,
+          pageSize: 50,
           includeHidden: false,
         }),
         { signal }
       ),
     getNextPageParam: (last, _pages, page) =>
-      BigInt(page * 20) < last.total ? page + 1 : undefined,
+      BigInt(page * 50) < last.total ? page + 1 : undefined,
     enabled: open && !props.disabled && !agentIds,
     gcTime: 0,
   })
-  const options = (search.data?.pages.flatMap((page) => page.agents) ?? []).map(
-    (agent) => ({
+  const options = sortAgentsOnlineFirst(
+    search.data?.pages.flatMap((page) => page.agents) ?? []
+  ).map((agent) => {
+    const status = getAgentConnectionStatus(agent)
+    return {
       id: agent.agentId,
       disabled:
         onlineOnly &&
         (!agent.connection?.online || !agent.connection.sessionId),
+      leading: (
+        <StatusBadge
+          tone={status.tone}
+          confirmed={status.confirmed}
+          className="shrink-0 text-(--status-color)!"
+        >
+          {t(status.labelKey)}
+        </StatusBadge>
+      ),
       label: agent.name,
       description:
         agent.connection?.online && agent.connection.programVersion
-          ? `${t(getAgentConnectionStatus(agent).labelKey)} · ${agent.connection.programVersion}`
-          : t(getAgentConnectionStatus(agent).labelKey),
-    })
-  )
+          ? agent.connection.programVersion
+          : undefined,
+    }
+  })
   const records = useQueries({
     queries: (agentIds ?? selected).map((id) => ({
       ...agentNameOptions(id),

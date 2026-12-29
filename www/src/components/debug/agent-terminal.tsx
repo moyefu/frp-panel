@@ -1,4 +1,9 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react"
+import {
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type RefObject,
+} from "react"
 import { useStore } from "@nanostores/react"
 import { useTranslation } from "react-i18next"
 import {
@@ -90,7 +95,13 @@ function TerminalKeys({ session }: { session: AgentTerminalSession }) {
   )
 }
 
-function TerminalThemeMenu({ session }: { session: AgentTerminalSession }) {
+function TerminalThemeMenu({
+  session,
+  terminalHost,
+}: {
+  session: AgentTerminalSession
+  terminalHost: RefObject<HTMLDivElement | null>
+}) {
   const { t } = useTranslation()
   const terminalPrefs = useStore($terminalAppearance)
   const appearancePrefs = useStore($appearance)
@@ -100,7 +111,20 @@ function TerminalThemeMenu({ session }: { session: AgentTerminalSession }) {
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches)
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      modal={false}
+      onOpenChange={(open, details) => {
+        if (
+          !open &&
+          details.reason === "outside-press" &&
+          details.event instanceof Event &&
+          details.event.target instanceof Node &&
+          terminalHost.current?.contains(details.event.target)
+        ) {
+          requestAnimationFrame(() => session.terminal.focus())
+        }
+      }}
+    >
       <DropdownMenuTrigger
         render={
           <Button
@@ -113,7 +137,11 @@ function TerminalThemeMenu({ session }: { session: AgentTerminalSession }) {
       >
         <PaletteIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-44 text-ui">
+      <DropdownMenuContent
+        align="end"
+        finalFocus={(closeType) => closeType === "keyboard"}
+        className="w-auto min-w-44 text-ui"
+      >
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t("appearance.terminal.theme")}</DropdownMenuLabel>
           <DropdownMenuRadioGroup
@@ -124,7 +152,6 @@ function TerminalThemeMenu({ session }: { session: AgentTerminalSession }) {
                   ...terminalPrefs,
                   theme: value as TerminalThemeId,
                 })
-                session.terminal.focus()
               }
             }}
           >
@@ -171,7 +198,7 @@ export function AgentTerminal({
         connection={snapshot.connection}
         actions={
           <>
-            <TerminalThemeMenu session={session} />
+            <TerminalThemeMenu session={session} terminalHost={host} />
             <DebugPanelAction
               label={t("debug.clear")}
               onClick={() => session.terminal.clear()}

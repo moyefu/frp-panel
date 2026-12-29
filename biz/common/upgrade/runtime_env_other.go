@@ -3,6 +3,7 @@
 package upgrade
 
 import (
+	"os"
 	"os/exec"
 	"runtime"
 
@@ -18,6 +19,9 @@ func detectPlatformRuntimeEnv(env *RuntimeEnv) {
 			env.OSName, env.OSVersion, env.OSPretty = formatDarwinOS("")
 		}
 		if _, err := exec.LookPath("launchctl"); err == nil {
+			env.HasServiceManager = true
+			env.ServiceManager = "launchd"
+		} else if info, err := os.Stat("/bin/launchctl"); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
 			env.HasServiceManager = true
 			env.ServiceManager = "launchd"
 		}

@@ -80,6 +80,8 @@ func TestCheckServiceManagerSupport(t *testing.T) {
 	dockerNoSvc := RuntimeEnv{OS: "linux", IsContainer: true, ContainerRuntime: "docker", HasServiceManager: false}
 	hostNoSvc := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: false}
 	hostSystemd := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: true, ServiceManager: "systemd"}
+	hostProcd := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: true, ServiceManager: "procd"}
+	hostSysV := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: true, ServiceManager: "sysvinit"}
 
 	err := checkServiceManagerSupport("linux", true, "frpp-agent-v02", dockerNoSvc)
 	require.Error(t, err)
@@ -92,7 +94,111 @@ func TestCheckServiceManagerSupport(t *testing.T) {
 	require.NoError(t, checkServiceManagerSupport("linux", false, "frpp-agent-v02", dockerNoSvc))
 	require.NoError(t, checkServiceManagerSupport("linux", true, "", dockerNoSvc))
 	require.NoError(t, checkServiceManagerSupport("linux", true, "frpp-agent-v02", hostSystemd))
+	require.NoError(t, checkServiceManagerSupport("linux", true, "frpp-agent-v02", hostProcd))
+	require.NoError(t, checkServiceManagerSupport("linux", true, "frpp-agent-v02", hostSysV))
 	require.NoError(t, checkServiceManagerSupport("windows", true, "frpp-agent-v02", hostNoSvc))
+}
+
+func TestExtractPID1Name(t *testing.T) {
+	require.Equal(t, "procd", extractPID1Name("procd\n", "/sbin/procd\x00"))
+	require.Equal(t, "procd", extractPID1Name("", "/sbin/procd\x00"))
+	require.Equal(t, "systemd", extractPID1Name("", "/lib/systemd/systemd\x00--system\x00"))
+	require.Equal(t, "", extractPID1Name("", ""))
+}
+
+func TestDetectLinuxServiceManagerFromProbes(t *testing.T) {
+	cases := []struct {
+		name    string
+		probes  linuxServiceManagerProbes
+		wantHas bool
+		wantMgr string
+	}{
+		{
+			name:    "systemd_host",
+			probes:  linuxServiceManagerProbes{HasSystemdRunDir: true, HasSystemctl: true, PID1Name: "systemd"},
+			wantHas: true,
+			wantMgr: "systemd",
+		},
+		{
+			name:    "systemd_lxc_container",
+			probes:  linuxServiceManagerProbes{IsContainer: true, HasSystemdRunDir: true, HasSystemctl: true, PID1Name: "systemd"},
+			wantHas: true,
+			wantMgr: "systemd",
+		},
+		{
+			name:    "openrc_host",
+			probes:  linuxServiceManagerProbes{HasRCService: true, HasOpenRCRunDir: true, PID1Name: "init"},
+			wantHas: true,
+			wantMgr: "openrc",
+		},
+		{
+			name:    "openrc_unused_in_docker",
+			probes:  linuxServiceManagerProbes{IsContainer: true, HasRCService: true, HasOpenRCRunDir: false, PID1Name: "frp-panel"},
+			wantHas: false,
+			wantMgr: "",
+		},
+		{
+			name:    "procd_istoreos_openwrt",
+			probes:  linuxServiceManagerProbes{PID1Name: "procd", HasProcdBin: true, HasInitD: true, HasServiceBin: true, HasRCDir: true, HasFrppInitD: true},
+			wantHas: true,
+			wantMgr: "procd",
+		},
+		{
+			name:    "procd_bin_fallback_host",
+			probes:  linuxServiceManagerProbes{HasProcdBin: true, HasInitD: true},
+			wantHas: true,
+			wantMgr: "procd",
+		},
+		{
+			name:    "upstart_host",
+			probes:  linuxServiceManagerProbes{HasInitctl: true, HasEtcInit: true, PID1Name: "init"},
+			wantHas: true,
+			wantMgr: "upstart",
+		},
+		{
+			name:    "sysvinit_host",
+			probes:  linuxServiceManagerProbes{HasInitD: true, HasServiceBin: true, PID1Name: "init"},
+			wantHas: true,
+			wantMgr: "sysvinit",
+		},
+		{
+			name:    "docker_with_initd_and_service_not_misdetected",
+			probes:  linuxServiceManagerProbes{IsContainer: true, PID1Name: "frp-panel", HasInitD: true, HasServiceBin: true},
+			wantHas: false,
+			wantMgr: "",
+		},
+		{
+			name:    "docker_with_tini_not_misdetected",
+			probes:  linuxServiceManagerProbes{IsContainer: true, PID1Name: "tini", HasInitD: true, HasServiceBin: true, HasRCDir: true},
+			wantHas: false,
+			wantMgr: "",
+		},
+		{
+			name:    "runit_host",
+			probes:  linuxServiceManagerProbes{HasRunit: true, PID1Name: "runit"},
+			wantHas: true,
+			wantMgr: "runit",
+		},
+		{
+			name:    "s6_host",
+			probes:  linuxServiceManagerProbes{HasS6: true, PID1Name: "s6-svscan"},
+			wantHas: true,
+			wantMgr: "s6",
+		},
+		{
+			name:    "plain_host_no_manager",
+			probes:  linuxServiceManagerProbes{PID1Name: "sh"},
+			wantHas: false,
+			wantMgr: "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotHas, gotMgr := detectLinuxServiceManagerFromProbes(tc.probes)
+			require.Equal(t, tc.wantHas, gotHas)
+			require.Equal(t, tc.wantMgr, gotMgr)
+		})
+	}
 }
 
 func TestTrackerRuntimeEnv(t *testing.T) {
@@ -126,6 +232,7 @@ func TestFormatLinuxOS(t *testing.T) {
 		{"rocky", "ID=\"rocky\"\nNAME=\"Rocky Linux\"\nVERSION_ID=\"9.4\"\n", "", "", "Rocky", "9.4", "Rocky 9.4"},
 		{"opensuse", "ID=\"opensuse-leap\"\nNAME=\"openSUSE Leap\"\nVERSION_ID=\"15.6\"\n", "", "", "openSUSE", "15.6", "openSUSE 15.6"},
 		{"arch_rolling", "ID=arch\nNAME=\"Arch Linux\"\n", "", "", "Arch", "", "Arch"},
+		{"istoreos", "ID=\"istoreos\"\nNAME=\"iStoreOS\"\nVERSION_ID=\"24.10.0-rc4\"\n", "", "", "iStoreOS", "24.10.0-rc4", "iStoreOS 24.10.0-rc4"},
 		{"custom_name", "ID=customos\nNAME=\"Custom GNU/Linux\"\nVERSION_ID=\"2.0\"\n", "", "", "Custom", "2.0", "Custom 2.0"},
 		{"fallback", "", "ubuntu", "24.04", "Ubuntu", "24.04", "Ubuntu 24.04"},
 		{"empty", "", "", "", "Linux", "", "Linux"},

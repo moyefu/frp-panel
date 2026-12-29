@@ -9,7 +9,6 @@ import (
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
-	"github.com/VaalaCat/frp-panel/services/dao"
 	"github.com/VaalaCat/frp-panel/utils/logger"
 	"github.com/google/uuid"
 	"github.com/sourcegraph/conc"
@@ -273,10 +272,16 @@ func handleAgentNotification(ctx context.Context, instance app.Application, conn
 	return nil
 }
 
+// UpdateAgentLastSeenAtHook persists agent heartbeat timestamps on Master
+// without coupling agent-only binaries to services/dao.
+var UpdateAgentLastSeenAtHook func(ctx context.Context, instance app.Application, agentID string, seen time.Time) error
+
 func handleAgentPing(ctx context.Context, instance app.Application, connector *defs.Connector, message *pb.AgentMessage) error {
 	seen := time.Now()
-	if err := dao.NewMutation(app.NewContext(ctx, instance)).UpdateAgentLastSeenAt(connector.AgentID, seen); err != nil {
-		return err
+	if UpdateAgentLastSeenAtHook != nil {
+		if err := UpdateAgentLastSeenAtHook(ctx, instance, connector.AgentID, seen); err != nil {
+			return err
+		}
 	}
 	connector.UpdateLastSeenAt(seen)
 	return connector.Send(ctx, &pb.MasterMessage{AgentId: connector.AgentID, SessionId: connector.SessionID,

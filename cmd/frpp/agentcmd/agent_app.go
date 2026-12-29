@@ -1,4 +1,4 @@
-package shared
+package agentcmd
 
 import (
 	"context"
@@ -11,11 +11,11 @@ import (
 )
 
 // newAgentApp 使用准备完成的配置组装独立 Application，生命周期由调用方拥有。
-func newAgentApp(cfg conf.Config, options ...fx.Option) *fx.App {
+func NewAgentApp(cfg conf.Config, options ...fx.Option) *fx.App {
 	opts := []fx.Option{
-		fx.StartTimeout(defs.AppStartTimeout), applicationMod, agentMod,
+		fx.StartTimeout(defs.AppStartTimeout), ApplicationMod, AgentMod,
 		fx.Supply(cfg, fx.Annotate(cfg, fx.ResultTags(`name:"originConfig"`))),
-		fx.Invoke(runAgent),
+		fx.Invoke(RunAgent),
 	}
 	if !cfg.IsDebug {
 		opts = append(opts, fx.NopLogger)
@@ -41,11 +41,11 @@ func (p *applicationProcess) Stop(service.Service) error {
 }
 
 // runAgentProcess 消费入口的取消信号；系统服务则由原生服务管理器驱动 Start/Stop。
-func runAgentProcess(ctx context.Context, cfg conf.Config, args []string) error {
-	return runApplicationProcess(ctx, newAgentApp(cfg, fx.Invoke(runProfiler)), defs.AgentServiceName, args)
+func RunAgentProcess(ctx context.Context, cfg conf.Config, args []string) error {
+	return RunApplicationProcess(ctx, NewAgentApp(cfg, fx.Invoke(RunProfiler)), defs.AgentServiceName, args)
 }
 
-func runApplicationProcess(ctx context.Context, application *fx.App, serviceName string, args []string) error {
+func RunApplicationProcess(ctx context.Context, application *fx.App, serviceName string, args []string) error {
 	program := &applicationProcess{ctx: ctx, application: application}
 	if err := program.application.Err(); err != nil {
 		return err

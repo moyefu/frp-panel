@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/VaalaCat/frp-panel/cmd/frpp/shared"
+	"github.com/VaalaCat/frp-panel/cmd/frpp/agentcmd"
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/utils/logger"
 	"github.com/fatedier/golib/crypto"
@@ -16,9 +16,9 @@ func main() {
 	logger.InitLogger()
 	cobra.MousetrapHelpText = ""
 
-	rootCmd := shared.BuildAgentCommand()
+	rootCmd := agentcmd.BuildAgentCommand()
 
-	shared.SetAgentCommandIfNonePresent(rootCmd)
+	agentcmd.SetAgentCommandIfNonePresent(rootCmd)
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
 	}

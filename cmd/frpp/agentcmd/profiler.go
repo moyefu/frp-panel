@@ -1,4 +1,4 @@
-package shared
+package agentcmd
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	"go.uber.org/fx"
 )
 
-func runProfiler(param struct {
+func RunProfiler(param struct {
 	fx.In
 
 	Lc  fx.Lifecycle

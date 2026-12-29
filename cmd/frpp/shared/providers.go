@@ -2,7 +2,6 @@ package shared
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"database/sql"
 	"errors"
@@ -10,12 +9,9 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"sync"
 	"time"
 
-	bizcommon "github.com/VaalaCat/frp-panel/biz/common"
 	masterwg "github.com/VaalaCat/frp-panel/biz/master/wg"
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/defs"
@@ -28,7 +24,6 @@ import (
 	"github.com/VaalaCat/frp-panel/services/master"
 	"github.com/VaalaCat/frp-panel/services/mux"
 	"github.com/VaalaCat/frp-panel/services/rbac"
-	"github.com/VaalaCat/frp-panel/services/watcher"
 	"github.com/VaalaCat/frp-panel/services/wg"
 	"github.com/VaalaCat/frp-panel/services/workerd"
 	"github.com/VaalaCat/frp-panel/utils"
@@ -47,69 +42,6 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
-type Finish struct {
-	fx.Out
-
-	Context context.Context
-}
-
-// NewLogHookManager 配置节点历史日志，目录不可用时保留实时日志。
-func NewLogHookManager(param struct {
-	fx.In
-	Cfg conf.Config `name:"originConfig"`
-}) (app.StreamLogHookMgr, error) {
-	// 1. 为节点选择平台目录，并按身份隔离日志。
-	cfg := param.Cfg
-	if cfg.Agent.ID == "" {
-		return bizcommon.NewHookMgr(logger.Instance()), nil
-	}
-	dir := cfg.Logger.HistoryDir
-	if dir == "" {
-		dir = defaultAgentLogDirectory()
-	}
-	identity := sha256.Sum256([]byte(cfg.Agent.APIURL + "\x00" + cfg.Agent.ID))
-	dir = filepath.Join(dir, fmt.Sprintf("%x", identity[:16]))
-
-	// 2. 目录由 OpenHistory 在节点注册后创建。
-	log := logger.Instance()
-	capacity := cfg.Logger.HistoryMaxMB
-	if capacity == 0 {
-		capacity = 64
-	}
-	if capacity < 1 || capacity > 1048576 {
-		log.Warn("LOGGER_HISTORY_MAX_MB must be between 1 and 1048576; using live logs only")
-		return bizcommon.NewHookMgr(log), nil
-	}
-	return bizcommon.NewHookMgrWithHistory(log, dir, capacity<<20), nil
-}
-
-func defaultAgentLogDirectory() string {
-	switch runtime.GOOS {
-	case "linux":
-		if os.Geteuid() == 0 {
-			return "/var/log/frpp-v02"
-		}
-		if state := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(state) {
-			return filepath.Join(state, "frpp-v02", "logs")
-		}
-		if home := os.Getenv("HOME"); home != "" {
-			return filepath.Join(home, ".local", "state", "frpp-v02", "logs")
-		}
-	case "darwin":
-		if os.Geteuid() == 0 {
-			return "/Library/Logs/frpp-v02"
-		}
-		if home := os.Getenv("HOME"); home != "" {
-			return filepath.Join(home, "Library", "Logs", "frpp-v02")
-		}
-	case "windows":
-		if data := os.Getenv("ProgramData"); data != "" {
-			return filepath.Join(data, "frpp-v02", "logs")
-		}
-	}
-	return filepath.Join(os.TempDir(), "frpp-v02", "logs")
-}
-
 // NewGeoIPResolver 加载 Master 的 GeoIP 库，并在应用停止时结束后台下载。
 func NewGeoIPResolver(lc fx.Lifecycle, cfg conf.Config) app.GeoIPResolver {
 	// 1. 加载 GeoIP 库并启动可选的后台下载。
@@ -124,49 +56,29 @@ func NewGeoIPResolver(lc fx.Lifecycle, cfg conf.Config) app.GeoIPResolver {
 	return resolver
 }
 
-func NewBaseApp(param struct {
+type decorateMasterAppParam struct {
 	fx.In
 
-	Cfg         conf.Config            `name:"originConfig"`
-	Connections app.ControlConnections `optional:"true"`
-	GeoIP       app.GeoIPResolver      `optional:"true"`
-	HookMgr     app.StreamLogHookMgr
+	AppInstance app.Application
+	Connections app.ControlConnections
+	GeoIP       app.GeoIPResolver
 	PtyMgr      app.ShellPTYMgr
 	TunnelMgr   app.TunnelMgr
-}) app.Application {
-	appInstance := app.NewApp()
-	appInstance.SetConfig(param.Cfg)
+}
+
+func decorateMasterApp(param decorateMasterAppParam) app.Application {
+	appInstance := param.AppInstance
 	appInstance.SetControlConnections(param.Connections)
 	appInstance.SetGeoIPResolver(param.GeoIP)
+	appInstance.SetShellPTYMgr(param.PtyMgr)
+	appInstance.SetTunnelMgr(param.TunnelMgr)
 	if param.Connections != nil {
 		appInstance.SetAgentMetricsCache(master.NewAgentMetricsCache(param.Connections))
 		appInstance.SetFRPClientRuntimeCache(frpc.NewFRPClientRuntimeCache(param.Connections))
 		appInstance.SetFRPServerRuntimeCache(frps.NewFRPServerRuntimeCache(param.Connections))
 		appInstance.SetWorkerRuntimeCache(workerd.NewWorkerRuntimeCache(param.Connections))
 	}
-	appInstance.SetStreamLogHookMgr(param.HookMgr)
-	appInstance.SetShellPTYMgr(param.PtyMgr)
-	appInstance.SetTunnelMgr(param.TunnelMgr)
-	appInstance.SetAgentRecvMap(&sync.Map{})
-	appInstance.SetNetworkTopologyCache(wg.NewNetworkTopologyCache())
-	appInstance.SetRouteStateCache(wg.NewRouteStateCache())
 	return appInstance
-}
-
-func NewContext(appInstance app.Application) *app.Context {
-	return app.NewContext(context.Background(), appInstance)
-}
-
-func NewAndFinishNormalContext(param struct {
-	fx.In
-
-	Ctx *app.Context
-	Cfg conf.Config
-}) Finish {
-
-	return Finish{
-		Context: param.Ctx,
-	}
 }
 
 // NewDBManager 解析两个数据库目标、开池、迁移，并注册 Master 的路由事件回调。
@@ -332,34 +244,8 @@ func NewHTTPMux(param struct {
 	return mux.NewMux(param.MasterService.GetServer(), param.Router, param.LisOpt.ApiLis, nil)
 }
 
-func NewWatcher() watcher.Client {
-	return watcher.NewClient()
-}
-
 func NewWSListener(ctx *app.Context, cfg conf.Config) *wsgrpc.WSListener {
 	return wsgrpc.NewWSListener("ws-listener", "wsgrpc", 100)
-}
-
-const splitter = "\n--------------------------------------------\n"
-
-func NewConfigPrinter(param struct {
-	fx.In
-
-	Ctx    *app.Context
-	Config conf.Config
-}) {
-	var (
-		ctx    = param.Ctx
-		config = param.Config
-	)
-	if config.DB.DSN != "" {
-		config.DB.DSN = "[redacted]"
-	}
-	if config.DB.LogDBDSN != "" {
-		config.DB.LogDBDSN = "[redacted]"
-	}
-	logger.Logger(ctx).Infof("%srunning config is: %s%s", splitter, config.PrintStr(), splitter)
-	logger.Logger(ctx).Infof("%scurrent version: \n%s%s", splitter, conf.GetVersion().String(), splitter)
 }
 
 func NewPermissionManager(param struct {
@@ -386,38 +272,4 @@ func NewEnforcer(param struct {
 	}
 	param.AppInstance.SetEnforcer(e)
 	return e
-}
-
-func NewWorkersManager(lx fx.Lifecycle, mgr app.WorkerExecManager, appInstance app.Application) app.WorkersManager {
-
-	workerMgr := workerd.NewWorkersManager()
-	appInstance.SetWorkersManager(workerMgr)
-
-	lx.Append(fx.Hook{
-		OnStop: func(ctx context.Context) error {
-			workerMgr.StopAllWorkers(app.NewContext(ctx, appInstance))
-			logger.Logger(ctx).Info("stop all workers")
-			return nil
-		},
-	})
-
-	return workerMgr
-}
-
-func NewWorkerExecManager(cfg conf.Config, appInstance app.Application) (app.WorkerExecManager, error) {
-
-	workerdBinaryPath := cfg.Agent.Worker.WorkerdBinaryPath
-	workerdWorkDir := cfg.Agent.Worker.WorkerdWorkDir
-
-	if err := os.MkdirAll(workerdWorkDir, os.ModePerm); err != nil {
-		return nil, fmt.Errorf("create worker directory: %w", err)
-	}
-
-	mgr := workerd.NewExecManager(workerdBinaryPath, nil)
-	appInstance.SetWorkerExecManager(mgr)
-	return mgr, nil
-}
-
-func NewWireGuardManager(appInstance app.Application) app.WireGuardManager {
-	return wg.NewWireGuardManager(appInstance)
 }

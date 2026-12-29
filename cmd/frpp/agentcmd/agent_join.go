@@ -1,4 +1,4 @@
-package shared
+package agentcmd
 
 import (
 	"context"
@@ -14,8 +14,8 @@ import (
 	"github.com/VaalaCat/frp-panel/services/rpc"
 )
 
-// agentState 只持久化本部署的连接身份，加入 token 不进入文件。
-type agentState struct {
+// AgentState 只持久化本部署的连接身份，加入 token 不进入文件。
+type AgentState struct {
 	ID                    string `json:"agent_id"`
 	Secret                string `json:"secret"`
 	APIURL                string `json:"api_url"`
@@ -44,7 +44,7 @@ func agentStatePath(args CommonArgs, lookup func(string) (string, bool)) (string
 	return filepath.Join(dir, "frpp", "agent.json"), nil
 }
 
-func readAgentState(path string) (*agentState, error) {
+func readAgentState(path string) (*AgentState, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -52,7 +52,7 @@ func readAgentState(path string) (*agentState, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read agent state: %w", err)
 	}
-	var saved agentState
+	var saved AgentState
 	if json.Unmarshal(raw, &saved) != nil || saved.TLSRPC == nil || saved.TLSInsecureSkipVerify == nil {
 		return nil, errors.New("invalid agent state file")
 	}
@@ -93,7 +93,7 @@ func joinAgent(ctx context.Context, cfg conf.Config, path, token string) (conf.C
 	}
 	// 3. 将身份写入文件并原子发布。
 	cfg.Agent.ID, cfg.Agent.Secret = created.GetAgent().GetAgentId(), created.GetSecret()
-	saved := agentState{ID: cfg.Agent.ID, Secret: cfg.Agent.Secret, APIURL: cfg.Agent.APIURL, RPCURL: cfg.Agent.RPCURL,
+	saved := AgentState{ID: cfg.Agent.ID, Secret: cfg.Agent.Secret, APIURL: cfg.Agent.APIURL, RPCURL: cfg.Agent.RPCURL,
 		TLSRPC: &cfg.Agent.TLSRPC, TLSInsecureSkipVerify: &cfg.Agent.TLSInsecureSkipVerify}
 	if err = json.NewEncoder(temporary).Encode(saved); err == nil {
 		err = temporary.Sync()

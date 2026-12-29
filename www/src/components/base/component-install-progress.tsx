@@ -54,11 +54,20 @@ export function ComponentInstallProgressCard({
       : pending && (!progress || !isActiveInstallProgress(progress))
         ? 0
         : (progress?.percent ?? 0)
+  const clampedPercent = Math.max(0, Math.min(100, percent))
+  const hasKnownDownloadTotal =
+    effectivePhase === "downloading" &&
+    progress?.total_bytes !== undefined &&
+    progress.total_bytes > 0
   const determinate =
     effectivePhase === "succeeded" ||
     effectivePhase === "failed" ||
-    percent > 0
-  const showPercent = effectivePhase === "succeeded" || percent >= 0
+    hasKnownDownloadTotal ||
+    clampedPercent > 0
+  const showPercent =
+    effectivePhase === "succeeded" ||
+    hasKnownDownloadTotal ||
+    clampedPercent > 0
 
   const badgeClass =
     effectivePhase === "succeeded"
@@ -89,26 +98,24 @@ export function ComponentInstallProgressCard({
         </div>
         {showPercent && (
           <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
-            {`${Math.max(0, Math.min(100, percent))}%`}
+            {`${clampedPercent}%`}
           </span>
         )}
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className={`h-full rounded-full transition-[width] duration-300 ${
-            effectivePhase === "succeeded"
-              ? "bg-emerald-500"
-              : effectivePhase === "failed"
-                ? "bg-destructive"
-                : determinate
-                  ? "bg-primary"
-                  : "w-1/3 animate-pulse bg-primary"
-          }`}
-          style={
+          className={`h-full rounded-full ${
             determinate
-              ? { width: `${Math.max(0, Math.min(100, percent))}%` }
-              : undefined
-          }
+              ? `transition-[width] duration-300 ${
+                  effectivePhase === "succeeded"
+                    ? "bg-emerald-500"
+                    : effectivePhase === "failed"
+                      ? "bg-destructive"
+                      : "bg-primary"
+                }`
+              : "progress-indeterminate-bar bg-primary"
+          }`}
+          style={determinate ? { width: `${clampedPercent}%` } : undefined}
         />
       </div>
       {effectivePhase === "downloading" && progress && (

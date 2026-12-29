@@ -1,4 +1,4 @@
-package shared
+package agentcmd
 
 import (
 	"context"
@@ -12,6 +12,21 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
 )
+
+type agentTestLifecycle struct{ hook fx.Hook }
+
+func (l *agentTestLifecycle) Append(h fx.Hook) { l.hook = h }
+
+func TestUpgradeShortVersionFlagDoesNotConflictWithRoot(t *testing.T) {
+	root := BuildAgentCommand()
+	cmd, args, err := root.Find([]string{"upgrade", "-v", "v0.2.6"})
+	require.NoError(t, err)
+	require.Equal(t, "upgrade", cmd.Name())
+	require.NoError(t, cmd.Flags().Parse(args))
+	ver, err := cmd.Flags().GetString("version")
+	require.NoError(t, err)
+	require.Equal(t, "v0.2.6", ver)
+}
 
 func TestAgentConfigOverridesOnlyExplicitFlags(t *testing.T) {
 	cfg := conf.Config{}

@@ -4,6 +4,7 @@ WORKDIR /app/www
 COPY www/package.json www/pnpm-lock.yaml www/pnpm-workspace.yaml ./
 RUN corepack enable && corepack prepare pnpm@11.10.0 --activate && pnpm install --frozen-lockfile
 COPY www/src ./src
+COPY www/scripts ./scripts
 COPY www/index.html www/components.json www/vite.config.ts www/tsconfig*.json ./
 ARG GITHUB_REPOSITORY=""
 ARG GITHUB_SERVER_URL="https://github.com"

@@ -1,4 +1,4 @@
-package shared
+package agentcmd
 
 import (
 	"context"
@@ -21,7 +21,7 @@ import (
 	"google.golang.org/grpc/credentials"
 )
 
-func agentCredentials(ctx context.Context, cfg conf.Config) (credentials.TransportCredentials, error) {
+func AgentCredentials(ctx context.Context, cfg conf.Config) (credentials.TransportCredentials, error) {
 	info, err := conf.ParseRPCConnInfo(cfg.Agent.RPCURL)
 	if err != nil {
 		return nil, err
@@ -41,7 +41,7 @@ func agentCredentials(ctx context.Context, cfg conf.Config) (credentials.Transpo
 		InsecureSkipVerify: cfg.Agent.TLSInsecureSkipVerify}), nil
 }
 
-type runAgentParam struct {
+type RunAgentParam struct {
 	fx.In
 
 	Lc               fx.Lifecycle
@@ -52,7 +52,7 @@ type runAgentParam struct {
 	WireGuardManager app.WireGuardManager
 }
 
-func runAgent(param runAgentParam) {
+func RunAgent(param RunAgentParam) {
 	appInstance := param.AppInstance
 	cfg := param.Cfg
 	var rpcCli *rpc.MasterClient
@@ -70,7 +70,7 @@ func runAgent(param runAgentParam) {
 					}
 				}
 			}()
-			cred, err := agentCredentials(ctx, cfg)
+			cred, err := AgentCredentials(ctx, cfg)
 			if err != nil {
 				return err
 			}

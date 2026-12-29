@@ -605,3 +605,25 @@ textarea,
 .worker-editor-fullscreen > div {
   width: 100%;
 }
+
+@keyframes progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.progress-indeterminate-bar {
+  width: 35%;
+  animation: progress-indeterminate 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-indeterminate-bar {
+    width: 100%;
+    animation: none;
+    opacity: 0.45;
+  }
+}

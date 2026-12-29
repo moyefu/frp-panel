@@ -1,4 +1,4 @@
-package shared
+package agentcmd
 
 import (
 	"context"
@@ -115,11 +115,11 @@ func completeAgentConnectionConfig(cfg *conf.Config) error {
 			cfg.Agent.RPCURL = "grpc://" + net.JoinHostPort(cfg.Master.RPCHost, strconv.Itoa(cfg.Master.RPCPort))
 		}
 	}
-	completeAgentAPIConfig(cfg)
+	CompleteAgentAPIConfig(cfg)
 	return nil
 }
 
-func completeAgentAPIConfig(cfg *conf.Config) {
+func CompleteAgentAPIConfig(cfg *conf.Config) {
 	if cfg.Agent.APIURL == "" {
 		cfg.Agent.APIURL = cfg.Master.APIScheme + "://" + net.JoinHostPort(cfg.Master.APIHost, strconv.Itoa(cfg.Master.APIPort))
 	}

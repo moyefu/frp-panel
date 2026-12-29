@@ -43,6 +43,16 @@ func TestFrppMainExitCodes(t *testing.T) {
 			args:       []string{"version"},
 			wantOutput: "Version",
 		},
+		{
+			name:       "short version flag exits zero",
+			args:       []string{"-v"},
+			wantOutput: "Version",
+		},
+		{
+			name:       "long version flag exits zero",
+			args:       []string{"--version"},
+			wantOutput: "Version",
+		},
 	}
 
 	for _, tt := range tests {

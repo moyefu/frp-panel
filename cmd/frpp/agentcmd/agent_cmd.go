@@ -1,4 +1,4 @@
-package shared
+package agentcmd
 
 import (
 	"os"
@@ -19,11 +19,11 @@ func NewAgentCmd(cfg conf.Config) *cobra.Command {
 			}
 			ctx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
-			config, err := prepareAgentConfig(ctx, commandConfig(cmd, cfg), commonArgs)
+			config, err := prepareAgentConfig(ctx, CommandConfig(cmd, cfg), commonArgs)
 			if err != nil {
 				return err
 			}
-			return runAgentProcess(ctx, config, args)
+			return RunAgentProcess(ctx, config, args)
 		},
 	}
 	AddCommonFlags(cmd)

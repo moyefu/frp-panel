@@ -1,4 +1,4 @@
-package shared
+package agentcmd
 
 import (
 	"bytes"

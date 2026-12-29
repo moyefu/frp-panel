@@ -1,4 +1,4 @@
-package shared
+package agentcmd
 
 import (
 	"context"
@@ -20,18 +20,19 @@ func TestAgentApplicationUsesPreparedConfig(t *testing.T) {
 		cfg.Agent.ID, cfg.Agent.Secret = []string{"first", "second"}[i], "secret"
 		cfg.Agent.Worker.WorkerdWorkDir = t.TempDir()
 		cfg.Debug.ProfilerEnabled = true // 可复用装配不应启动进程级 profiler。
-		container := newAgentApp(cfg, fx.Populate(&instances[i]))
+		container := NewAgentApp(cfg, fx.Populate(&instances[i]))
 		require.NoError(t, container.Err())
 		require.Equal(t, cfg, instances[i].GetConfig())
 	}
 	require.NotSame(t, instances[0], instances[1])
-	require.NotSame(t, instances[0].GetShellPTYMgr(), instances[1].GetShellPTYMgr())
+	require.Nil(t, instances[0].GetShellPTYMgr())
+	require.Nil(t, instances[1].GetShellPTYMgr())
 	require.NotSame(t, instances[0].GetWorkersManager(), instances[1].GetWorkersManager())
 	path := filepath.Join(t.TempDir(), "file")
 	require.NoError(t, os.WriteFile(path, nil, 0600))
 	cfg := conf.Config{}
 	cfg.Agent.Worker.WorkerdWorkDir = filepath.Join(path, "workerd")
-	require.Error(t, newAgentApp(cfg).Err())
+	require.Error(t, NewAgentApp(cfg).Err())
 }
 
 func TestAgentProcessReturnsStartAndStopErrors(t *testing.T) {

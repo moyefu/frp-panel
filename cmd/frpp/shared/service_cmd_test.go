@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/VaalaCat/frp-panel/cmd/frpp/agentcmd"
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/joho/godotenv"
@@ -50,8 +51,8 @@ func TestServiceCommandsRejectMissingRole(t *testing.T) {
 }
 
 func TestResolveUpgradeService(t *testing.T) {
-	original := detectInstalledUpgradeServices
-	t.Cleanup(func() { detectInstalledUpgradeServices = original })
+	original := agentcmd.DetectInstalledUpgradeServices
+	t.Cleanup(func() { agentcmd.DetectInstalledUpgradeServices = original })
 	ctx := context.Background()
 
 	for _, tt := range []struct {
@@ -133,7 +134,7 @@ func TestResolveUpgradeService(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			detectInstalledUpgradeServices = func(candidates []string) []string {
+			agentcmd.DetectInstalledUpgradeServices = func(candidates []string) []string {
 				return tt.installed
 			}
 			gotName, gotRestart, err := resolveUpgradeService(ctx, tt.defaultServiceName, tt.serviceName, tt.flagChanged, tt.restart)
@@ -149,8 +150,8 @@ func TestResolveUpgradeService(t *testing.T) {
 }
 
 func TestUpgradeRequiresExplicitServiceBeforeDownload(t *testing.T) {
-	original := detectInstalledUpgradeServices
-	t.Cleanup(func() { detectInstalledUpgradeServices = original })
+	original := agentcmd.DetectInstalledUpgradeServices
+	t.Cleanup(func() { agentcmd.DetectInstalledUpgradeServices = original })
 
 	for _, tt := range []struct {
 		name        string
@@ -212,7 +213,7 @@ func TestUpgradeRequiresExplicitServiceBeforeDownload(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			detectInstalledUpgradeServices = func(_ []string) []string {
+			agentcmd.DetectInstalledUpgradeServices = func(_ []string) []string {
 				return tt.installed
 			}
 			var requests atomic.Int32

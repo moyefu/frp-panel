@@ -1,4 +1,4 @@
-package shared
+package agentcmd
 
 import (
 	"errors"
@@ -16,16 +16,16 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newInstallCommand(defaultRole string) *cobra.Command {
+func NewInstallCommand(defaultRole string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "install [master|agent]", Short: "install a v02 Master or Agent service",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			name, target, err := serviceCommandTarget(args, defaultRole)
+			name, target, err := ServiceCommandTarget(args, defaultRole)
 			if err != nil {
 				return err
 			}
-			serviceArgs, err := prepareServiceInstall(cmd, target[0])
+			serviceArgs, err := PrepareServiceInstall(cmd, target[0])
 			if err != nil {
 				return err
 			}
@@ -39,9 +39,9 @@ func newInstallCommand(defaultRole string) *cobra.Command {
 }
 
 // prepareServiceInstall 校验安装参数，返回服务管理器需要保存的启动参数。
-func prepareServiceInstall(cmd *cobra.Command, role string) ([]string, error) {
+func PrepareServiceInstall(cmd *cobra.Command, role string) ([]string, error) {
 	// 1. 解析安装参数，防止连接参数和凭据进入服务定义。
-	envFile, err := commandEnvFile(cmd)
+	envFile, err := CommandEnvFile(cmd)
 	if err != nil {
 		return nil, err
 	}

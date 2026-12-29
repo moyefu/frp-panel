@@ -62,3 +62,77 @@ func TestAPITokenCache(t *testing.T) {
 	_, err = cache.Authenticate(ctx, plaintext, now.Add(time.Minute))
 	require.Error(t, err)
 }
+
+func TestGeneratePlaintextAndLifecycle(t *testing.T) {
+	joinPlain, joinPrefix := GeneratePlaintext(defs.TokenTypeJoin)
+	require.Regexp(t, `^frpp_[A-Za-z0-9_-]{43}$`, joinPlain)
+	require.Contains(t, joinPrefix, "...")
+	require.NotEqual(t, joinPlain, joinPrefix)
+
+	apiPlain, apiPrefix := GeneratePlaintext(defs.TokenTypeAPI)
+	require.Regexp(t, `^frpp_api_[A-Za-z0-9_-]{43}$`, apiPlain)
+	require.Contains(t, apiPrefix, "frpp_api_")
+
+	mcpPlain, mcpPrefix := GeneratePlaintext(defs.TokenTypeMCP)
+	require.Regexp(t, `^frpp_mcp_[A-Za-z0-9_-]{43}$`, mcpPlain)
+	require.Contains(t, mcpPrefix, "frpp_mcp_")
+
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	pool, err := db.DB()
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+	require.NoError(t, db.AutoMigrate(&models.APIToken{}))
+	manager := models.NewDBManager(defs.DBTypeSQLite3)
+	manager.SetDB(defs.DBTypeSQLite3, defs.DBRoleDefault, db)
+	instance := app.NewApp()
+	instance.SetDBManager(manager)
+	ctx := app.NewContext(context.Background(), instance)
+
+	user := &models.UserEntity{UserID: 7, TenantID: 1}
+	now := time.Now().Truncate(time.Second)
+	expires := now.Add(time.Hour)
+	token := &models.APIToken{
+		ID:          "tok-1",
+		Type:        defs.TokenTypeMCP,
+		Name:        "debug",
+		Remark:      "initial",
+		TokenPrefix: mcpPrefix,
+		TokenHash:   HashAPIToken(mcpPlain),
+		Scopes:      []string{"agent:read"},
+		ExpiresAt:   &expires,
+	}
+	require.NoError(t, dao.NewMutation(ctx).CreateAPIToken(user, token))
+	cache := NewAPITokenCache()
+	got, err := cache.Authenticate(ctx, mcpPlain, now)
+	require.NoError(t, err)
+	require.Equal(t, []string{"agent:read"}, got.Scopes)
+
+	// Update clears expires_at and remark and updates scopes; cache is invalidated immediately.
+	updated, err := cache.Update(ctx, user, token.ID, dao.UpdateAPITokenFields{
+		Name:      "debug-2",
+		Remark:    "",
+		Scopes:    []string{"agent:read", "agent_log:read"},
+		ExpiresAt: nil,
+		UpdatedAt: now.Add(time.Second),
+	})
+	require.NoError(t, err)
+	require.Nil(t, updated.ExpiresAt)
+	require.Empty(t, updated.Remark)
+	got, err = cache.Authenticate(ctx, mcpPlain, now.Add(2*time.Hour))
+	require.NoError(t, err)
+	require.Equal(t, "debug-2", got.Name)
+	require.Equal(t, []string{"agent:read", "agent_log:read"}, got.Scopes)
+
+	// Revoke -> rejected; Restore -> accepted; Delete -> rejected.
+	require.NoError(t, cache.Revoke(ctx, user, token.ID, now.Add(2*time.Second)))
+	_, err = cache.Authenticate(ctx, mcpPlain, now.Add(3*time.Second))
+	require.Error(t, err)
+	require.NoError(t, cache.Restore(ctx, user, token.ID, now.Add(4*time.Second)))
+	_, err = cache.Authenticate(ctx, mcpPlain, now.Add(5*time.Second))
+	require.NoError(t, err)
+	require.NoError(t, cache.Delete(ctx, user, token.ID))
+	_, err = cache.Authenticate(ctx, mcpPlain, now.Add(6*time.Second))
+	require.Error(t, err)
+}

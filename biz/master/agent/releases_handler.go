@@ -414,16 +414,21 @@ func (f *releaseFetcher) get(ctx context.Context, githubProxy string, refresh bo
 	return result, nil
 }
 
+// GetAgentReleasesData returns available Agent release versions with caching and Atom fallback.
+func GetAgentReleasesData(ctx *app.Context, forceRefresh bool) (*AgentReleasesResult, error) {
+	var proxyURL string
+	if ctx.GetApp() != nil {
+		proxyURL = ctx.GetApp().GetConfig().App.GithubProxyUrl
+	}
+	return defaultReleaseFetcher.get(ctx, proxyURL, forceRefresh)
+}
+
 // GetAgentReleases 返回 GitHub 仓库可选版本列表及最新稳定版本号（带 10 分钟缓存及 Atom 回退）。
 func GetAgentReleases(appInstance app.Application) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		refreshParam := strings.ToLower(strings.TrimSpace(c.Query("refresh")))
 		refresh := refreshParam == "1" || refreshParam == "true"
-		var proxyURL string
-		if appInstance != nil {
-			proxyURL = appInstance.GetConfig().App.GithubProxyUrl
-		}
-		res, err := defaultReleaseFetcher.get(c.Request.Context(), proxyURL, refresh)
+		res, err := GetAgentReleasesData(app.NewContext(c.Request.Context(), appInstance), refresh)
 		if err != nil {
 			c.JSON(http.StatusBadGateway, gin.H{"code": 502, "msg": err.Error()})
 			return

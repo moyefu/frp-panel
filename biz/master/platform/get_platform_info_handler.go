@@ -14,7 +14,7 @@ import (
 
 func GetPlatformInfo(appInstance app.Application) func(*gin.Context) {
 	return func(c *gin.Context) {
-		resp, err := getPlatformInfo(appInstance, c)
+		resp, err := GetPlatformInfoData(app.NewContext(c, appInstance))
 		if err != nil {
 			common.ErrResp(c, &pb.CommonResponse{Status: &pb.Status{Code: pb.RespCode_RESP_CODE_INVALID, Message: err.Error()}}, err.Error())
 			return
@@ -23,9 +23,9 @@ func GetPlatformInfo(appInstance app.Application) func(*gin.Context) {
 	}
 }
 
-func getPlatformInfo(appInstance app.Application, c *gin.Context) (*pb.GetPlatformInfoResponse, error) {
-	appCtx := app.NewContext(c, appInstance)
-	userInfo := common.GetUserInfo(c)
+// GetPlatformInfoData returns platform info and resource counts for the authenticated user.
+func GetPlatformInfoData(appCtx *app.Context) (*pb.GetPlatformInfoResponse, error) {
+	userInfo := common.GetUserInfo(appCtx)
 	if !userInfo.Valid() {
 		return &pb.GetPlatformInfoResponse{
 			Status: &pb.Status{Code: pb.RespCode_RESP_CODE_INVALID, Message: "invalid user"},
@@ -35,6 +35,7 @@ func getPlatformInfo(appInstance app.Application, c *gin.Context) (*pb.GetPlatfo
 	if err != nil {
 		return nil, err
 	}
+	appInstance := appCtx.GetApp()
 	cfg := appInstance.GetConfig()
 	response.Status = &pb.Status{Code: pb.RespCode_RESP_CODE_SUCCESS, Message: "ok"}
 	response.MasterRpcHost = cfg.Master.RPCHost

@@ -18,79 +18,90 @@ import (
 	"golang.org/x/net/http/httpguts"
 )
 
-var agentReleaseTagPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
+var (
+	agentReleaseTagPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
+	runtimeConfigSavesMu   sync.Mutex
+)
 
 // GetRuntimeConfig 返回当前已发布的运行时配置。
 func GetRuntimeConfig(instance app.Application) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 1. 读取当前配置并返回统一的 API 响应。
-		cfg := instance.GetRuntimeConfig()
-		common.OKResp(c, runtimeConfigResponse(instance, cfg))
+		common.OKResp(c, GetRuntimeConfigData(instance))
 	}
+}
+
+// GetRuntimeConfigData returns the active runtime config response.
+func GetRuntimeConfigData(instance app.Application) *pb.RuntimeConfigResponse {
+	return runtimeConfigResponse(instance, instance.GetRuntimeConfig())
+}
+
+// UpdateRuntimeConfigData validates, persists, and publishes runtime config updates.
+func UpdateRuntimeConfigData(ctx *app.Context, req *pb.UpdateRuntimeConfigRequest) (*pb.RuntimeConfigResponse, int, error) {
+	instance := ctx.GetApp()
+	cfg := models.RuntimeConfig{ClientIPHeaders: make([]string, 0, len(req.GetClientIpHeaders()))}
+	seen := make(map[string]struct{}, len(req.GetClientIpHeaders()))
+	for _, header := range req.GetClientIpHeaders() {
+		header = strings.TrimSpace(header)
+		if header == "" {
+			continue
+		}
+		if !httpguts.ValidHeaderFieldName(header) {
+			return nil, http.StatusInternalServerError, fmt.Errorf("invalid HTTP header field name: %q", header)
+		}
+		key := strings.ToLower(header)
+		if _, exists := seen[key]; !exists {
+			seen[key] = struct{}{}
+			cfg.ClientIPHeaders = append(cfg.ClientIPHeaders, header)
+		}
+	}
+
+	tag := strings.TrimSpace(req.GetAgentReleaseTag())
+	if tag != "" && (!agentReleaseTagPattern.MatchString(tag) || strings.Contains(tag, "..")) {
+		return nil, http.StatusBadRequest, fmt.Errorf("invalid Agent release tag: %q", tag)
+	}
+	cfg.AgentReleaseTag = tag
+
+	cfg.GeoIPDBURL = strings.TrimSpace(req.GetGeoipDbUrl())
+	if cfg.GeoIPDBURL != "" && !geoip.IsPanelDBURLValid(cfg.GeoIPDBURL) {
+		return nil, http.StatusBadRequest, fmt.Errorf("invalid GeoIP database URL")
+	}
+
+	runtimeConfigSavesMu.Lock()
+	defer runtimeConfigSavesMu.Unlock()
+	if req.GeoipDbUrl == nil {
+		cfg.GeoIPDBURL = instance.GetRuntimeConfig().GeoIPDBURL
+	}
+	if err := dao.NewMutation(ctx).SaveRuntimeConfig(ctx, cfg); err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
+	if req.GeoipDbUrl != nil {
+		if resolver, ok := instance.GetGeoIPResolver().(*geoip.Resolver); ok {
+			resolver.SetPanelDBURL(cfg.GeoIPDBURL)
+		}
+	}
+	instance.SetRuntimeConfig(cfg)
+	return runtimeConfigResponse(instance, cfg), http.StatusOK, nil
 }
 
 // UpdateRuntimeConfig 校验、持久化并发布运行时配置。
 func UpdateRuntimeConfig(instance app.Application) gin.HandlerFunc {
-	var saves sync.Mutex
 	return func(c *gin.Context) {
-		// 1. 清洗请求头，并保留首次出现的顺序。
 		req, err := common.GetProtoRequest[pb.UpdateRuntimeConfigRequest](c)
 		if err != nil {
 			common.ErrResp[pb.CommonResponse](c, nil, err.Error())
 			return
 		}
-		cfg := models.RuntimeConfig{ClientIPHeaders: make([]string, 0, len(req.GetClientIpHeaders()))}
-		seen := make(map[string]struct{}, len(req.GetClientIpHeaders()))
-		for _, header := range req.GetClientIpHeaders() {
-			header = strings.TrimSpace(header)
-			if header == "" {
-				continue
+		resp, status, err := UpdateRuntimeConfigData(app.NewContext(c, instance), req)
+		if err != nil {
+			if status == http.StatusBadRequest {
+				invalidRuntimeConfig(c, err.Error())
+			} else {
+				common.ErrResp[pb.CommonResponse](c, nil, err.Error())
 			}
-			if !httpguts.ValidHeaderFieldName(header) {
-				common.ErrResp[pb.CommonResponse](c, nil, fmt.Sprintf("invalid HTTP header field name: %q", header))
-				return
-			}
-			key := strings.ToLower(header)
-			if _, exists := seen[key]; !exists {
-				seen[key] = struct{}{}
-				cfg.ClientIPHeaders = append(cfg.ClientIPHeaders, header)
-			}
-		}
-
-		// 2. 清理并校验下载标签。
-		tag := strings.TrimSpace(req.GetAgentReleaseTag())
-		if tag != "" && (!agentReleaseTagPattern.MatchString(tag) || strings.Contains(tag, "..")) {
-			invalidRuntimeConfig(c, fmt.Sprintf("invalid Agent release tag: %q", tag))
 			return
 		}
-		cfg.AgentReleaseTag = tag
-
-		// 3. 校验本次提交的 GeoIP 下载地址。
-		cfg.GeoIPDBURL = strings.TrimSpace(req.GetGeoipDbUrl())
-		if cfg.GeoIPDBURL != "" && !geoip.IsPanelDBURLValid(cfg.GeoIPDBURL) {
-			invalidRuntimeConfig(c, "invalid GeoIP database URL")
-			return
-		}
-
-		// 4. 按保存顺序提交配置，省略下载地址时沿用原值。
-		saves.Lock()
-		defer saves.Unlock()
-		if req.GeoipDbUrl == nil {
-			cfg.GeoIPDBURL = instance.GetRuntimeConfig().GeoIPDBURL
-		}
-		ctx := app.NewContext(c, instance)
-		if err := dao.NewMutation(ctx).SaveRuntimeConfig(c.Request.Context(), cfg); err != nil {
-			common.ErrResp[pb.CommonResponse](c, nil, err.Error())
-			return
-		}
-		// 5. 应用本次提交的下载地址并发布新配置。
-		if req.GeoipDbUrl != nil {
-			if resolver, ok := instance.GetGeoIPResolver().(*geoip.Resolver); ok {
-				resolver.SetPanelDBURL(cfg.GeoIPDBURL)
-			}
-		}
-		instance.SetRuntimeConfig(cfg)
-		common.OKResp(c, runtimeConfigResponse(instance, cfg))
+		common.OKResp(c, resp)
 	}
 }
 

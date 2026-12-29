@@ -2,6 +2,7 @@ package platform
 
 import (
 	"github.com/VaalaCat/frp-panel/common"
+	"github.com/VaalaCat/frp-panel/models"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
 	"github.com/VaalaCat/frp-panel/services/dao"
@@ -13,14 +14,23 @@ func GetOverviewTraffic(application app.Application) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 1. 读取账户和日期范围，查询流量概览。
 		ctx := app.NewContext(c, application)
-		response, err := dao.NewQuery(ctx).GetOverviewTraffic(common.GetUserInfo(ctx), c.Query("startDay"), c.Query("endDay"))
+		response, err := GetOverviewTrafficData(ctx, common.GetUserInfo(ctx), c.Query("startDay"), c.Query("endDay"))
 
 		// 2. 返回标准状态和流量数据。
 		if err != nil {
 			common.ErrResp(c, &pb.CommonResponse{Status: &pb.Status{Code: pb.RespCode_RESP_CODE_INVALID, Message: err.Error()}}, err.Error())
 			return
 		}
-		response.Status = &pb.Status{Code: pb.RespCode_RESP_CODE_SUCCESS, Message: "ok"}
 		common.OKResp(c, response)
 	}
+}
+
+// GetOverviewTrafficData returns traffic overview buckets for the given date range.
+func GetOverviewTrafficData(ctx *app.Context, user models.UserInfo, startDay, endDay string) (*pb.GetOverviewTrafficResponse, error) {
+	response, err := dao.NewQuery(ctx).GetOverviewTraffic(user, startDay, endDay)
+	if err != nil {
+		return nil, err
+	}
+	response.Status = &pb.Status{Code: pb.RespCode_RESP_CODE_SUCCESS, Message: "ok"}
+	return response, nil
 }

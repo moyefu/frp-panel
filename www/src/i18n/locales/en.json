@@ -126,27 +126,6 @@
     "connection": "Connection preferences",
     "system": "System settings"
   },
-  "apiTokens": {
-    "title": "API Tokens",
-    "description": "To create a long-lived token, choose Long-lived under Nodes → Join node. Revoking a token prevents new nodes from joining with it. Nodes that have already joined are unaffected.",
-    "purpose": "Purpose",
-    "permissions": "Permission",
-    "createdAt": "Created",
-    "lastUsedAt": "Last used",
-    "expiresAt": "Expires",
-    "status": "Status",
-    "actions": "Actions",
-    "actionsFor": "Actions for {{name}}",
-    "neverUsed": "Never used",
-    "neverExpires": "Never",
-    "revoked": "Revoked",
-    "expired": "Expired",
-    "valid": "Active",
-    "revoke": "Revoke",
-    "revokeTitle": "Revoke API token “{{name}}”?",
-    "revokeHint": "This token will no longer allow new joins. Nodes that have already joined are unaffected.",
-    "empty": "No API tokens"
-  },
   "auth": {
     "username": "Username",
     "password": "Password",
@@ -1570,5 +1549,143 @@
     "restartingDesc": "Waiting for Master ({{version}}) to come back online…",
     "reconnectedTitle": "Master upgraded",
     "reconnectedDesc": "Reconnected successfully. Now running {{version}}."
+  },
+  "tokens": {
+    "title": "Tokens",
+    "tabs": {
+      "api": "API tokens",
+      "join": "Join tokens",
+      "mcp": "MCP tokens"
+    },
+    "descriptions": {
+      "api": "API tokens can only call authorized /api/v2/* endpoints (including log, PTY, and tunnel WebSockets). They cannot access /mcp or manage tokens.",
+      "join": "Join tokens are fixed to POST /api/v2/agent/create for registering new nodes. Revoking one does not affect already-joined nodes.",
+      "mcp": "MCP tokens can only access the Master /mcp (Streamable HTTP) endpoint so AI clients can operate and debug frp-panel within granted scopes."
+    },
+    "name": "Name",
+    "namePlaceholder": "e.g. CI script / AI ops assistant",
+    "remark": "Remark",
+    "remarkPlaceholder": "Optional note about purpose or owner",
+    "type": "Type",
+    "prefix": "Token prefix",
+    "legacyPrefix": "Legacy token",
+    "permissions": "Permissions",
+    "scopeCount": "{{count}} scopes",
+    "createdAt": "Created",
+    "updatedAt": "Updated",
+    "lastUsedAt": "Last used",
+    "expiresAt": "Expires",
+    "status": "Status",
+    "actions": "Actions",
+    "actionsFor": "Actions for {{name}}",
+    "neverUsed": "Never used",
+    "neverExpires": "Never",
+    "revoked": "Revoked",
+    "expired": "Expired",
+    "valid": "Valid",
+    "view": "View",
+    "edit": "Edit",
+    "create": "Create",
+    "save": "Save",
+    "close": "Close",
+    "done": "Done",
+    "revoke": "Revoke",
+    "restore": "Restore",
+    "created": "Token created",
+    "updated": "Token updated",
+    "revokedSuccess": "Token revoked",
+    "restoredSuccess": "Token restored",
+    "deletedSuccess": "Token deleted",
+    "empty": "No {{type}}",
+    "createTitle": "Create {{type}}",
+    "editTitle": "Edit token \"{{name}}\"",
+    "createdTitle": "{{type}} created",
+    "createdOnceHint": "The plaintext token is shown only once. Save it securely before closing this dialog.",
+    "formHint": "Configure the name, remark, expiration, and allowed module permissions.",
+    "joinFormHint": "Join tokens have fixed POST /api/v2/agent/create permission and cannot be edited after creation.",
+    "viewHint": "Only the SHA-256 hash is stored in the database. Snippets below use a placeholder token.",
+    "plaintextLabel": "Token secret (shown once)",
+    "mcpConfigLabel": "MCP client configuration snippet",
+    "apiExampleLabel": "API request example",
+    "joinExampleLabel": "Node join request example",
+    "revokeTitle": "Revoke token \"{{name}}\"?",
+    "revokeHint": "The token stops working immediately. You can restore it later.",
+    "deleteTitle": "Delete token \"{{name}}\"?",
+    "deleteHint": "This cannot be undone. Clients using this token lose access immediately.",
+    "scopeMatrixHint": "Select read/write permissions aligned with openapi.yaml. Node logs, PTY, and tunnel dial are separated for least privilege.",
+    "moduleColumn": "Module",
+    "readColumn": "Read",
+    "writeColumn": "Write",
+    "dangerousBadge": "High risk",
+    "adminOnlyBadge": "Admin only",
+    "presets": {
+      "all": "Select all",
+      "readonly": "All read-only",
+      "standardRw": "Standard R/W",
+      "clear": "Clear"
+    },
+    "expiryPresets": {
+      "d7": "7 days",
+      "d30": "30 days",
+      "d90": "90 days",
+      "y1": "1 year",
+      "custom": "Custom time"
+    },
+    "validation": {
+      "nameRequired": "Token name is required",
+      "scopesRequired": "Select at least one permission scope",
+      "expiryRequired": "Choose an expiration time",
+      "expiryPast": "Expiration must be in the future"
+    },
+    "modules": {
+      "platform": {
+        "name": "Platform overview",
+        "description": "Base info, overview snapshot, global traffic, and current user info"
+      },
+      "system": {
+        "name": "System settings",
+        "description": "Runtime config and Master self-upgrade (admin only)"
+      },
+      "agent": {
+        "name": "Agents",
+        "description": "List, status, metrics, start/stop, rename, delete, upgrade, and installers"
+      },
+      "agentLog": {
+        "name": "Agent logs",
+        "description": "Read node historical/live logs (WebSocket / MCP get_agent_logs)"
+      },
+      "agentPty": {
+        "name": "Agent terminal",
+        "description": "Interactive PTY shell and command execution (WebSocket / MCP PTY & exec)"
+      },
+      "agentTunnel": {
+        "name": "Agent tunnel dial",
+        "description": "Dial private addresses through an agent via Master (API tokens only)"
+      },
+      "frpServer": {
+        "name": "FRP servers & traffic",
+        "description": "FRPS management, runtime, config validation/conversion, and traffic history"
+      },
+      "frpClient": {
+        "name": "FRP clients",
+        "description": "FRPC management, runtime, common config, and mode conversion"
+      },
+      "frpProxy": {
+        "name": "FRP proxies",
+        "description": "Tunnel proxy CRUD, start/stop, and config preview"
+      },
+      "frpVisitor": {
+        "name": "FRP visitors",
+        "description": "STCP / XTCP / SUDP visitor management"
+      },
+      "worker": {
+        "name": "Workers",
+        "description": "workerd worker management, runtime, redeploy, and ingress binding"
+      },
+      "wireguard": {
+        "name": "WireGuard mesh",
+        "description": "Networks, interfaces, endpoints, links, topology, diagnostics, and key rotation"
+      }
+    }
   }
 }

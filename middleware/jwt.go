@@ -123,10 +123,19 @@ func authenticateAPIToken(c *gin.Context, appInstance app.Application, apiTokenC
 		return
 	}
 
-	// 2. 把账户、租户和权限交给后续鉴权中间件。
+	// 2. MCP 令牌禁止访问 /api/v2/*，严格三类隔离。
+	if token.EffectiveType() == defs.TokenTypeMCP {
+		common.ErrUnAuthorized(c, "invalid authorization")
+		c.Abort()
+		return
+	}
+
+	// 3. 把账户、租户和令牌对象交给 AuthCtx，在加载账户角色后解析有效权限。
 	c.Set(defs.UserIDKey, token.OwnerUserID)
 	c.Set(defs.TokenPayloadKey_Permissions, token.Permissions)
 	c.Set(apiTokenTenantIDKey, token.TenantID)
+	c.Set(defs.IsAPITokenContextKey, true)
+	c.Set(defs.APITokenObjKey, token)
 	c.Next()
 }
 

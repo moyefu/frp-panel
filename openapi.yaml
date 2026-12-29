@@ -2,15 +2,18 @@ openapi: 3.0.3
 info:
   title: FRP Panel v2 API
   version: v2.0.0
-  description: 'FRP Panel v2 管理后台（Master）完整 HTTP / WebSocket 接口文档，可直接导入 **Apifox**（支持 OpenAPI 3.0）。
+  description: >-
+    FRP Panel v2 管理后台（Master）完整 HTTP / WebSocket 接口文档，可直接导入 **Apifox**（支持 OpenAPI 3.0）。
 
 
     ### Apifox 快速使用
 
     1. 导入后在 **环境管理** 设置 `host`（默认 `localhost`）与 `port`（默认 `9881`）。
 
-    2. 在面板 `设置 -> API Token` 或调用 `POST /api/v2/user/api-token/create` 生成 `frpp_` 开头的长期 Token。
-
+    2. 在面板 `设置 -> 令牌` 中创建三类严格隔离的长期令牌：
+       - **API 令牌**（`frpp_api_`）：仅可访问 `/api/v2/*`（按授权模块；高危的 `log`、`pty`、`tunnel/dial` 独立勾选）。
+       - **加入令牌**（`frpp_`）：仅可访问 `POST /api/v2/agent/create`（旧接口 `/api/v2/user/api-token/*` 保持向后兼容）。
+       - **MCP 令牌**（`frpp_mcp_`）：仅可访问 `/mcp`（Master Streamable HTTP MCP 服务）。
     3. 在全局认证中选择 **BearerAuth**，填入 `frpp_xxx`（或 `/api/v2/auth/login` 返回的 JWT）。
 
     4. WebSocket 接口（`/log`、`/pty`、`/tunnel/dial`）建议改用 query 参数 `?token=frpp_xxx`。
@@ -33,52 +36,55 @@ info:
 
     - 更新/删除/启停接口通常要求携带当前资源的 `expected_version` 做乐观锁校验。
 
-    - 常用监控接口：`GET /api/v2/platform/overview`、`POST /api/v2/agent/status`、`POST /api/v2/frp/client/runtime`、`POST /api/v2/frp/server/runtime`。'
+    - 常用监控接口：`GET /api/v2/platform/overview`、`POST /api/v2/agent/status`、`POST /api/v2/frp/client/runtime`、`POST
+    /api/v2/frp/server/runtime`。
 servers:
-- url: http://{host}:{port}
-  description: HTTP 直连 Master（默认端口 9881）
-  variables:
-    host:
-      default: localhost
-      description: Master 主机名或 IP
-    port:
-      default: '9881'
-      description: Master Web/API 端口
-- url: https://{host}
-  description: HTTPS 反向代理入口
-  variables:
-    host:
-      default: frp.example.com
-      description: Master 域名
+  - url: http://{host}:{port}
+    description: HTTP 直连 Master（默认端口 9881）
+    variables:
+      host:
+        default: localhost
+        description: Master 主机名或 IP
+      port:
+        default: '9881'
+        description: Master Web/API 端口
+  - url: https://{host}
+    description: HTTPS 反向代理入口
+    variables:
+      host:
+        default: frp.example.com
+        description: Master 域名
 security:
-- BearerAuth: []
-- QueryTokenAuth: []
+  - BearerAuth: []
+  - QueryTokenAuth: []
 tags:
-- name: 认证 (Auth)
-  description: 登录、注册、登出与 Agent 证书获取（无需鉴权）
-- name: 平台概览与系统配置 (Platform)
-  description: 全局概览、流量汇总、基础信息与管理员运行时配置
-- name: 用户与 API Token (User)
-  description: 个人资料、JWT 签发与持久化 API Token（frpp_*）管理
-- name: 节点管理 (Agent)
-  description: 节点 CRUD、实时在线状态与延迟、主机监控、OTA 升级及 WebSocket 终端/日志/拨号
-- name: FRP 客户端 (FRP Client)
-  description: 托管 FRPC 实例管理、运行态与下属全部隧道状态查询、配置校验与模式转换
-- name: FRP 隧道代理 (FRP Proxy)
-  description: 单条隧道代理 CRUD 与启停控制
-- name: FRP 访问者 (FRP Visitor)
-  description: STCP/XTCP/SUDP 访问者 CRUD
-- name: FRP 服务端与流量 (FRP Server)
-  description: FRPS 实例管理、运行态查询与隧道历史流量
-- name: 边缘计算 (Worker)
-  description: workerd Worker 管理、运行态、重部署与入口绑定
-- name: WireGuard 组网 (WireGuard)
-  description: 虚拟网络、端点、链路、接口成员、实时运行态与逐跳诊断
+  - name: 认证 (Auth)
+    description: 登录、注册、登出与 Agent 证书获取（无需鉴权）
+  - name: 平台概览与系统配置 (Platform)
+    description: 全局概览、流量汇总、基础信息与管理员运行时配置
+  - name: 用户与 API Token (User)
+    description: 个人资料、JWT 签发与持久化 API Token（frpp_*）管理
+  - name: 节点管理 (Agent)
+    description: 节点 CRUD、实时在线状态与延迟、主机监控、OTA 升级及 WebSocket 终端/日志/拨号
+  - name: FRP 客户端 (FRP Client)
+    description: 托管 FRPC 实例管理、运行态与下属全部隧道状态查询、配置校验与模式转换
+  - name: FRP 隧道代理 (FRP Proxy)
+    description: 单条隧道代理 CRUD 与启停控制
+  - name: FRP 访问者 (FRP Visitor)
+    description: STCP/XTCP/SUDP 访问者 CRUD
+  - name: FRP 服务端与流量 (FRP Server)
+    description: FRPS 实例管理、运行态查询与隧道历史流量
+  - name: 边缘计算 (Worker)
+    description: workerd Worker 管理、运行态、重部署与入口绑定
+  - name: WireGuard 组网 (WireGuard)
+    description: 虚拟网络、端点、链路、接口成员、实时运行态与逐跳诊断
+  - name: MCP (Master)
+    description: Master 专属标准 MCP Streamable HTTP 服务（仅接受 frpp_mcp_* 令牌）
 paths:
   /api/v2/auth/login:
     post:
       tags:
-      - 认证 (Auth)
+        - 认证 (Auth)
       summary: 用户登录
       description: 使用用户名和密码登录，成功返回 JWT Token（也可直接写入 Cookie）。推荐后台/监控系统改为创建持久化 API Token（`frpp_*`）。
       responses:
@@ -115,7 +121,7 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: &id001
+                  status:
                     code: 1
                     message: ok
                   token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
@@ -136,15 +142,15 @@ paths:
                   type: string
                   description: 密码
               required:
-              - username
-              - password
+                - username
+                - password
             example:
               username: admin
               password: your-password
   /api/v2/auth/register:
     post:
       tags:
-      - 认证 (Auth)
+        - 认证 (Auth)
       summary: 用户注册
       description: 注册新用户账号（视平台配置决定是否开放注册）。
       responses:
@@ -178,7 +184,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       security: []
@@ -196,8 +204,8 @@ paths:
                 email:
                   type: string
               required:
-              - username
-              - password
+                - username
+                - password
             example:
               username: demo
               password: strong-password
@@ -205,7 +213,7 @@ paths:
   /api/v2/auth/logout:
     get:
       tags:
-      - 认证 (Auth)
+        - 认证 (Auth)
       summary: 退出登录
       description: 清除登录态 Cookie。
       responses:
@@ -239,14 +247,16 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       security: []
   /api/v2/agent/cert:
     post:
       tags:
-      - 认证 (Auth)
+        - 认证 (Auth)
       summary: 获取 Master TLS 证书（Agent 专用）
       description: Agent 连接原生 gRPC TLS 时用于拉取 Master 证书。
       responses:
@@ -284,7 +294,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   cert: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCg==
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -301,15 +313,15 @@ paths:
                 secret:
                   type: string
               required:
-              - agent_id
-              - secret
+                - agent_id
+                - secret
             example:
               agent_id: agent-sh-01
               secret: agent-secret-xxx
   /api/v2/platform/baseinfo:
     get:
       tags:
-      - 平台概览与系统配置 (Platform)
+        - 平台概览与系统配置 (Platform)
       summary: 获取平台基础信息
       description: 返回 Master RPC/API 地址、节点/客户端/服务端计数以及默认 Agent 下载版本标签。
       responses:
@@ -374,7 +386,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   master_rpc_host: frp.example.com
                   master_rpc_port: 9882
                   master_api_port: 9881
@@ -393,7 +407,7 @@ paths:
   /api/v2/platform/overview:
     get:
       tags:
-      - 平台概览与系统配置 (Platform)
+        - 平台概览与系统配置 (Platform)
       summary: 获取全局运行概览（监控推荐）
       description: 一次性返回当前账户下的全部 Agent 在线状态、FRP Client/Server 运行快照、隧道总数、负载时序、Worker 与 WireGuard 状态。
       responses:
@@ -496,7 +510,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   captured_at_ms: 1766545600000
                   master_version: v2.0.0
                   service_count: 6
@@ -504,42 +520,42 @@ paths:
                   network_count: 1
                   interface_count: 2
                   agents:
-                  - agent_id: agent-sh-01
-                    name: 上海节点
-                    desired_state: 1
-                    connection:
-                      online: true
-                      session_id: sess-1
-                      last_seen_at_ms: 1766545600000
-                      program_version: v2.0.0
+                    - agent_id: agent-sh-01
+                      name: 上海节点
+                      desired_state: 1
+                      connection:
+                        online: true
+                        session_id: sess-1
+                        last_seen_at_ms: 1766545600000
+                        program_version: v2.0.0
                   clients:
-                  - frp_client_id: frpc-001
-                    agent_id: agent-sh-01
-                    frp_server_id: frps-001
-                    version: 5
-                    report:
-                      freshness: 1
-                      runtime:
-                        running: true
-                        proxies:
-                        - name: ssh-home
-                          type: tcp
-                          status: running
-                          remote_addr: :22022
+                    - frp_client_id: frpc-001
+                      agent_id: agent-sh-01
+                      frp_server_id: frps-001
+                      version: 5
+                      report:
+                        freshness: 1
+                        runtime:
+                          running: true
+                          proxies:
+                            - name: ssh-home
+                              type: tcp
+                              status: running
+                              remote_addr: ':22022'
                   servers:
-                  - frp_server_id: frps-001
-                    agent_id: agent-hz-01
-                    version: 2
-                    report:
-                      freshness: 1
-                      runtime:
-                        running: true
+                    - frp_server_id: frps-001
+                      agent_id: agent-hz-01
+                      version: 2
+                      report:
+                        freshness: 1
+                        runtime:
+                          running: true
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/v2/platform/overview/traffic:
     get:
       tags:
-      - 平台概览与系统配置 (Platform)
+        - 平台概览与系统配置 (Platform)
       summary: 获取全局流量统计
       description: 按日期范围汇总账户下全部隧道流量与 Top 服务。
       responses:
@@ -585,41 +601,43 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   start_day: '2026-12-18'
                   end_day: '2026-12-24'
                   buckets:
-                  - day: '2026-12-24'
-                    proxy_type: tcp
-                    traffic_in: 1048576
-                    traffic_out: 2097152
+                    - day: '2026-12-24'
+                      proxy_type: tcp
+                      traffic_in: 1048576
+                      traffic_out: 2097152
                   top_services:
-                  - proxy_name: ssh-home
-                    proxy_type: tcp
-                    traffic_in: 1048576
-                    traffic_out: 2097152
-                    frp_client_proxy_id: pxy-001
+                    - proxy_name: ssh-home
+                      proxy_type: tcp
+                      traffic_in: 1048576
+                      traffic_out: 2097152
+                      frp_client_proxy_id: pxy-001
         default:
           $ref: '#/components/responses/ErrorResponse'
       parameters:
-      - name: startDay
-        in: query
-        required: false
-        description: 起始日期（YYYY-MM-DD）
-        schema:
-          type: string
-        example: '2026-12-18'
-      - name: endDay
-        in: query
-        required: false
-        description: 结束日期（YYYY-MM-DD）
-        schema:
-          type: string
-        example: '2026-12-24'
+        - name: startDay
+          in: query
+          required: false
+          description: 起始日期（YYYY-MM-DD）
+          schema:
+            type: string
+          example: '2026-12-18'
+        - name: endDay
+          in: query
+          required: false
+          description: 结束日期（YYYY-MM-DD）
+          schema:
+            type: string
+          example: '2026-12-24'
   /api/v2/platform/runtime-config:
     get:
       tags:
-      - 平台概览与系统配置 (Platform)
+        - 平台概览与系统配置 (Platform)
       summary: 获取系统运行时配置（管理员）
       description: 需要管理员权限。查询反向代理客户端 IP Header、默认 Agent 发布标签及 GeoIP 数据库状态。
       responses:
@@ -654,8 +672,8 @@ paths:
                         items:
                           type: string
                         example:
-                        - X-Forwarded-For
-                        - CF-Connecting-IP
+                          - X-Forwarded-For
+                          - CF-Connecting-IP
                       agent_release_tag:
                         type: string
                         example: v2.0.0
@@ -673,9 +691,11 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   client_ip_headers:
-                  - X-Forwarded-For
+                    - X-Forwarded-For
                   agent_release_tag: v2.0.0
                   default_agent_release_tag: alpha
                   geoip_db_url: ''
@@ -684,7 +704,7 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
     put:
       tags:
-      - 平台概览与系统配置 (Platform)
+        - 平台概览与系统配置 (Platform)
       summary: 更新系统运行时配置（管理员）
       description: 需要管理员权限。更新反向代理 IP Header、默认 Agent 标签及 GeoIP 城市库下载地址。
       responses:
@@ -719,8 +739,8 @@ paths:
                         items:
                           type: string
                         example:
-                        - X-Forwarded-For
-                        - CF-Connecting-IP
+                          - X-Forwarded-For
+                          - CF-Connecting-IP
                       agent_release_tag:
                         type: string
                         example: v2.0.0
@@ -738,10 +758,12 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   client_ip_headers:
-                  - X-Forwarded-For
-                  - CF-Connecting-IP
+                    - X-Forwarded-For
+                    - CF-Connecting-IP
                   agent_release_tag: v2.0.0
                   default_agent_release_tag: alpha
                   geoip_db_url: https://example.com/GeoLite2-City.mmdb
@@ -765,14 +787,14 @@ paths:
                   type: string
             example:
               client_ip_headers:
-              - X-Forwarded-For
-              - CF-Connecting-IP
+                - X-Forwarded-For
+                - CF-Connecting-IP
               agent_release_tag: v2.0.0
               geoip_db_url: https://example.com/GeoLite2-City.mmdb
   /api/v2/user/get:
     post:
       tags:
-      - 用户与 API Token (User)
+        - 用户与 API Token (User)
       summary: 获取当前用户信息
       description: 返回当前登录用户的资料（不含密码）。
       responses:
@@ -808,7 +830,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   user_info:
                     UserID: 1
                     TenantID: 1
@@ -829,7 +853,7 @@ paths:
   /api/v2/user/update:
     post:
       tags:
-      - 用户与 API Token (User)
+        - 用户与 API Token (User)
       summary: 更新当前用户信息
       description: 修改邮箱或密码（修改密码时建议提供 `current_password`）。
       responses:
@@ -863,7 +887,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -884,7 +910,7 @@ paths:
   /api/v2/user/sign-token:
     post:
       tags:
-      - 用户与 API Token (User)
+        - 用户与 API Token (User)
       summary: 签发临时 JWT Token
       description: 签发带自定义有效期和权限范围的 JWT Token。
       responses:
@@ -920,7 +946,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -942,12 +970,12 @@ paths:
             example:
               expires_in: 3600
               permissions:
-              - method: POST
-                path: /api/v2/frp/client/runtime
+                - method: POST
+                  path: /api/v2/frp/client/runtime
   /api/v2/user/api-token/create:
     post:
       tags:
-      - 用户与 API Token (User)
+        - 用户与 API Token (User)
       summary: 创建持久化 API Token（推荐）
       description: 创建 `frpp_` 前缀的持久化 API Token，仅在创建响应中返回一次明文，支持随时吊销。适用于监控脚本、Apifox、Kubernetes Sidecar 批量接入。
       responses:
@@ -984,7 +1012,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   token: frpp_9f8e7d6c5b4a3210fedcba9876543210
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -1003,13 +1033,13 @@ paths:
                   format: int64
                   description: 可选过期时间戳（毫秒）
               required:
-              - name
+                - name
             example:
               name: apifox-readonly
   /api/v2/user/api-token/list:
     post:
       tags:
-      - 用户与 API Token (User)
+        - 用户与 API Token (User)
       summary: 列出 API Token
       description: 查询当前用户已创建的持久化 API Token 列表（不含明文）。
       responses:
@@ -1047,12 +1077,14 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   tokens:
-                  - id: tok_01
-                    name: apifox-readonly
-                    created_at_ms: 1766544000000
-                    last_used_at_ms: 1766545500000
+                    - id: tok_01
+                      name: apifox-readonly
+                      created_at_ms: 1766544000000
+                      last_used_at_ms: 1766545500000
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -1066,7 +1098,7 @@ paths:
   /api/v2/user/api-token/revoke:
     post:
       tags:
-      - 用户与 API Token (User)
+        - 用户与 API Token (User)
       summary: 吊销 API Token
       description: 立即吊销指定的 API Token。
       responses:
@@ -1100,7 +1132,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -1114,13 +1148,13 @@ paths:
                   type: string
                   description: Token ID
               required:
-              - id
+                - id
             example:
               id: tok_01
   /api/v2/agent/list:
     post:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 分页列出 Agent 节点
       description: 返回所有节点及当前在线状态、最新资源采样和地理位置。
       responses:
@@ -1161,19 +1195,21 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   total: 1
                   agents:
-                  - agent_id: agent-sh-01
-                    name: 上海节点
-                    desired_state: 1
-                    version: 3
-                    connection:
-                      online: true
-                      session_id: sess-1
-                      last_seen_at_ms: 1766545600000
-                      program_version: v2.0.0
-                    remote_ip: 203.0.113.10
+                    - agent_id: agent-sh-01
+                      name: 上海节点
+                      desired_state: 1
+                      version: 3
+                      connection:
+                        online: true
+                        session_id: sess-1
+                        last_seen_at_ms: 1766545600000
+                        program_version: v2.0.0
+                      remote_ip: 203.0.113.10
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -1202,7 +1238,7 @@ paths:
   /api/v2/agent/get:
     post:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 获取 Agent 详情
       description: 查询单个节点详情与连接密钥（secret）。
       responses:
@@ -1240,7 +1276,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   agent:
                     agent_id: agent-sh-01
                     name: 上海节点
@@ -1259,13 +1297,13 @@ paths:
                 agent_id:
                   type: string
               required:
-              - agent_id
+                - agent_id
             example:
               agent_id: agent-sh-01
   /api/v2/agent/status:
     post:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 查询 Agent 实时在线状态（常用）
       description: 实时探测指定 Agent 连接通道，返回在线状态、往返延迟（ms）、连接时间、远端地址与版本信息。
       responses:
@@ -1311,7 +1349,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   connection:
                     online: true
                     session_id: sess-9a8b7c6d
@@ -1341,13 +1381,13 @@ paths:
                   type: string
                   description: 节点 ID
               required:
-              - agent_id
+                - agent_id
             example:
               agent_id: agent-sh-01
   /api/v2/agent/metrics:
     post:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 获取 Agent 主机监控曲线
       description: 返回指定节点近期内存窗口内的 CPU、内存、磁盘、网络速率等采样。
       responses:
@@ -1385,16 +1425,18 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   samples:
-                  - received_at_ms: 1766545600500
-                    session_id: sess-1
-                    metrics:
-                      sampled_at_ms: 1766545600000
-                      cpu_percent: 12.5
-                      logical_cpu_count: 4
-                      memory_used_bytes: 2147483648
-                      memory_total_bytes: 8589934592
+                    - received_at_ms: 1766545600500
+                      session_id: sess-1
+                      metrics:
+                        sampled_at_ms: 1766545600000
+                        cpu_percent: 12.5
+                        logical_cpu_count: 4
+                        memory_used_bytes: 2147483648
+                        memory_total_bytes: 8589934592
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -1407,13 +1449,13 @@ paths:
                 agent_id:
                   type: string
               required:
-              - agent_id
+                - agent_id
             example:
               agent_id: agent-sh-01
   /api/v2/agent/create:
     post:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 创建 Agent 节点
       description: 创建节点并返回 `agent_id` 与一次性/持久 `secret`。
       responses:
@@ -1451,7 +1493,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   agent:
                     agent_id: agent-office-01
                     name: office-node-01
@@ -1477,7 +1521,7 @@ paths:
                   type: boolean
                   description: 同名节点存在时是否复用身份
               required:
-              - name
+                - name
             example:
               name: office-node-01
               ephemeral: false
@@ -1485,7 +1529,7 @@ paths:
   /api/v2/agent/start:
     post:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 启动 Agent（置为 RUNNING）
       description: 需携带当前 `expected_version` 做乐观锁校验。
       responses:
@@ -1521,7 +1565,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   agent:
                     agent_id: agent-sh-01
                     desired_state: 1
@@ -1541,15 +1587,15 @@ paths:
                   type: integer
                   format: int64
               required:
-              - agent_id
-              - expected_version
+                - agent_id
+                - expected_version
             example:
               agent_id: agent-sh-01
               expected_version: 3
   /api/v2/agent/stop:
     post:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 暂停 Agent（置为 STOPPED）
       description: 暂停节点下全部托管实例。需携带当前 `expected_version`。
       responses:
@@ -1585,7 +1631,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   agent:
                     agent_id: agent-sh-01
                     desired_state: 2
@@ -1605,15 +1653,15 @@ paths:
                   type: integer
                   format: int64
               required:
-              - agent_id
-              - expected_version
+                - agent_id
+                - expected_version
             example:
               agent_id: agent-sh-01
               expected_version: 4
   /api/v2/agent/delete:
     post:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 删除 Agent 节点
       description: 存在依赖资源时返回 `RESP_CODE_HAS_DEPENDENTS(7)`。
       responses:
@@ -1647,7 +1695,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -1663,15 +1713,15 @@ paths:
                   type: integer
                   format: int64
               required:
-              - agent_id
-              - expected_version
+                - agent_id
+                - expected_version
             example:
               agent_id: agent-sh-01
               expected_version: 5
   /api/v2/agent/upgrade:
     post:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 远程 OTA 升级 Agent
       description: 下发异步升级指令（后台替换二进制并重启服务，返回 accepted）。
       responses:
@@ -1708,7 +1758,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   data: accepted
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -1750,10 +1802,10 @@ paths:
                   items:
                     type: string
               required:
-              - agent_ids
+                - agent_ids
             example:
               agent_ids:
-              - agent-sh-01
+                - agent-sh-01
               version: latest
               service_name: frpp-agent-v02
               restart_service: true
@@ -1761,7 +1813,7 @@ paths:
   /api/v2/agent/install_workerd:
     post:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 远程安装 workerd
       description: 在指定 Agent 节点安装 Cloudflare workerd 运行时。
       responses:
@@ -1795,7 +1847,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -1810,14 +1864,14 @@ paths:
                 download_url:
                   type: string
               required:
-              - agent_id
+                - agent_id
             example:
               agent_id: agent-sh-01
               download_url: ''
   /api/v2/agent/{agentID}/log:
     get:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 实时/历史日志流（WebSocket）
       description: WebSocket 接口。Apifox 调试请使用 `ws://` 协议并配合 `?token=frpp_xxx` 认证。
       responses:
@@ -1851,47 +1905,49 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       parameters:
-      - name: agentID
-        in: path
-        required: true
-        schema:
-          type: string
-        example: agent-sh-01
-      - name: pkgs
-        in: query
-        required: false
-        description: 日志包名过滤，逗号分隔，默认 `all`
-        schema:
-          type: string
-      - name: limit
-        in: query
-        required: false
-        description: 返回历史条数上限
-        schema:
-          type: integer
-      - name: before
-        in: query
-        required: false
-        description: 分页游标
-        schema:
-          type: string
-      - name: follow
-        in: query
-        required: false
-        description: '`false` 仅拉历史不持续跟踪'
-        schema:
-          type: string
-          enum:
-          - 'true'
-          - 'false'
+        - name: agentID
+          in: path
+          required: true
+          schema:
+            type: string
+          example: agent-sh-01
+        - name: pkgs
+          in: query
+          required: false
+          description: 日志包名过滤，逗号分隔，默认 `all`
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: 返回历史条数上限
+          schema:
+            type: integer
+        - name: before
+          in: query
+          required: false
+          description: 分页游标
+          schema:
+            type: string
+        - name: follow
+          in: query
+          required: false
+          description: '`false` 仅拉历史不持续跟踪'
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
   /api/v2/agent/{agentID}/pty:
     get:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 远程 Web 终端 PTY（WebSocket）
       description: WebSocket 交互式终端接口，配合 `?token=frpp_xxx` 或 Cookie 认证。
       responses:
@@ -1925,20 +1981,22 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       parameters:
-      - name: agentID
-        in: path
-        required: true
-        schema:
-          type: string
-        example: agent-sh-01
+        - name: agentID
+          in: path
+          required: true
+          schema:
+            type: string
+          example: agent-sh-01
   /api/v2/agent/{agentID}/tunnel/dial:
     get:
       tags:
-      - 节点管理 (Agent)
+        - 节点管理 (Agent)
       summary: 通用隧道拨号（WebSocket）
       description: 通过 Master 中继拨号至目标 Agent 内部地址（供 `frp-panel dial` / SSH ProxyCommand 使用）。
       responses:
@@ -1972,20 +2030,22 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       parameters:
-      - name: agentID
-        in: path
-        required: true
-        schema:
-          type: string
-        example: agent-sh-01
+        - name: agentID
+          in: path
+          required: true
+          schema:
+            type: string
+          example: agent-sh-01
   /api/v2/frp/client/list:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 分页列出 FRP 客户端
       description: 查询当前账户下的所有 FRPC 实例及其服务计数。
       responses:
@@ -2031,16 +2091,18 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   total: 1
                   clients:
-                  - frp_client_id: frpc-001
-                    name: 家里NAS
-                    agent_id: agent-sh-01
-                    frp_server_id: frps-001
-                    desired_state: 1
-                    version: 5
-                    config_mode: 2
+                    - frp_client_id: frpc-001
+                      name: 家里NAS
+                      agent_id: agent-sh-01
+                      frp_server_id: frps-001
+                      desired_state: 1
+                      version: 5
+                      config_mode: 2
                   service_counts:
                     frpc-001: 3
         default:
@@ -2074,7 +2136,7 @@ paths:
   /api/v2/frp/client/get:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 获取 FRP 客户端详情
       description: 返回指定 FRPC 的配置信息与版本号。
       responses:
@@ -2110,7 +2172,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   client:
                     frp_client_id: frpc-001
                     name: 家里NAS
@@ -2131,16 +2195,17 @@ paths:
                 frp_client_id:
                   type: string
               required:
-              - frp_client_id
+                - frp_client_id
             example:
               frp_client_id: frpc-001
   /api/v2/frp/client/runtime:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 查询 FRP 客户端与隧道实时状态（最常用）
-      description: 返回指定 FRPC 的运行状态、下属全部隧道实时状态（`running`/`start error`/`wait start` 等）、错误原因、所属 Agent 在线状态及上报新鲜度（`0=UNKNOWN,
-        1=FRESH, 2=STALE`）。
+      description: >-
+        返回指定 FRPC 的运行状态、下属全部隧道实时状态（`running`/`start error`/`wait start` 等）、错误原因、所属 Agent 在线状态及上报新鲜度（`0=UNKNOWN, 1=FRESH,
+        2=STALE`）。
       responses:
         '200':
           description: 成功响应（HTTP 200，业务状态见 `code` 与 `body.status.code`）
@@ -2179,9 +2244,9 @@ paths:
                         type: integer
                         description: 0=UNKNOWN, 1=FRESH, 2=STALE
                         enum:
-                        - 0
-                        - 1
-                        - 2
+                          - 0
+                          - 1
+                          - 2
                       received_at_ms:
                         type: integer
                         format: int64
@@ -2189,7 +2254,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   target_version: 5
                   freshness: 1
                   received_at_ms: 1766545600000
@@ -2208,16 +2275,16 @@ paths:
                     restore_error: ''
                     run_error: ''
                     proxies:
-                    - name: ssh-home
-                      type: tcp
-                      status: running
-                      err: ''
-                      remote_addr: :22022
-                    - name: web-nas
-                      type: http
-                      status: running
-                      err: ''
-                      remote_addr: nas.example.com
+                      - name: ssh-home
+                        type: tcp
+                        status: running
+                        err: ''
+                        remote_addr: ':22022'
+                      - name: web-nas
+                        type: http
+                        status: running
+                        err: ''
+                        remote_addr: nas.example.com
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -2231,13 +2298,13 @@ paths:
                   type: string
                   description: FRPClient ID
               required:
-              - frp_client_id
+                - frp_client_id
             example:
               frp_client_id: frpc-001
   /api/v2/frp/client/create:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 创建 FRP 客户端
       description: 支持 STRUCTURED（推荐，`config_mode=2`）和 RAW（`config_mode=1`）两种模式。
       responses:
@@ -2273,7 +2340,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   client:
                     frp_client_id: frpc-002
                     name: office-frpc
@@ -2311,7 +2380,7 @@ paths:
                   type: string
                   format: byte
               required:
-              - name
+                - name
             example:
               name: office-frpc
               agent_id: agent-sh-01
@@ -2321,7 +2390,7 @@ paths:
   /api/v2/frp/client/update:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 更新 FRP 客户端
       description: 可更新名称、启停状态、绑定节点或关联服务端（需 `expected_version`）。
       responses:
@@ -2357,7 +2426,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   client:
                     frp_client_id: frpc-001
                     version: 6
@@ -2392,8 +2463,8 @@ paths:
                 config_format:
                   type: integer
               required:
-              - frp_client_id
-              - expected_version
+                - frp_client_id
+                - expected_version
             example:
               frp_client_id: frpc-001
               expected_version: 5
@@ -2401,7 +2472,7 @@ paths:
   /api/v2/frp/client/delete:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 删除 FRP 客户端
       description: 删除指定 FRPC 实例（需 `expected_version`）。
       responses:
@@ -2435,7 +2506,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -2451,15 +2524,15 @@ paths:
                   type: integer
                   format: int64
               required:
-              - frp_client_id
-              - expected_version
+                - frp_client_id
+                - expected_version
             example:
               frp_client_id: frpc-001
               expected_version: 6
   /api/v2/frp/client/common_config/update:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 更新 FRPC 结构化公共配置
       description: 仅更新 `common_config_json`（Base64 编码的 JSON）。
       responses:
@@ -2496,7 +2569,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 6
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -2516,9 +2591,9 @@ paths:
                   type: string
                   format: byte
               required:
-              - frp_client_id
-              - expected_version
-              - common_config_json
+                - frp_client_id
+                - expected_version
+                - common_config_json
             example:
               frp_client_id: frpc-001
               expected_version: 5
@@ -2526,7 +2601,7 @@ paths:
   /api/v2/frp/client/validate_raw_config:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 校验 FRPC 原始配置
       description: 校验 raw_config 是否合法且兼容 Agent 模式。
       responses:
@@ -2562,7 +2637,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   result:
                     valid: true
                     agent_compatible: true
@@ -2582,13 +2659,13 @@ paths:
                   type: string
                   format: byte
               required:
-              - raw_config
+                - raw_config
             example:
               raw_config: c2VydmVyQWRkciA9ICIxMjcuMC4wLjEiCg==
   /api/v2/frp/client/build_config:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 导出 FRPC 完整配置文本
       description: 生成最终下发给 FRPC 的配置文本（Base64 编码）。
       responses:
@@ -2627,7 +2704,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   config: eyJzZXJ2ZXJBZGRyIjoiMTI3LjAuMC4xIn0=
                   config_format: 1
         default:
@@ -2642,13 +2721,13 @@ paths:
                 frp_client_id:
                   type: string
               required:
-              - frp_client_id
+                - frp_client_id
             example:
               frp_client_id: frpc-001
   /api/v2/frp/client/config_conversion/preview:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 预览 FRPC 配置模式转换
       description: 预览 RAW 与 STRUCTURED 模式互转结果，不落库。
       responses:
@@ -2705,7 +2784,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   source_version: 5
                   target_mode: 2
                   validation:
@@ -2729,9 +2810,9 @@ paths:
                   type: integer
                   description: 1=RAW, 2=STRUCTURED
               required:
-              - frp_client_id
-              - expected_version
-              - target_mode
+                - frp_client_id
+                - expected_version
+                - target_mode
             example:
               frp_client_id: frpc-001
               expected_version: 5
@@ -2739,7 +2820,7 @@ paths:
   /api/v2/frp/client/config_conversion/convert:
     post:
       tags:
-      - FRP 客户端 (FRP Client)
+        - FRP 客户端 (FRP Client)
       summary: 执行 FRPC 配置模式转换
       description: 提交 RAW 与 STRUCTURED 模式转换。
       responses:
@@ -2776,7 +2857,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 6
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -2795,9 +2878,9 @@ paths:
                 target_mode:
                   type: integer
               required:
-              - frp_client_id
-              - expected_version
-              - target_mode
+                - frp_client_id
+                - expected_version
+                - target_mode
             example:
               frp_client_id: frpc-001
               expected_version: 5
@@ -2805,7 +2888,7 @@ paths:
   /api/v2/frp/client/proxy/list:
     post:
       tags:
-      - FRP 隧道代理 (FRP Proxy)
+        - FRP 隧道代理 (FRP Proxy)
       summary: 查询隧道代理列表
       description: 留空 `frp_client_id` 时跨当前用户的全部 FRPC 分页查询；仅传 `frp_client_id` 时返回该客户端全量代理。
       responses:
@@ -2846,15 +2929,17 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   total: 1
                   proxies:
-                  - frp_client_proxy_id: pxy-001
-                    frp_client_id: frpc-001
-                    name: ssh-home
-                    proxy_type: tcp
-                    stopped: false
-                    public_url: tcp://frp.example.com:22022
+                    - frp_client_proxy_id: pxy-001
+                      frp_client_id: frpc-001
+                      name: ssh-home
+                      proxy_type: tcp
+                      stopped: false
+                      public_url: tcp://frp.example.com:22022
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -2898,7 +2983,7 @@ paths:
   /api/v2/frp/client/proxy/get:
     post:
       tags:
-      - FRP 隧道代理 (FRP Proxy)
+        - FRP 隧道代理 (FRP Proxy)
       summary: 获取单条隧道详情
       description: 查询指定隧道配置及所属 FRPC 信息。
       responses:
@@ -2939,7 +3024,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 5
                   proxy:
                     frp_client_proxy_id: pxy-001
@@ -2961,15 +3048,15 @@ paths:
                 frp_client_proxy_id:
                   type: string
               required:
-              - frp_client_id
-              - frp_client_proxy_id
+                - frp_client_id
+                - frp_client_proxy_id
             example:
               frp_client_id: frpc-001
               frp_client_proxy_id: pxy-001
   /api/v2/frp/client/proxy/create:
     post:
       tags:
-      - FRP 隧道代理 (FRP Proxy)
+        - FRP 隧道代理 (FRP Proxy)
       summary: 创建隧道代理
       description: 在指定 FRPC 下新增一条隧道（可传 `typed_config_json` 或 `raw_config`）。
       responses:
@@ -3008,7 +3095,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 6
                   proxy:
                     frp_client_proxy_id: pxy-002
@@ -3048,15 +3137,16 @@ paths:
                 worker_id:
                   type: string
               required:
-              - frp_client_id
+                - frp_client_id
             example:
               frp_client_id: frpc-001
               expected_version: 5
-              typed_config_json: eyJuYW1lIjoic3NoLWhvbWUiLCJ0eXBlIjoidGNwIiwibG9jYWxJUCI6IjEyNy4wLjAuMSIsImxvY2FsUG9ydCI6MjIsInJlbW90ZVBvcnQiOjIyMDIyfQ==
+              typed_config_json: >-
+                eyJuYW1lIjoic3NoLWhvbWUiLCJ0eXBlIjoidGNwIiwibG9jYWxJUCI6IjEyNy4wLjAuMSIsImxvY2FsUG9ydCI6MjIsInJlbW90ZVBvcnQiOjIyMDIyfQ==
   /api/v2/frp/client/proxy/update:
     post:
       tags:
-      - FRP 隧道代理 (FRP Proxy)
+        - FRP 隧道代理 (FRP Proxy)
       summary: 更新/启停隧道代理
       description: 仅暂停或开启隧道时，传 `frp_client_id`、`frp_client_proxy_id`、`expected_version` 和 `stopped` 即可，无需重传配置。
       responses:
@@ -3095,7 +3185,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 6
                   proxy:
                     frp_client_proxy_id: pxy-001
@@ -3136,9 +3228,9 @@ paths:
                 public_url:
                   type: string
               required:
-              - frp_client_id
-              - frp_client_proxy_id
-              - expected_version
+                - frp_client_id
+                - frp_client_proxy_id
+                - expected_version
             example:
               frp_client_id: frpc-001
               frp_client_proxy_id: pxy-001
@@ -3147,7 +3239,7 @@ paths:
   /api/v2/frp/client/proxy/delete:
     post:
       tags:
-      - FRP 隧道代理 (FRP Proxy)
+        - FRP 隧道代理 (FRP Proxy)
       summary: 删除隧道代理
       description: 删除指定隧道，若自动创建的 FRPC 已无隧道则会一并回收（`client_reclaimed=true`）。
       responses:
@@ -3186,7 +3278,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 7
                   client_reclaimed: false
         default:
@@ -3206,9 +3300,9 @@ paths:
                   type: integer
                   format: int64
               required:
-              - frp_client_id
-              - frp_client_proxy_id
-              - expected_version
+                - frp_client_id
+                - frp_client_proxy_id
+                - expected_version
             example:
               frp_client_id: frpc-001
               frp_client_proxy_id: pxy-001
@@ -3216,7 +3310,7 @@ paths:
   /api/v2/frp/client/proxy/validate_raw_config:
     post:
       tags:
-      - FRP 隧道代理 (FRP Proxy)
+        - FRP 隧道代理 (FRP Proxy)
       summary: 校验单条隧道原始配置
       description: 校验 TOML/YAML/JSON 格式的单条代理配置。
       responses:
@@ -3259,7 +3353,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   name: ssh
                   proxy_type: tcp
                   result:
@@ -3280,14 +3376,14 @@ paths:
                 config_format:
                   type: integer
               required:
-              - raw_config
+                - raw_config
             example:
               raw_config: W1twcm94aWVzXV0KbmFtZSA9ICJzc2giCnR5cGUgPSAidGNwIgpsb2NhbFBvcnQgPSAyMgpyZW1vdGVQb3J0ID0gMjIwMjIK
               config_format: 2
   /api/v2/frp/client/proxy/config_conversion/preview:
     post:
       tags:
-      - FRP 隧道代理 (FRP Proxy)
+        - FRP 隧道代理 (FRP Proxy)
       summary: 预览隧道配置格式转换/补丁
       description: 根据表单补丁或目标格式预览隧道配置。
       responses:
@@ -3333,7 +3429,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   config_format: 1
                   requires_confirmation: false
                   result:
@@ -3364,7 +3462,7 @@ paths:
   /api/v2/frp/client/visitor/list:
     post:
       tags:
-      - FRP 访问者 (FRP Visitor)
+        - FRP 访问者 (FRP Visitor)
       summary: 列出 Visitor 访问者
       description: 返回指定 FRPC 下的全部 Visitor。
       responses:
@@ -3402,12 +3500,14 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   visitors:
-                  - frp_client_visitor_id: vis-001
-                    frp_client_id: frpc-001
-                    name: ssh-visitor
-                    visitor_type: stcp
+                    - frp_client_visitor_id: vis-001
+                      frp_client_id: frpc-001
+                      name: ssh-visitor
+                      visitor_type: stcp
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -3420,13 +3520,13 @@ paths:
                 frp_client_id:
                   type: string
               required:
-              - frp_client_id
+                - frp_client_id
             example:
               frp_client_id: frpc-001
   /api/v2/frp/client/visitor/get:
     post:
       tags:
-      - FRP 访问者 (FRP Visitor)
+        - FRP 访问者 (FRP Visitor)
       summary: 获取 Visitor 详情
       description: 查询单个 Visitor 配置。
       responses:
@@ -3462,7 +3562,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   visitor:
                     frp_client_visitor_id: vis-001
                     frp_client_id: frpc-001
@@ -3482,15 +3584,15 @@ paths:
                 frp_client_visitor_id:
                   type: string
               required:
-              - frp_client_id
-              - frp_client_visitor_id
+                - frp_client_id
+                - frp_client_visitor_id
             example:
               frp_client_id: frpc-001
               frp_client_visitor_id: vis-001
   /api/v2/frp/client/visitor/create:
     post:
       tags:
-      - FRP 访问者 (FRP Visitor)
+        - FRP 访问者 (FRP Visitor)
       summary: 创建 Visitor 访问者
       description: 在指定 FRPC 下创建 STCP/XTCP/SUDP 访问者。
       responses:
@@ -3529,7 +3631,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 6
                   visitor:
                     frp_client_visitor_id: vis-001
@@ -3553,9 +3657,9 @@ paths:
                   type: string
                   format: byte
               required:
-              - frp_client_id
-              - expected_version
-              - typed_config_json
+                - frp_client_id
+                - expected_version
+                - typed_config_json
             example:
               frp_client_id: frpc-001
               expected_version: 5
@@ -3563,7 +3667,7 @@ paths:
   /api/v2/frp/client/visitor/update:
     post:
       tags:
-      - FRP 访问者 (FRP Visitor)
+        - FRP 访问者 (FRP Visitor)
       summary: 更新 Visitor 访问者
       description: 更新指定 Visitor 配置。
       responses:
@@ -3602,7 +3706,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 7
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -3624,10 +3730,10 @@ paths:
                   type: string
                   format: byte
               required:
-              - frp_client_id
-              - frp_client_visitor_id
-              - expected_version
-              - typed_config_json
+                - frp_client_id
+                - frp_client_visitor_id
+                - expected_version
+                - typed_config_json
             example:
               frp_client_id: frpc-001
               frp_client_visitor_id: vis-001
@@ -3636,7 +3742,7 @@ paths:
   /api/v2/frp/client/visitor/delete:
     post:
       tags:
-      - FRP 访问者 (FRP Visitor)
+        - FRP 访问者 (FRP Visitor)
       summary: 删除 Visitor 访问者
       description: 删除指定 Visitor。
       responses:
@@ -3673,7 +3779,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 8
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -3692,9 +3800,9 @@ paths:
                   type: integer
                   format: int64
               required:
-              - frp_client_id
-              - frp_client_visitor_id
-              - expected_version
+                - frp_client_id
+                - frp_client_visitor_id
+                - expected_version
             example:
               frp_client_id: frpc-001
               frp_client_visitor_id: vis-001
@@ -3702,7 +3810,7 @@ paths:
   /api/v2/frp/server/list:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 分页列出 FRP 服务端
       description: 查询托管与外部登记的 FRPS 实例列表。
       responses:
@@ -3748,17 +3856,19 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   total: 1
                   servers:
-                  - frp_server_id: frps-001
-                    name: 公网中继
-                    agent_id: agent-hz-01
-                    desired_state: 1
-                    version: 2
-                    platform_auth: true
-                    connect_urls:
-                    - tcp://frp.example.com:7000
+                    - frp_server_id: frps-001
+                      name: 公网中继
+                      agent_id: agent-hz-01
+                      desired_state: 1
+                      version: 2
+                      platform_auth: true
+                      connect_urls:
+                        - tcp://frp.example.com:7000
                   service_counts:
                     frps-001: 4
         default:
@@ -3790,7 +3900,7 @@ paths:
   /api/v2/frp/server/get:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 获取 FRP 服务端详情
       description: 查询单个 FRPS 实例配置。
       responses:
@@ -3826,7 +3936,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   server:
                     frp_server_id: frps-001
                     name: 公网中继
@@ -3845,13 +3957,13 @@ paths:
                 frp_server_id:
                   type: string
               required:
-              - frp_server_id
+                - frp_server_id
             example:
               frp_server_id: frps-001
   /api/v2/frp/server/runtime:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 查询 FRP 服务端运行状态（常用）
       description: 返回指定 FRPS 的运行状态、错误信息、所属 Agent 在线状态及上报新鲜度。
       responses:
@@ -3898,7 +4010,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   target_version: 2
                   freshness: 1
                   received_at_ms: 1766545600000
@@ -3928,13 +4042,13 @@ paths:
                 frp_server_id:
                   type: string
               required:
-              - frp_server_id
+                - frp_server_id
             example:
               frp_server_id: frps-001
   /api/v2/frp/server/create:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 创建 FRP 服务端
       description: 创建托管或外部 FRPS 记录。
       responses:
@@ -3970,7 +4084,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   server:
                     frp_server_id: frps-002
                     name: gz-frps
@@ -4011,7 +4127,7 @@ paths:
                   items:
                     type: string
               required:
-              - name
+                - name
             example:
               name: gz-frps
               agent_id: agent-hz-01
@@ -4019,11 +4135,11 @@ paths:
               desired_state: 1
               platform_auth: true
               connect_urls:
-              - tcp://frp.example.com:7000
+                - tcp://frp.example.com:7000
   /api/v2/frp/server/update:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 更新 FRP 服务端
       description: 更新名称、启停、连接地址列表等（需 `expected_version`）。
       responses:
@@ -4059,7 +4175,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   server:
                     frp_server_id: frps-001
                     version: 3
@@ -4100,8 +4218,8 @@ paths:
                 config_mode:
                   type: integer
               required:
-              - frp_server_id
-              - expected_version
+                - frp_server_id
+                - expected_version
             example:
               frp_server_id: frps-001
               expected_version: 2
@@ -4109,7 +4227,7 @@ paths:
   /api/v2/frp/server/delete:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 删除 FRP 服务端
       description: 删除指定 FRPS（有依赖客户端时拒绝）。
       responses:
@@ -4143,7 +4261,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -4159,15 +4279,15 @@ paths:
                   type: integer
                   format: int64
               required:
-              - frp_server_id
-              - expected_version
+                - frp_server_id
+                - expected_version
             example:
               frp_server_id: frps-001
               expected_version: 3
   /api/v2/frp/server/structured_config/update:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 更新 FRPS 结构化配置
       description: 更新 `server_config_json`（Base64 编码）。
       responses:
@@ -4204,7 +4324,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 3
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -4224,9 +4346,9 @@ paths:
                   type: string
                   format: byte
               required:
-              - frp_server_id
-              - expected_version
-              - server_config_json
+                - frp_server_id
+                - expected_version
+                - server_config_json
             example:
               frp_server_id: frps-001
               expected_version: 2
@@ -4234,7 +4356,7 @@ paths:
   /api/v2/frp/server/validate_raw_config:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 校验 FRPS 原始配置
       description: 校验并可选转换 FRPS 原始配置。
       responses:
@@ -4278,7 +4400,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   result:
                     valid: true
                     agent_compatible: true
@@ -4299,7 +4423,7 @@ paths:
                 target_format:
                   type: integer
               required:
-              - raw_config
+                - raw_config
             example:
               raw_config: YmluZFBvcnQgPSA3MDAwCg==
               config_format: 2
@@ -4307,7 +4431,7 @@ paths:
   /api/v2/frp/server/build_config:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 导出 FRPS 完整配置文本
       description: 返回最终生成的 FRPS 配置（Base64）。
       responses:
@@ -4346,7 +4470,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   config: eyJiaW5kUG9ydCI6NzAwMH0=
                   config_format: 1
         default:
@@ -4361,13 +4487,13 @@ paths:
                 frp_server_id:
                   type: string
               required:
-              - frp_server_id
+                - frp_server_id
             example:
               frp_server_id: frps-001
   /api/v2/frp/server/config_conversion/preview:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 预览 FRPS 配置模式转换
       description: 预览 RAW 与 STRUCTURED 模式转换。
       responses:
@@ -4408,7 +4534,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   source_version: 2
                   target_mode: 2
                   validation:
@@ -4431,9 +4559,9 @@ paths:
                 target_mode:
                   type: integer
               required:
-              - frp_server_id
-              - expected_version
-              - target_mode
+                - frp_server_id
+                - expected_version
+                - target_mode
             example:
               frp_server_id: frps-001
               expected_version: 2
@@ -4441,7 +4569,7 @@ paths:
   /api/v2/frp/server/config_conversion/convert:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 执行 FRPS 配置模式转换
       description: 提交 RAW 与 STRUCTURED 模式转换。
       responses:
@@ -4478,7 +4606,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 3
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -4497,9 +4627,9 @@ paths:
                 target_mode:
                   type: integer
               required:
-              - frp_server_id
-              - expected_version
-              - target_mode
+                - frp_server_id
+                - expected_version
+                - target_mode
             example:
               frp_server_id: frps-001
               expected_version: 2
@@ -4507,7 +4637,7 @@ paths:
   /api/v2/frp/traffic/history:
     post:
       tags:
-      - FRP 服务端与流量 (FRP Server)
+        - FRP 服务端与流量 (FRP Server)
       summary: 查询隧道历史流量
       description: 必须指定 `frp_server_id`，可按代理名称、日期区间或 Client/Proxy ID 过滤。
       responses:
@@ -4545,13 +4675,15 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   samples:
-                  - proxy_name: ssh-home
-                    proxy_type: tcp
-                    day: '2026-12-24'
-                    traffic_in: 1048576
-                    traffic_out: 2097152
+                    - proxy_name: ssh-home
+                      proxy_type: tcp
+                      day: '2026-12-24'
+                      traffic_in: 1048576
+                      traffic_out: 2097152
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -4580,7 +4712,7 @@ paths:
                 frp_client_proxy_id:
                   type: string
               required:
-              - frp_server_id
+                - frp_server_id
             example:
               frp_server_id: frps-001
               start_day: '2026-12-18'
@@ -4590,7 +4722,7 @@ paths:
   /api/v2/worker/list:
     post:
       tags:
-      - 边缘计算 (Worker)
+        - 边缘计算 (Worker)
       summary: 分页列出 Worker
       description: 查询边缘计算 Worker 列表。
       responses:
@@ -4630,15 +4762,17 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   total: 1
                   workers:
-                  - worker_id: w-001
-                    name: hello-worker
-                    code_entry: entry.js
-                    agent_ids:
-                    - agent-sh-01
-                    version: 1
+                    - worker_id: w-001
+                      name: hello-worker
+                      code_entry: entry.js
+                      agent_ids:
+                        - agent-sh-01
+                      version: 1
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -4662,7 +4796,7 @@ paths:
   /api/v2/worker/get:
     post:
       tags:
-      - 边缘计算 (Worker)
+        - 边缘计算 (Worker)
       summary: 获取 Worker 详情
       description: 按 `worker_id` 查询配置与分配的 Agent。
       responses:
@@ -4698,7 +4832,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   worker:
                     worker_id: w-001
                     name: hello-worker
@@ -4716,13 +4852,13 @@ paths:
                 worker_id:
                   type: string
               required:
-              - worker_id
+                - worker_id
             example:
               worker_id: w-001
   /api/v2/worker/runtime/get:
     post:
       tags:
-      - 边缘计算 (Worker)
+        - 边缘计算 (Worker)
       summary: 获取 Worker 在指定节点的运行态
       description: 查询某 Worker 在指定 Agent 上的运行状态与上报新鲜度。
       responses:
@@ -4768,7 +4904,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   target_version: 1
                   freshness: 1
                   runtime:
@@ -4789,15 +4927,15 @@ paths:
                 agent_id:
                   type: string
               required:
-              - worker_id
-              - agent_id
+                - worker_id
+                - agent_id
             example:
               worker_id: w-001
               agent_id: agent-sh-01
   /api/v2/worker/create:
     post:
       tags:
-      - 边缘计算 (Worker)
+        - 边缘计算 (Worker)
       summary: 创建 Worker
       description: 新建 Worker 并分配到目标 Agent 节点。
       responses:
@@ -4835,7 +4973,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   worker_id: w-001
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -4853,18 +4993,18 @@ paths:
                   items:
                     type: string
               required:
-              - worker
+                - worker
             example:
               worker:
                 name: hello-worker
                 code_entry: entry.js
                 code: export default { fetch() { return new Response('ok'); } }
               agent_ids:
-              - agent-sh-01
+                - agent-sh-01
   /api/v2/worker/update:
     post:
       tags:
-      - 边缘计算 (Worker)
+        - 边缘计算 (Worker)
       summary: 更新 Worker
       description: 更新代码、配置模板或部署节点。
       responses:
@@ -4900,7 +5040,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   worker:
                     worker_id: w-001
                     version: 2
@@ -4923,19 +5065,19 @@ paths:
                   items:
                     type: string
               required:
-              - worker
-              - expected_version
+                - worker
+                - expected_version
             example:
               worker:
                 worker_id: w-001
                 code: export default { fetch() { return new Response('v2'); } }
               expected_version: 1
               agent_ids:
-              - agent-sh-01
+                - agent-sh-01
   /api/v2/worker/redeploy:
     post:
       tags:
-      - 边缘计算 (Worker)
+        - 边缘计算 (Worker)
       summary: 重新部署 Worker
       description: 强制通知指定节点重启/重新拉取 Worker。
       responses:
@@ -4969,7 +5111,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -4989,17 +5133,17 @@ paths:
                   type: integer
                   format: int64
               required:
-              - worker_id
-              - expected_version
+                - worker_id
+                - expected_version
             example:
               worker_id: w-001
               agent_ids:
-              - agent-sh-01
+                - agent-sh-01
               expected_version: 2
   /api/v2/worker/delete:
     post:
       tags:
-      - 边缘计算 (Worker)
+        - 边缘计算 (Worker)
       summary: 删除 Worker
       description: 移除 Worker 配置及节点部署。
       responses:
@@ -5033,7 +5177,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -5049,15 +5195,15 @@ paths:
                   type: integer
                   format: int64
               required:
-              - worker_id
-              - expected_version
+                - worker_id
+                - expected_version
             example:
               worker_id: w-001
               expected_version: 2
   /api/v2/worker/ingress/create:
     post:
       tags:
-      - 边缘计算 (Worker)
+        - 边缘计算 (Worker)
       summary: 创建 Worker 入口隧道
       description: 为 Worker 绑定 HTTP/TCP 入口代理。
       responses:
@@ -5096,7 +5242,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   version: 6
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -5118,10 +5266,10 @@ paths:
                   type: string
                   format: byte
               required:
-              - worker_id
-              - frp_client_id
-              - expected_version
-              - typed_config_json
+                - worker_id
+                - frp_client_id
+                - expected_version
+                - typed_config_json
             example:
               worker_id: w-001
               frp_client_id: frpc-001
@@ -5130,7 +5278,7 @@ paths:
   /api/v2/worker/ingress/list:
     post:
       tags:
-      - 边缘计算 (Worker)
+        - 边缘计算 (Worker)
       summary: 列出 Worker 入口隧道
       description: 查询绑定到指定 Worker 的入口代理。
       responses:
@@ -5168,7 +5316,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   proxies: []
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -5182,13 +5332,13 @@ paths:
                 worker_id:
                   type: string
               required:
-              - worker_id
+                - worker_id
             example:
               worker_id: w-001
   /api/v2/wg/network/create:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 创建 WireGuard 网络
       description: 新建虚拟组网。
       responses:
@@ -5224,7 +5374,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   network:
                     id: 1
                     uuid: net-uuid-001
@@ -5242,7 +5394,7 @@ paths:
                 network:
                   $ref: '#/components/schemas/Network'
               required:
-              - network
+                - network
             example:
               network:
                 name: office-mesh
@@ -5250,7 +5402,7 @@ paths:
   /api/v2/wg/network/delete:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 删除 WireGuard 网络
       description: 推荐使用 `uuid` 标识资源。
       responses:
@@ -5284,7 +5436,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -5303,7 +5457,7 @@ paths:
   /api/v2/wg/network/update:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 更新 WireGuard 网络
       description: 更新网络名称、ACL 或选路参数覆盖。
       responses:
@@ -5339,7 +5493,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   network:
                     id: 1
                     uuid: net-uuid-001
@@ -5356,7 +5512,7 @@ paths:
                 network:
                   $ref: '#/components/schemas/Network'
               required:
-              - network
+                - network
             example:
               network:
                 uuid: net-uuid-001
@@ -5364,7 +5520,7 @@ paths:
   /api/v2/wg/network/get:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 获取 WireGuard 网络详情
       description: 支持 `uuid` 或 `id`。
       responses:
@@ -5400,7 +5556,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   network:
                     id: 1
                     uuid: net-uuid-001
@@ -5424,7 +5582,7 @@ paths:
   /api/v2/wg/network/list:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 分页列出 WireGuard 网络
       description: 查询当前用户下的全部虚拟网络。
       responses:
@@ -5464,13 +5622,15 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   total: 1
                   networks:
-                  - id: 1
-                    uuid: net-uuid-001
-                    name: office-mesh
-                    cidr: 10.10.0.0/24
+                    - id: 1
+                      uuid: net-uuid-001
+                      name: office-mesh
+                      cidr: 10.10.0.0/24
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -5494,7 +5654,7 @@ paths:
   /api/v2/wg/network/topology:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 获取网络拓扑图
       description: 返回节点邻接表及可选 SPF 最短路径计算结果。
       responses:
@@ -5537,7 +5697,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   adjs: {}
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -5560,7 +5722,7 @@ paths:
   /api/v2/wg/route_events:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 查询路由变更事件
       description: 查看网络近期选路计划变更历史。
       responses:
@@ -5602,7 +5764,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   events: []
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -5625,7 +5789,7 @@ paths:
   /api/v2/wg/diagnose:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: WireGuard 链路诊断
       description: 逐跳实测 `ping`、`path`、`port` 连通性。
       responses:
@@ -5671,17 +5835,19 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   expected_path:
-                  - 1
-                  - 2
+                    - 1
+                    - 2
                   hops:
-                  - wireguard_id: 1
-                    virtual_ip: 10.10.0.1
-                    results:
-                    - kind: ping
-                      ok: true
-                      rtt_ms: 16
+                    - wireguard_id: 1
+                      virtual_ip: 10.10.0.1
+                      results:
+                        - kind: ping
+                          ok: true
+                          rtt_ms: 16
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -5715,12 +5881,12 @@ paths:
               src_wireguard_uuid: wg-uuid-001
               dst_wireguard_uuid: wg-uuid-002
               kinds:
-              - ping
-              - path
+                - ping
+                - path
   /api/v2/wg/endpoint/create:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 创建 WireGuard 端点
       description: 为成员添加可被对端拨号的 UDP/WS 公网端点。
       responses:
@@ -5756,7 +5922,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   endpoint:
                     id: 1
                     uuid: ep-uuid-001
@@ -5775,7 +5943,7 @@ paths:
                 endpoint:
                   $ref: '#/components/schemas/Endpoint'
               required:
-              - endpoint
+                - endpoint
             example:
               endpoint:
                 wireguard_uuid: wg-uuid-001
@@ -5785,7 +5953,7 @@ paths:
   /api/v2/wg/endpoint/delete:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 删除 WireGuard 端点
       description: 按 `uuid` 或 `id` 删除端点。
       responses:
@@ -5819,7 +5987,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -5838,7 +6008,7 @@ paths:
   /api/v2/wg/endpoint/update:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 更新 WireGuard 端点
       description: 更新端点地址、端口或类型。
       responses:
@@ -5874,7 +6044,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   endpoint:
                     id: 1
                     uuid: ep-uuid-001
@@ -5891,7 +6063,7 @@ paths:
                 endpoint:
                   $ref: '#/components/schemas/Endpoint'
               required:
-              - endpoint
+                - endpoint
             example:
               endpoint:
                 uuid: ep-uuid-001
@@ -5901,7 +6073,7 @@ paths:
   /api/v2/wg/endpoint/get:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 获取 WireGuard 端点详情
       description: 按 `uuid` 或 `id` 查询端点。
       responses:
@@ -5937,7 +6109,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   endpoint:
                     id: 1
                     uuid: ep-uuid-001
@@ -5962,7 +6136,7 @@ paths:
   /api/v2/wg/endpoint/list:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 分页列出 WireGuard 端点
       description: 支持按 `agent_id`、`wireguard_uuid` 过滤。
       responses:
@@ -6002,14 +6176,16 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   total: 1
                   endpoints:
-                  - id: 1
-                    uuid: ep-uuid-001
-                    host: 203.0.113.10
-                    port: 51820
-                    type: udp
+                    - id: 1
+                      uuid: ep-uuid-001
+                      host: 203.0.113.10
+                      port: 51820
+                      type: udp
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -6037,7 +6213,7 @@ paths:
   /api/v2/wg/link/create:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 创建 WireGuard 链路
       description: 在两个成员之间创建组网链路。
       responses:
@@ -6073,7 +6249,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   wireguard_link:
                     id: 1
                     uuid: link-uuid-001
@@ -6090,7 +6268,7 @@ paths:
                 wireguard_link:
                   $ref: '#/components/schemas/WireGuardLink'
               required:
-              - wireguard_link
+                - wireguard_link
             example:
               wireguard_link:
                 from_wireguard_uuid: wg-uuid-001
@@ -6100,7 +6278,7 @@ paths:
   /api/v2/wg/link/delete:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 删除 WireGuard 链路
       description: 删除指定链路。
       responses:
@@ -6134,7 +6312,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -6153,7 +6333,7 @@ paths:
   /api/v2/wg/link/update:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 更新 WireGuard 链路
       description: 调整链路带宽、启停、拨号模式等。
       responses:
@@ -6189,7 +6369,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   wireguard_link:
                     id: 1
                     uuid: link-uuid-001
@@ -6206,7 +6388,7 @@ paths:
                 wireguard_link:
                   $ref: '#/components/schemas/WireGuardLink'
               required:
-              - wireguard_link
+                - wireguard_link
             example:
               wireguard_link:
                 uuid: link-uuid-001
@@ -6215,7 +6397,7 @@ paths:
   /api/v2/wg/link/get:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 获取 WireGuard 链路详情
       description: 查询指定链路状态。
       responses:
@@ -6251,7 +6433,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   wireguard_link:
                     id: 1
                     uuid: link-uuid-001
@@ -6275,7 +6459,7 @@ paths:
   /api/v2/wg/link/list:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 分页列出 WireGuard 链路
       description: 查询网络内全部链路及实时传输状态。
       responses:
@@ -6315,14 +6499,16 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   total: 1
                   wireguard_links:
-                  - id: 1
-                    uuid: link-uuid-001
-                    active: true
-                    active_transport: udp
-                    in_use: true
+                    - id: 1
+                      uuid: link-uuid-001
+                      active: true
+                      active_transport: udp
+                      in_use: true
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -6349,7 +6535,7 @@ paths:
   /api/v2/wg/create:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 创建 WireGuard 接口成员
       description: 在 Agent 节点上创建 managed 接口或登记 external 外部设备。
       responses:
@@ -6385,7 +6571,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   wireguard_config:
                     id: 1
                     uuid: wg-uuid-001
@@ -6403,7 +6591,7 @@ paths:
                 wireguard_config:
                   $ref: '#/components/schemas/WireGuardConfig'
               required:
-              - wireguard_config
+                - wireguard_config
             example:
               wireguard_config:
                 agent_id: agent-sh-01
@@ -6416,7 +6604,7 @@ paths:
   /api/v2/wg/delete:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 删除 WireGuard 接口成员
       description: 删除接口并通知对应节点清理。
       responses:
@@ -6450,7 +6638,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -6473,7 +6663,7 @@ paths:
   /api/v2/wg/update:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 更新 WireGuard 接口成员
       description: '`update_type`：0=ADD_PEER, 1=REMOVE_PEER, 2=UPDATE_PEER, 3=PATCH_PEERS。'
       responses:
@@ -6509,7 +6699,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   wireguard_config:
                     id: 1
                     uuid: wg-uuid-001
@@ -6528,7 +6720,7 @@ paths:
                 update_type:
                   type: integer
               required:
-              - wireguard_config
+                - wireguard_config
             example:
               wireguard_config:
                 uuid: wg-uuid-001
@@ -6537,7 +6729,7 @@ paths:
   /api/v2/wg/restart:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 重启 WireGuard 接口
       description: 通知对应 Agent 重启指定 WireGuard 接口。
       responses:
@@ -6571,7 +6763,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -6594,7 +6788,7 @@ paths:
   /api/v2/wg/get:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 获取 WireGuard 接口详情
       description: 查询单个接口配置与近期运行摘要。
       responses:
@@ -6630,7 +6824,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   wireguard_config:
                     id: 1
                     uuid: wg-uuid-001
@@ -6661,7 +6857,7 @@ paths:
   /api/v2/wg/list:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 分页列出 WireGuard 接口成员
       description: 支持按 `agent_id`、`network_uuid` 过滤。
       responses:
@@ -6701,16 +6897,18 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   total: 1
                   wireguard_configs:
-                  - id: 1
-                    uuid: wg-uuid-001
-                    interface_name: wg0
-                    runtime_summary:
-                      running: true
-                      connected_peers: 1
-                      peer_count: 1
+                    - id: 1
+                      uuid: wg-uuid-001
+                      interface_name: wg0
+                      runtime_summary:
+                        running: true
+                        connected_peers: 1
+                        peer_count: 1
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -6739,7 +6937,7 @@ paths:
   /api/v2/wg/runtime/get:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 查询 WireGuard 实时运行态
       description: 实时查询接口 Peer 握手时间、收发字节、延迟映射与传输统计。
       responses:
@@ -6775,18 +6973,20 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   wg_device_runtime_info:
                     agent_id: agent-sh-01
                     interface_name: wg0
                     virtual_ip: 10.10.0.1
                     relay_capable: true
                     peers:
-                    - agent_id: agent-bj-01
-                      active_transport: udp
-                      endpoint: 203.0.113.20:51820
-                      tx_bytes: 102400
-                      rx_bytes: 204800
+                      - agent_id: agent-bj-01
+                        active_transport: udp
+                        endpoint: 203.0.113.20:51820
+                        tx_bytes: 102400
+                        rx_bytes: 204800
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -6809,7 +7009,7 @@ paths:
   /api/v2/wg/next_address:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 分配下一个可用虚拟 IP
       description: 根据网络 CIDR 自动返回下一个空闲 CIDR 地址。
       responses:
@@ -6845,7 +7045,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   address: 10.10.0.5/24
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -6865,7 +7067,7 @@ paths:
   /api/v2/wg/external_device_conf:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 导出外部设备 wg-quick 配置
       description: 导出可直接导入原生 WireGuard 客户端的配置文件文本。
       responses:
@@ -6903,15 +7105,14 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   stale: false
-                  conf: '[Interface]
-
+                  conf: |
+                    [Interface]
                     Address = 10.10.0.5/24
-
                     PrivateKey = <your-key>
-
-                    '
         default:
           $ref: '#/components/responses/ErrorResponse'
       requestBody:
@@ -6930,7 +7131,7 @@ paths:
   /api/v2/wg/rotate_key:
     post:
       tags:
-      - WireGuard 组网 (WireGuard)
+        - WireGuard 组网 (WireGuard)
       summary: 轮换 WireGuard 密钥
       description: 重新生成指定成员密钥；external 面板生成模式返回新 conf。
       responses:
@@ -6966,7 +7167,9 @@ paths:
                 code: 200
                 msg: success
                 body:
-                  status: *id001
+                  status:
+                    code: 1
+                    message: ok
                   conf: ''
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -6983,6 +7186,493 @@ paths:
                   type: string
             example:
               wireguard_uuid: wg-uuid-001
+  /api/v2/platform/master/upgrade/status:
+    get:
+      tags:
+        - 平台概览与系统配置 (Platform)
+      summary: 获取 Master 自升级状态（管理员）
+      description: 返回 Master 当前版本、运行环境与自升级进度。需要 `system:read` 权限与管理员角色。
+      responses:
+        '200':
+          description: 成功响应
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  version: v2.0.0
+                  runtime_env: {}
+                  progress: null
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/platform/master/upgrade:
+    post:
+      tags:
+        - 平台概览与系统配置 (Platform)
+      summary: 触发 Master 自升级（管理员）
+      description: 仅宿主机部署支持；容器环境将返回 409。需要 `system:write` 权限与管理员角色。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version:
+                  type: string
+                download_url:
+                  type: string
+                github_proxy:
+                  type: string
+                use_github_proxy:
+                  type: boolean
+                http_proxy:
+                  type: string
+                backup:
+                  type: boolean
+                service_name:
+                  type: string
+                restart_service:
+                  type: boolean
+      responses:
+        '200':
+          description: 已受理升级
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: accepted
+                body:
+                  progress: {}
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/agent/update:
+    post:
+      tags:
+        - 节点管理 (Agent)
+      summary: 更新 Agent 显示名称
+      description: 按 `version` 乐观锁更新节点显示名称。需要 `agent:write` 权限。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - agent_id
+                - name
+                - version
+              properties:
+                agent_id:
+                  type: string
+                name:
+                  type: string
+                version:
+                  type: integer
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  status:
+                    code: 1
+                    message: ok
+                  agent: {}
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/agent/upgrade/status:
+    post:
+      tags:
+        - 节点管理 (Agent)
+      summary: 查询 Agent 升级与安装状态
+      description: 批量查询最多 100 个节点的最近一次升级进度、运行环境与组件安装记录。需要 `agent:read` 权限。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - agent_ids
+              properties:
+                agent_ids:
+                  type: array
+                  items:
+                    type: string
+                  maxItems: 100
+      responses:
+        '200':
+          description: 成功响应
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  items: {}
+                  runtime_envs: {}
+                  installs: {}
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/agent/releases:
+    get:
+      tags:
+        - 节点管理 (Agent)
+      summary: 获取可用 Agent 发布版本列表
+      description: 返回 GitHub 仓库可选版本与最新稳定版本（带 10 分钟缓存）。需要 `agent:read` 权限。
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+              - '1'
+      responses:
+        '200':
+          description: 成功响应
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  latest_version: v2.0.0
+                  releases: []
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/agent/install_wireguard:
+    post:
+      tags:
+        - 节点管理 (Agent)
+      summary: 远程安装 WireGuard for Windows
+      description: 向指定在线节点下发官方 WireGuard 安装命令。需要 `agent:write` 权限。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - agent_id
+              properties:
+                agent_id:
+                  type: string
+                download_url:
+                  type: string
+                http_proxy:
+                  type: string
+      responses:
+        '200':
+          description: 成功响应
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  already_installed: false
+                  executable_path: ''
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/user/tokens/list:
+    post:
+      tags:
+        - 用户与 API Token (User)
+      summary: 列出全部令牌与权限目录
+      description: 返回当前用户的 API/加入/MCP 令牌列表及可见权限模块目录（仅限登录态 JWT 会话调用，API / 加入 / MCP 令牌均被拒绝）
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - api
+                    - join
+                    - mcp
+      responses:
+        '200':
+          description: 成功响应
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  tokens: []
+                  catalog:
+                    api_modules: []
+                    mcp_modules: []
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/user/tokens/create:
+    post:
+      tags:
+        - 用户与 API Token (User)
+      summary: 创建 API / 加入 / MCP 令牌
+      description: 明文令牌仅在创建响应返回一次（仅限登录态 JWT 会话调用，API / 加入 / MCP 令牌均被拒绝）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - type
+                - name
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - api
+                    - join
+                    - mcp
+                name:
+                  type: string
+                  maxLength: 128
+                remark:
+                  type: string
+                  maxLength: 500
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                expires_at_ms:
+                  type: integer
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  token: frpp_mcp_...
+                  info: {}
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/user/tokens/update:
+    post:
+      tags:
+        - 用户与 API Token (User)
+      summary: 编辑 API / MCP 令牌
+      description: 可修改名称、备注、权限与到期时间（加入令牌不可编辑）（仅限登录态 JWT 会话调用，API / 加入 / MCP 令牌均被拒绝）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+                - name
+              properties:
+                id:
+                  type: string
+                name:
+                  type: string
+                  maxLength: 128
+                remark:
+                  type: string
+                  maxLength: 500
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                expires_at_ms:
+                  type: integer
+                clear_expires_at:
+                  type: boolean
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  info: {}
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/user/tokens/revoke:
+    post:
+      tags:
+        - 用户与 API Token (User)
+      summary: 撤销令牌
+      description: 撤销令牌并立即失效内存缓存（仅限登录态 JWT 会话调用，API / 加入 / MCP 令牌均被拒绝）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+              properties:
+                id:
+                  type: string
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  ok: true
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/user/tokens/restore:
+    post:
+      tags:
+        - 用户与 API Token (User)
+      summary: 恢复已撤销令牌
+      description: 恢复已撤销令牌并立即失效内存缓存（仅限登录态 JWT 会话调用，API / 加入 / MCP 令牌均被拒绝）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+              properties:
+                id:
+                  type: string
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  ok: true
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/user/tokens/delete:
+    post:
+      tags:
+        - 用户与 API Token (User)
+      summary: 永久删除令牌
+      description: 永久删除令牌并立即失效内存缓存（仅限登录态 JWT 会话调用，API / 加入 / MCP 令牌均被拒绝）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+              properties:
+                id:
+                  type: string
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  ok: true
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /mcp:
+    post:
+      tags:
+        - MCP (Master)
+      summary: MCP Streamable HTTP JSON-RPC 端点
+      description: >-
+        仅接受 `Authorization: Bearer frpp_mcp_...` 鉴权（API 令牌、加入令牌、JWT 均返回 401）。支持
+        `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`。包含节点日志获取（`get_agent_logs`）与终端调试工具（`open/write/read/list/close_agent_terminal`、`exec_agent_command`）。
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - jsonrpc
+                - method
+              properties:
+                jsonrpc:
+                  type: string
+                  example: '2.0'
+                id:
+                  type: integer
+                  example: 1
+                method:
+                  type: string
+                  example: tools/list
+                params:
+                  type: object
+      responses:
+        '200':
+          description: JSON-RPC 2.0 响应
+        '202':
+          description: 通知已受理（无响应体）
+        '401':
+          description: 未授权或令牌类型不是 mcp
+    get:
+      tags:
+        - MCP (Master)
+      summary: 无状态模式不支持 SSE 主动推送（返回 405）
+      security:
+        - BearerAuth: []
+      responses:
+        '405':
+          description: 'Method Not Allowed (Allow: POST, DELETE)'
+    delete:
+      tags:
+        - MCP (Master)
+      summary: 结束 MCP 会话（返回 204）
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: No Content
 components:
   securitySchemes:
     BearerAuth:
@@ -7033,18 +7723,19 @@ components:
       properties:
         code:
           type: integer
-          description: RespCode 枚举：0=UNSPECIFIED, 1=SUCCESS, 2=NOT_FOUND, 3=ALREADY_EXISTS, 4=INVALID, 5=FINISH, 6=UNAUTHORIZED,
+          description: >-
+            RespCode 枚举：0=UNSPECIFIED, 1=SUCCESS, 2=NOT_FOUND, 3=ALREADY_EXISTS, 4=INVALID, 5=FINISH, 6=UNAUTHORIZED,
             7=HAS_DEPENDENTS(存在依赖拒绝删除), 8=CONFLICT(版本或唯一冲突)
           enum:
-          - 0
-          - 1
-          - 2
-          - 3
-          - 4
-          - 5
-          - 6
-          - 7
-          - 8
+            - 0
+            - 1
+            - 2
+            - 3
+            - 4
+            - 5
+            - 6
+            - 7
+            - 8
           example: 1
         message:
           type: string
@@ -7299,9 +7990,9 @@ components:
           type: integer
           description: 期望状态：0=UNSPECIFIED, 1=RUNNING, 2=STOPPED
           enum:
-          - 0
-          - 1
-          - 2
+            - 0
+            - 1
+            - 2
           example: 1
         version:
           type: integer
@@ -7373,7 +8064,7 @@ components:
         remote_addr:
           type: string
           description: 服务端分配的公网访问地址/端口
-          example: :22022
+          example: ':22022'
     FRPClientProxyInfo:
       type: object
       description: FRP 隧道代理配置记录
@@ -7413,10 +8104,10 @@ components:
           type: integer
           description: 配置格式：0=UNSPECIFIED, 1=JSON, 2=TOML, 3=YAML
           enum:
-          - 0
-          - 1
-          - 2
-          - 3
+            - 0
+            - 1
+            - 2
+            - 3
           example: 1
         public_url:
           type: string
@@ -7601,14 +8292,14 @@ components:
             type: string
           description: 供 FRPC 连接的入口地址列表
           example:
-          - tcp://frp.example.com:7000
+            - tcp://frp.example.com:7000
         access_hosts:
           type: array
           items:
             type: string
           description: 对外展示访问域名/IP 列表
           example:
-          - frp.example.com
+            - frp.example.com
     FRPServerRuntimeInfo:
       type: object
       description: FRP 服务端实时运行态
@@ -7724,7 +8415,7 @@ components:
           items:
             type: string
           example:
-          - agent-sh-01
+            - agent-sh-01
         version:
           type: integer
           format: int64
@@ -7757,7 +8448,7 @@ components:
           items:
             type: string
           example:
-          - tcp://frp.example.com:7000
+            - tcp://frp.example.com:7000
     AclRuleConfig:
       type: object
       properties:
@@ -7770,13 +8461,13 @@ components:
           items:
             type: string
           example:
-          - 10.10.0.0/24
+            - 10.10.0.0/24
         dst:
           type: array
           items:
             type: string
           example:
-          - 10.10.0.2/32
+            - 10.10.0.2/32
     AclConfig:
       type: object
       properties:
@@ -7906,7 +8597,7 @@ components:
           items:
             type: string
           example:
-          - 192.168.1.0/24
+            - 192.168.1.0/24
         advertised_routes_masquerade:
           type: boolean
           example: true
@@ -7982,7 +8673,7 @@ components:
           items:
             type: string
           example:
-          - 10.10.0.2/32
+            - 10.10.0.2/32
         tx_bytes:
           type: integer
           format: int64
@@ -8108,8 +8799,8 @@ components:
           items:
             type: string
           example:
-          - X-Forwarded-For
-          - CF-Connecting-IP
+            - X-Forwarded-For
+            - CF-Connecting-IP
         agent_release_tag:
           type: string
           example: v2.0.0

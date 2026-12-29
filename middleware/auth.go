@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"net/http"
+
 	"github.com/VaalaCat/frp-panel/common"
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/models"
@@ -51,6 +53,25 @@ func AuthCtx(appInstance app.Application) func(*gin.Context) {
 		logger.Logger(c).Debugf("auth middleware authed user is: [%+v]", u)
 
 		if u.Valid() {
+			// API/Join tokens resolve effective permissions against current user role so demoted admins lose admin scopes immediately.
+			if rawToken, ok := c.Get(defs.APITokenObjKey); ok {
+				if token, ok := rawToken.(models.APIToken); ok {
+					switch token.EffectiveType() {
+					case defs.TokenTypeAPI:
+						if len(token.Scopes) > 0 {
+							c.Set(defs.TokenPayloadKey_Permissions, defs.PermissionsForScopes(token.Scopes, u.IsAdmin()))
+						}
+					case defs.TokenTypeJoin:
+						if len(token.Permissions) == 0 {
+							c.Set(defs.TokenPayloadKey_Permissions, defs.JoinTokenPermissions())
+						}
+					case defs.TokenTypeMCP:
+						common.ErrUnAuthorized(c, "token invalid")
+						c.Abort()
+						return
+					}
+				}
+			}
 			logger.Logger(c).Debugf("set auth user to context, login success")
 			c.Set(defs.UserInfoKey, u)
 			c.Next()
@@ -75,6 +96,23 @@ func AuthAdmin(c *gin.Context) {
 	u := common.GetUserInfo(c)
 	if u == nil || !u.IsAdmin() {
 		common.ErrUnAuthorized(c, "permission denied")
+		c.Abort()
+		return
+	}
+	c.Next()
+}
+
+// RejectAPIToken 阻断 API/Join/MCP 令牌访问仅限交互式登录态的管理接口。
+func RejectAPIToken(c *gin.Context) {
+	if c.GetBool(defs.IsAPITokenContextKey) {
+		if c.ContentType() == "application/x-protobuf" {
+			common.ErrUnAuthorized(c, "API tokens cannot access this endpoint")
+		} else {
+			c.JSON(http.StatusForbidden, &common.Result{
+				Code: http.StatusForbidden,
+				Msg:  "API tokens cannot access this endpoint",
+			})
+		}
 		c.Abort()
 		return
 	}

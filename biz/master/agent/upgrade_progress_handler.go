@@ -3,6 +3,7 @@ package agent
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 
@@ -116,6 +117,47 @@ func ReportAgentRuntimeEnv(appInstance app.Application) gin.HandlerFunc {
 	}
 }
 
+// GetAgentUpgradeStatusData returns recent upgrade status, runtime env, and install progress for owned agents.
+func GetAgentUpgradeStatusData(ctx *app.Context, agentIDs []string) (map[string]any, int, error) {
+	if len(agentIDs) == 0 || len(agentIDs) > 100 {
+		return nil, http.StatusBadRequest, fmt.Errorf("1 to 100 agent_ids required")
+	}
+	user := common.GetUserInfo(ctx)
+	if user == nil || !user.Valid() {
+		return nil, http.StatusUnauthorized, fmt.Errorf("invalid user")
+	}
+	q := dao.NewQuery(ctx)
+	owned := make([]string, 0, len(agentIDs))
+	seen := make(map[string]struct{}, len(agentIDs))
+	for _, id := range agentIDs {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		if _, err := q.GetAgent(user, id); err == nil {
+			owned = append(owned, id)
+		}
+	}
+	appInstance := ctx.GetApp()
+	currentVersions := make(map[string]string, len(owned))
+	for _, id := range owned {
+		if connector, err := rpc.GetAgentConnector(appInstance, id); err == nil && connector.ProgramVersion != "" {
+			currentVersions[id] = connector.ProgramVersion
+		}
+	}
+	items := bizupgrade.DefaultTracker().GetManyWithVersions(owned, currentVersions)
+	runtimeEnvs := bizupgrade.DefaultTracker().GetManyRuntimeEnvs(owned)
+	installs := bizupgrade.DefaultTracker().GetManyInstalls(owned)
+	return map[string]any{
+		"items":        items,
+		"runtime_envs": runtimeEnvs,
+		"installs":     installs,
+	}, http.StatusOK, nil
+}
+
 // GetAgentUpgradeStatus 查询当前用户所属节点的最近一次远程升级状态、下载进度与运行环境。
 func GetAgentUpgradeStatus(appInstance app.Application) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -124,36 +166,11 @@ func GetAgentUpgradeStatus(appInstance app.Application) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "1 to 100 agent_ids required"})
 			return
 		}
-		ctx := app.NewContext(c, appInstance)
-		user := common.GetUserInfo(ctx)
-		if user == nil || !user.Valid() {
-			c.JSON(http.StatusUnauthorized, gin.H{"code": 401, "msg": "invalid user"})
+		body, status, err := GetAgentUpgradeStatusData(app.NewContext(c, appInstance), req.AgentIDs)
+		if err != nil {
+			c.JSON(status, gin.H{"code": status, "msg": err.Error()})
 			return
 		}
-		q := dao.NewQuery(ctx)
-		owned := make([]string, 0, len(req.AgentIDs))
-		seen := make(map[string]struct{}, len(req.AgentIDs))
-		for _, id := range req.AgentIDs {
-			if id == "" {
-				continue
-			}
-			if _, ok := seen[id]; ok {
-				continue
-			}
-			seen[id] = struct{}{}
-			if _, err := q.GetAgent(user, id); err == nil {
-				owned = append(owned, id)
-			}
-		}
-		currentVersions := make(map[string]string, len(owned))
-		for _, id := range owned {
-			if connector, err := rpc.GetAgentConnector(appInstance, id); err == nil && connector.ProgramVersion != "" {
-				currentVersions[id] = connector.ProgramVersion
-			}
-		}
-		items := bizupgrade.DefaultTracker().GetManyWithVersions(owned, currentVersions)
-		runtimeEnvs := bizupgrade.DefaultTracker().GetManyRuntimeEnvs(owned)
-		installs := bizupgrade.DefaultTracker().GetManyInstalls(owned)
-		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "success", "body": gin.H{"items": items, "runtime_envs": runtimeEnvs, "installs": installs}})
+		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "success", "body": body})
 	}
 }

@@ -1,10 +1,7 @@
 package user
 
 import (
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
-	"net/http"
 	"strings"
 	"time"
 
@@ -39,18 +36,15 @@ func CreateAPIToken(ctx *app.Context, req *pb.CreateAPITokenRequest) (*pb.Create
 	}
 
 	// 2. 生成明文，随固定加入权限保存哈希。
-	var random [32]byte
-	rand.Read(random[:])
-	plaintext := apitoken.APITokenPrefix + base64.RawURLEncoding.EncodeToString(random[:])
+	plaintext, displayPrefix := apitoken.GeneratePlaintext(defs.TokenTypeJoin)
 	token := &models.APIToken{
-		ID:        uuid.NewString(),
-		Name:      name,
-		TokenHash: apitoken.HashAPIToken(plaintext),
-		ExpiresAt: expiresAt,
-		Permissions: []defs.APIPermission{{
-			Method: http.MethodPost,
-			Path:   "^/api/v2/agent/create$",
-		}},
+		ID:          uuid.NewString(),
+		Type:        defs.TokenTypeJoin,
+		Name:        name,
+		TokenPrefix: displayPrefix,
+		TokenHash:   apitoken.HashAPIToken(plaintext),
+		ExpiresAt:   expiresAt,
+		Permissions: defs.JoinTokenPermissions(),
 	}
 	if err := dao.NewMutation(ctx).CreateAPIToken(common.GetUserInfo(ctx), token); err != nil {
 		return nil, err

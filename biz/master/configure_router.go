@@ -9,6 +9,7 @@ import (
 	frpproxy "github.com/VaalaCat/frp-panel/biz/master/frp/client/proxy"
 	frpvisitor "github.com/VaalaCat/frp-panel/biz/master/frp/client/visitor"
 	frpserver "github.com/VaalaCat/frp-panel/biz/master/frp/server"
+	"github.com/VaalaCat/frp-panel/biz/master/mcp"
 	"github.com/VaalaCat/frp-panel/biz/master/platform"
 	"github.com/VaalaCat/frp-panel/biz/master/shell"
 	"github.com/VaalaCat/frp-panel/biz/master/streamlog"
@@ -152,12 +153,22 @@ func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 	userRouter := v2.Group("/user")
 	{
 		userRouter.POST("/get", app.Wrapper(appInstance, user.GetUserInfoHandler))
-		userRouter.POST("/update", app.Wrapper(appInstance, user.UpdateUserInfoHander))
-		userRouter.POST("/sign-token", app.Wrapper(appInstance, user.SignTokenHandler))
+		userRouter.POST("/update", middleware.RejectAPIToken, app.Wrapper(appInstance, user.UpdateUserInfoHander))
+		userRouter.POST("/sign-token", middleware.RejectAPIToken, app.Wrapper(appInstance, user.SignTokenHandler))
 		apiTokenHandler := user.APITokenHandler{Cache: apiTokenCache}
-		userRouter.POST("/api-token/create", app.Wrapper(appInstance, user.CreateAPIToken))
-		userRouter.POST("/api-token/list", app.Wrapper(appInstance, user.ListAPITokens))
-		userRouter.POST("/api-token/revoke", app.Wrapper(appInstance, apiTokenHandler.RevokeAPIToken))
+		userRouter.POST("/api-token/create", middleware.RejectAPIToken, app.Wrapper(appInstance, user.CreateAPIToken))
+		userRouter.POST("/api-token/list", middleware.RejectAPIToken, app.Wrapper(appInstance, user.ListAPITokens))
+		userRouter.POST("/api-token/revoke", middleware.RejectAPIToken, app.Wrapper(appInstance, apiTokenHandler.RevokeAPIToken))
+
+		tokensRouter := userRouter.Group("/tokens", middleware.RejectAPIToken)
+		{
+			tokensRouter.POST("/list", apiTokenHandler.ListTokensJSON(appInstance))
+			tokensRouter.POST("/create", apiTokenHandler.CreateTokenJSON(appInstance))
+			tokensRouter.POST("/update", apiTokenHandler.UpdateTokenJSON(appInstance))
+			tokensRouter.POST("/revoke", apiTokenHandler.RevokeTokenJSON(appInstance))
+			tokensRouter.POST("/restore", apiTokenHandler.RestoreTokenJSON(appInstance))
+			tokensRouter.POST("/delete", apiTokenHandler.DeleteTokenJSON(appInstance))
+		}
 	}
 	platformRouter := v2.Group("/platform")
 	{
@@ -169,5 +180,11 @@ func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 		platformRouter.GET("/master/upgrade/status", middleware.AuthAdmin, platform.GetMasterUpgradeStatus(appInstance))
 		platformRouter.POST("/master/upgrade", middleware.AuthAdmin, platform.UpgradeMaster(appInstance))
 	}
+
+	mcpServer := mcp.NewServer(appInstance)
+	mcpGroup := router.Group("/mcp", middleware.TraceID(), middleware.MCPAuth(appInstance, apiTokenCache))
+	mcpGroup.POST("", mcpServer.Handler())
+	mcpGroup.GET("", mcpServer.Handler())
+	mcpGroup.DELETE("", mcpServer.Handler())
 
 }

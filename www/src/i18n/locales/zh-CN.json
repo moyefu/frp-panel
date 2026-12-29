@@ -126,27 +126,6 @@
     "connection": "连接偏好",
     "system": "系统设置"
   },
-  "apiTokens": {
-    "title": "API 令牌",
-    "description": "长期令牌在「节点 → 加入节点」中选择长期有效期时创建。撤销后不能再用它加入新节点，已加入的节点不受影响。",
-    "purpose": "用途",
-    "permissions": "权限",
-    "createdAt": "创建时间",
-    "lastUsedAt": "最后使用",
-    "expiresAt": "到期时间",
-    "status": "状态",
-    "actions": "操作",
-    "actionsFor": "操作：{{name}}",
-    "neverUsed": "从未使用",
-    "neverExpires": "永久",
-    "revoked": "已撤销",
-    "expired": "已过期",
-    "valid": "有效",
-    "revoke": "撤销",
-    "revokeTitle": "撤销 API 令牌「{{name}}」？",
-    "revokeHint": "撤销后不能再用此令牌加入节点，已加入的节点不受影响。",
-    "empty": "没有 API 令牌"
-  },
   "auth": {
     "username": "用户名",
     "password": "密码",
@@ -1565,5 +1544,143 @@
     "restartingDesc": "正在等待 Master（{{version}}）恢复连接…",
     "reconnectedTitle": "Master 升级完成",
     "reconnectedDesc": "已重新连接，当前运行版本：{{version}}。"
+  },
+  "tokens": {
+    "title": "令牌",
+    "tabs": {
+      "api": "API 令牌",
+      "join": "加入令牌",
+      "mcp": "MCP 令牌"
+    },
+    "descriptions": {
+      "api": "API 令牌仅可用于调用授权范围内的 /api/v2/* 接口（包括节点日志、终端与隧道拨号 WebSocket）。不能访问 /mcp 或管理令牌。",
+      "join": "加入令牌仅用于新节点调用 POST /api/v2/agent/create 加入面板，权限固定不可编辑。撤销后已加入的节点不受影响。",
+      "mcp": "MCP 令牌仅可用于连接 Master 的 /mcp（Streamable HTTP）端点，供 AI 客户端按授权模块操作与调试 frp-panel。"
+    },
+    "name": "名称",
+    "namePlaceholder": "例如：自动化脚本 / AI 运维助手",
+    "remark": "备注",
+    "remarkPlaceholder": "选填，记录用途、负责人或使用场景",
+    "type": "类型",
+    "prefix": "令牌前缀",
+    "legacyPrefix": "旧版令牌",
+    "permissions": "权限",
+    "scopeCount": "{{count}} 项权限",
+    "createdAt": "创建时间",
+    "updatedAt": "更新时间",
+    "lastUsedAt": "最后使用",
+    "expiresAt": "到期时间",
+    "status": "状态",
+    "actions": "操作",
+    "actionsFor": "操作：{{name}}",
+    "neverUsed": "从未使用",
+    "neverExpires": "永久",
+    "revoked": "已撤销",
+    "expired": "已过期",
+    "valid": "有效",
+    "view": "查看",
+    "edit": "编辑",
+    "create": "创建",
+    "save": "保存",
+    "close": "关闭",
+    "done": "完成",
+    "revoke": "撤销",
+    "restore": "恢复",
+    "created": "令牌已创建",
+    "updated": "令牌已更新",
+    "revokedSuccess": "令牌已撤销",
+    "restoredSuccess": "令牌已恢复",
+    "deletedSuccess": "令牌已删除",
+    "empty": "没有{{type}}",
+    "createTitle": "创建{{type}}",
+    "editTitle": "编辑令牌「{{name}}」",
+    "createdTitle": "{{type}}已创建",
+    "createdOnceHint": "令牌明文仅在本次创建时显示一次，关闭弹窗后无法再次查看，请立即妥善保存。",
+    "formHint": "配置名称、备注、到期时间以及允许访问的业务模块权限。",
+    "joinFormHint": "加入令牌权限固定为 POST /api/v2/agent/create，创建后不可修改权限。",
+    "viewHint": "出于安全考虑，数据库仅存储哈希值，不保存令牌明文。下方配置示例中的令牌使用占位符。",
+    "plaintextLabel": "令牌明文（仅显示一次）",
+    "mcpConfigLabel": "MCP 客户端配置示例",
+    "apiExampleLabel": "API 调用示例",
+    "joinExampleLabel": "加入节点调用示例",
+    "revokeTitle": "撤销令牌「{{name}}」？",
+    "revokeHint": "撤销后将立即失效，后续可随时恢复。",
+    "deleteTitle": "删除令牌「{{name}}」？",
+    "deleteHint": "删除后不可恢复，使用该令牌的客户端将立即失去访问权限。",
+    "scopeMatrixHint": "按 openapi.yaml 业务模块勾选读/写权限；节点日志、节点终端与隧道拨号已独立拆分。",
+    "moduleColumn": "模块",
+    "readColumn": "读",
+    "writeColumn": "写",
+    "dangerousBadge": "高危",
+    "adminOnlyBadge": "仅管理员",
+    "presets": {
+      "all": "全部",
+      "readonly": "全部只读",
+      "standardRw": "常规全部读写",
+      "clear": "清空"
+    },
+    "expiryPresets": {
+      "d7": "7 天",
+      "d30": "30 天",
+      "d90": "90 天",
+      "y1": "1 年",
+      "custom": "自定义时间"
+    },
+    "validation": {
+      "nameRequired": "请输入令牌名称",
+      "scopesRequired": "请至少选择一项权限",
+      "expiryRequired": "请选择到期时间",
+      "expiryPast": "到期时间必须晚于当前时间"
+    },
+    "modules": {
+      "platform": {
+        "name": "平台概览",
+        "description": "平台基础信息、全景概览、全局流量与当前用户信息"
+      },
+      "system": {
+        "name": "系统设置",
+        "description": "运行时配置与 Master 自升级（仅管理员）"
+      },
+      "agent": {
+        "name": "节点管理",
+        "description": "节点列表、状态指标、启停、更新、删除、升级与组件安装"
+      },
+      "agentLog": {
+        "name": "节点日志",
+        "description": "读取节点历史/实时日志（WebSocket / MCP get_agent_logs）"
+      },
+      "agentPty": {
+        "name": "节点终端",
+        "description": "远程交互式终端与命令执行（WebSocket / MCP PTY 与 exec）"
+      },
+      "agentTunnel": {
+        "name": "节点隧道拨号",
+        "description": "通过 Master 拨号访问节点内网地址（仅 API 令牌）"
+      },
+      "frpServer": {
+        "name": "FRP 网关与流量",
+        "description": "FRPS 管理、运行态、配置校验转换与隧道历史流量"
+      },
+      "frpClient": {
+        "name": "FRP 连接器",
+        "description": "FRPC 管理、运行态、公共配置与模式转换"
+      },
+      "frpProxy": {
+        "name": "FRP 服务",
+        "description": "单条隧道代理 CRUD、启停与配置预览"
+      },
+      "frpVisitor": {
+        "name": "FRP 访问者",
+        "description": "STCP / XTCP / SUDP 访问者管理"
+      },
+      "worker": {
+        "name": "边缘计算 Worker",
+        "description": "Worker 管理、运行态、重部署与入口隧道绑定"
+      },
+      "wireguard": {
+        "name": "WireGuard 组网",
+        "description": "虚拟网络、接口、端点、链路、拓扑诊断与密钥轮换"
+      }
+    }
   }
 }

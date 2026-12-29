@@ -126,27 +126,6 @@
     "connection": "連線偏好",
     "system": "系統設定"
   },
-  "apiTokens": {
-    "title": "API 權杖",
-    "description": "長期權杖在「節點 → 加入節點」中選擇長期有效期時建立。撤銷後無法再用它加入新節點，已加入的節點不受影響。",
-    "purpose": "用途",
-    "permissions": "權限",
-    "createdAt": "建立時間",
-    "lastUsedAt": "最後使用",
-    "expiresAt": "到期時間",
-    "status": "狀態",
-    "actions": "操作",
-    "actionsFor": "操作：{{name}}",
-    "neverUsed": "從未使用",
-    "neverExpires": "永久",
-    "revoked": "已撤銷",
-    "expired": "已過期",
-    "valid": "有效",
-    "revoke": "撤銷",
-    "revokeTitle": "撤銷 API 權杖「{{name}}」？",
-    "revokeHint": "撤銷後無法再用此權杖加入節點，已加入的節點不受影響。",
-    "empty": "沒有 API 權杖"
-  },
   "auth": {
     "username": "使用者名稱",
     "password": "密碼",
@@ -1565,5 +1544,143 @@
     "restartingDesc": "正在等待 Master（{{version}}）恢復連線…",
     "reconnectedTitle": "Master 升級完成",
     "reconnectedDesc": "已重新連線，目前執行版本：{{version}}。"
+  },
+  "tokens": {
+    "title": "權杖",
+    "tabs": {
+      "api": "API 權杖",
+      "join": "加入權杖",
+      "mcp": "MCP 權杖"
+    },
+    "descriptions": {
+      "api": "API 權杖僅可用於呼叫授權範圍內的 /api/v2/* 介面（包含節點日誌、終端與隧道撥號 WebSocket）。無法存取 /mcp 或管理權杖。",
+      "join": "加入權杖僅用於新節點呼叫 POST /api/v2/agent/create 加入面板，權限固定不可編輯。撤銷後已加入的節點不受影響。",
+      "mcp": "MCP 權杖僅可用於連接 Master 的 /mcp（Streamable HTTP）端點，供 AI 用戶端依授權模組操作與除錯 frp-panel。"
+    },
+    "name": "名稱",
+    "namePlaceholder": "例如：自動化腳本 / AI 維運助手",
+    "remark": "備註",
+    "remarkPlaceholder": "選填，記錄用途、負責人或使用情境",
+    "type": "類型",
+    "prefix": "權杖前綴",
+    "legacyPrefix": "舊版權杖",
+    "permissions": "權限",
+    "scopeCount": "{{count}} 項權限",
+    "createdAt": "建立時間",
+    "updatedAt": "更新時間",
+    "lastUsedAt": "最後使用",
+    "expiresAt": "到期時間",
+    "status": "狀態",
+    "actions": "操作",
+    "actionsFor": "操作：{{name}}",
+    "neverUsed": "從未使用",
+    "neverExpires": "永久",
+    "revoked": "已撤銷",
+    "expired": "已過期",
+    "valid": "有效",
+    "view": "檢視",
+    "edit": "編輯",
+    "create": "建立",
+    "save": "儲存",
+    "close": "關閉",
+    "done": "完成",
+    "revoke": "撤銷",
+    "restore": "復原",
+    "created": "權杖已建立",
+    "updated": "權杖已更新",
+    "revokedSuccess": "權杖已撤銷",
+    "restoredSuccess": "權杖已復原",
+    "deletedSuccess": "權杖已刪除",
+    "empty": "沒有{{type}}",
+    "createTitle": "建立{{type}}",
+    "editTitle": "編輯權杖「{{name}}」",
+    "createdTitle": "{{type}}已建立",
+    "createdOnceHint": "權杖明文僅於本次建立時顯示一次，關閉視窗後無法再次檢視，請立即妥善保存。",
+    "formHint": "設定名稱、備註、到期時間以及允許存取的業務模組權限。",
+    "joinFormHint": "加入權杖權限固定為 POST /api/v2/agent/create，建立後無法修改權限。",
+    "viewHint": "基於安全考量，資料庫僅儲存雜湊值，不保存權杖明文。下方設定範例中的權杖使用佔位符。",
+    "plaintextLabel": "權杖明文（僅顯示一次）",
+    "mcpConfigLabel": "MCP 用戶端設定範例",
+    "apiExampleLabel": "API 呼叫範例",
+    "joinExampleLabel": "加入節點呼叫範例",
+    "revokeTitle": "撤銷權杖「{{name}}」？",
+    "revokeHint": "撤銷後將立即失效，後續可隨時復原。",
+    "deleteTitle": "刪除權杖「{{name}}」？",
+    "deleteHint": "刪除後無法復原，使用該權杖的用戶端將立即失去存取權限。",
+    "scopeMatrixHint": "依 openapi.yaml 業務模組勾選讀/寫權限；節點日誌、節點終端與隧道撥號已獨立拆分。",
+    "moduleColumn": "模組",
+    "readColumn": "讀",
+    "writeColumn": "寫",
+    "dangerousBadge": "高危",
+    "adminOnlyBadge": "僅管理員",
+    "presets": {
+      "all": "全部",
+      "readonly": "全部唯讀",
+      "standardRw": "常規全部讀寫",
+      "clear": "清空"
+    },
+    "expiryPresets": {
+      "d7": "7 天",
+      "d30": "30 天",
+      "d90": "90 天",
+      "y1": "1 年",
+      "custom": "自訂時間"
+    },
+    "validation": {
+      "nameRequired": "請輸入權杖名稱",
+      "scopesRequired": "請至少選擇一項權限",
+      "expiryRequired": "請選擇到期時間",
+      "expiryPast": "到期時間必須晚於目前時間"
+    },
+    "modules": {
+      "platform": {
+        "name": "平台概覽",
+        "description": "平台基礎資訊、全景概覽、全域流量與目前使用者資訊"
+      },
+      "system": {
+        "name": "系統設定",
+        "description": "執行期設定與 Master 自動升級（僅管理員）"
+      },
+      "agent": {
+        "name": "節點管理",
+        "description": "節點清單、狀態指標、啟停、更新、刪除、升級與元件安裝"
+      },
+      "agentLog": {
+        "name": "節點日誌",
+        "description": "讀取節點歷史/即時日誌（WebSocket / MCP get_agent_logs）"
+      },
+      "agentPty": {
+        "name": "節點終端",
+        "description": "遠端互動式終端與指令執行（WebSocket / MCP PTY 與 exec）"
+      },
+      "agentTunnel": {
+        "name": "節點隧道撥號",
+        "description": "透過 Master 撥號存取節點內網位址（僅 API 權杖）"
+      },
+      "frpServer": {
+        "name": "FRP 閘道與流量",
+        "description": "FRPS 管理、執行狀態、設定驗證轉換與隧道歷史流量"
+      },
+      "frpClient": {
+        "name": "FRP 連接器",
+        "description": "FRPC 管理、執行狀態、共用設定與模式轉換"
+      },
+      "frpProxy": {
+        "name": "FRP 服務",
+        "description": "單條隧道代理 CRUD、啟停與設定預覽"
+      },
+      "frpVisitor": {
+        "name": "FRP 訪問者",
+        "description": "STCP / XTCP / SUDP 訪問者管理"
+      },
+      "worker": {
+        "name": "邊緣運算 Worker",
+        "description": "Worker 管理、執行狀態、重新部署與入口隧道綁定"
+      },
+      "wireguard": {
+        "name": "WireGuard 組網",
+        "description": "虛擬網路、介面、端點、連線、拓撲診斷與金鑰輪換"
+      }
+    }
   }
 }

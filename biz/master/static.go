@@ -186,5 +186,6 @@ func acceptsGzip(header string) bool {
 }
 
 func isAPIPath(path string) bool {
-	return path == "/api" || strings.HasPrefix(path, "/api/")
+	return path == "/api" || strings.HasPrefix(path, "/api/") ||
+		path == "/mcp" || strings.HasPrefix(path, "/mcp/")
 }

@@ -126,27 +126,6 @@
     "connection": "Préférences de connexion",
     "system": "Paramètres système"
   },
-  "apiTokens": {
-    "title": "Jetons API",
-    "description": "Pour créer un jeton longue durée, choisissez Longue durée dans Nœuds → Ajouter un nœud. Une fois révoqué, le jeton ne permet plus d’ajouter de nouveaux nœuds. Les nœuds déjà ajoutés ne sont pas affectés.",
-    "purpose": "Usage",
-    "permissions": "Autorisation",
-    "createdAt": "Création",
-    "lastUsedAt": "Dernière utilisation",
-    "expiresAt": "Expiration",
-    "status": "État",
-    "actions": "Actions",
-    "actionsFor": "Actions pour {{name}}",
-    "neverUsed": "Jamais utilisé",
-    "neverExpires": "Jamais",
-    "revoked": "Révoqué",
-    "expired": "Expiré",
-    "valid": "Actif",
-    "revoke": "Révoquer",
-    "revokeTitle": "Révoquer le jeton API « {{name}} » ?",
-    "revokeHint": "Ce jeton ne permettra plus de nouveaux ajouts. Les nœuds déjà ajoutés ne sont pas affectés.",
-    "empty": "Aucun jeton API"
-  },
   "auth": {
     "username": "Nom d’utilisateur",
     "password": "Mot de passe",
@@ -1575,5 +1554,143 @@
     "restartingDesc": "En attente du retour du Master ({{version}})…",
     "reconnectedTitle": "Master mis à niveau",
     "reconnectedDesc": "Reconnecté avec succès. Version active : {{version}}."
+  },
+  "tokens": {
+    "title": "Jetons",
+    "tabs": {
+      "api": "Jetons API",
+      "join": "Jetons d'ajout",
+      "mcp": "Jetons MCP"
+    },
+    "descriptions": {
+      "api": "Les jetons API ne peuvent appeler que les endpoints /api/v2/* autorisés (y compris les WebSockets log, PTY et tunnel). Ils ne peuvent pas accéder à /mcp ni gérer les jetons.",
+      "join": "Les jetons d'ajout sont limités à POST /api/v2/agent/create pour enregistrer de nouveaux nœuds. Leur révocation n'affecte pas les nœuds déjà ajoutés.",
+      "mcp": "Les jetons MCP ne peuvent accéder qu'à l'endpoint /mcp (Streamable HTTP) du Master pour permettre aux clients IA d'opérer et déboguer frp-panel."
+    },
+    "name": "Nom",
+    "namePlaceholder": "ex. Script CI / Assistant IA",
+    "remark": "Remarque",
+    "remarkPlaceholder": "Note facultative sur l'usage ou le responsable",
+    "type": "Type",
+    "prefix": "Préfixe du jeton",
+    "legacyPrefix": "Ancien jeton",
+    "permissions": "Permissions",
+    "scopeCount": "{{count}} permissions",
+    "createdAt": "Créé le",
+    "updatedAt": "Mis à jour le",
+    "lastUsedAt": "Dernière utilisation",
+    "expiresAt": "Expiration",
+    "status": "Statut",
+    "actions": "Actions",
+    "actionsFor": "Actions pour {{name}}",
+    "neverUsed": "Jamais utilisé",
+    "neverExpires": "Permanent",
+    "revoked": "Révoqué",
+    "expired": "Expiré",
+    "valid": "Valide",
+    "view": "Voir",
+    "edit": "Modifier",
+    "create": "Créer",
+    "save": "Enregistrer",
+    "close": "Fermer",
+    "done": "Terminé",
+    "revoke": "Révoquer",
+    "restore": "Restaurer",
+    "created": "Jeton créé",
+    "updated": "Jeton mis à jour",
+    "revokedSuccess": "Jeton révoqué",
+    "restoredSuccess": "Jeton restauré",
+    "deletedSuccess": "Jeton supprimé",
+    "empty": "Aucun {{type}}",
+    "createTitle": "Créer : {{type}}",
+    "editTitle": "Modifier le jeton « {{name}} »",
+    "createdTitle": "{{type}} créé",
+    "createdOnceHint": "La valeur en clair n'est affichée qu'une seule fois. Enregistrez-la avant de fermer cette fenêtre.",
+    "formHint": "Configurez le nom, la remarque, l'expiration et les modules autorisés.",
+    "joinFormHint": "Les jetons d'ajout sont fixés sur POST /api/v2/agent/create et ne peuvent pas être modifiés.",
+    "viewHint": "Seul le hachage SHA-256 est conservé en base. Les exemples ci-dessous utilisent un jeton fictif.",
+    "plaintextLabel": "Secret du jeton (affiché une fois)",
+    "mcpConfigLabel": "Exemple de configuration client MCP",
+    "apiExampleLabel": "Exemple d'appel API",
+    "joinExampleLabel": "Exemple d'ajout de nœud",
+    "revokeTitle": "Révoquer le jeton « {{name}} » ?",
+    "revokeHint": "Le jeton cessera de fonctionner immédiatement et pourra être restauré plus tard.",
+    "deleteTitle": "Supprimer le jeton « {{name}} » ?",
+    "deleteHint": "Cette action est irréversible. Les clients utilisant ce jeton perdront immédiatement l'accès.",
+    "scopeMatrixHint": "Cochez les permissions lecture/écriture alignées sur openapi.yaml. Les journaux, PTY et tunnels sont séparés.",
+    "moduleColumn": "Module",
+    "readColumn": "Lecture",
+    "writeColumn": "Écriture",
+    "dangerousBadge": "Risque élevé",
+    "adminOnlyBadge": "Admin uniquement",
+    "presets": {
+      "all": "Tout sélectionner",
+      "readonly": "Tout en lecture",
+      "standardRw": "Lecture/écriture standard",
+      "clear": "Effacer"
+    },
+    "expiryPresets": {
+      "d7": "7 jours",
+      "d30": "30 jours",
+      "d90": "90 jours",
+      "y1": "1 an",
+      "custom": "Date personnalisée"
+    },
+    "validation": {
+      "nameRequired": "Le nom du jeton est requis",
+      "scopesRequired": "Sélectionnez au moins une permission",
+      "expiryRequired": "Choisissez une date d'expiration",
+      "expiryPast": "L'expiration doit être dans le futur"
+    },
+    "modules": {
+      "platform": {
+        "name": "Aperçu plateforme",
+        "description": "Infos de base, vue d'ensemble, trafic global et profil utilisateur"
+      },
+      "system": {
+        "name": "Paramètres système",
+        "description": "Configuration d'exécution et mise à jour du Master (admin uniquement)"
+      },
+      "agent": {
+        "name": "Nœuds",
+        "description": "Liste, statut, métriques, démarrage/arrêt, renommage, suppression et mise à jour"
+      },
+      "agentLog": {
+        "name": "Journaux des nœuds",
+        "description": "Lire les journaux historiques et en direct (WebSocket / MCP get_agent_logs)"
+      },
+      "agentPty": {
+        "name": "Terminal des nœuds",
+        "description": "Shell PTY interactif et exécution de commandes (WebSocket / MCP PTY & exec)"
+      },
+      "agentTunnel": {
+        "name": "Tunnel vers les nœuds",
+        "description": "Joindre des adresses internes via le Master (jetons API uniquement)"
+      },
+      "frpServer": {
+        "name": "Passerelles FRP et trafic",
+        "description": "Gestion FRPS, état, validation/conversion et historique de trafic"
+      },
+      "frpClient": {
+        "name": "Connecteurs FRP",
+        "description": "Gestion FRPC, état, configuration commune et conversion"
+      },
+      "frpProxy": {
+        "name": "Services FRP",
+        "description": "CRUD des tunnels proxy, démarrage/arrêt et aperçu"
+      },
+      "frpVisitor": {
+        "name": "Visiteurs FRP",
+        "description": "Gestion des visiteurs STCP / XTCP / SUDP"
+      },
+      "worker": {
+        "name": "Workers",
+        "description": "Gestion workerd, état, redéploiement et entrées"
+      },
+      "wireguard": {
+        "name": "Réseau WireGuard",
+        "description": "Réseaux, interfaces, points de terminaison, liens, topologie et diagnostics"
+      }
+    }
   }
 }

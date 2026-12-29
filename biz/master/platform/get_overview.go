@@ -30,16 +30,25 @@ func GetOverview(application app.Application) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 1. 组装账户运行快照。
 		ctx := app.NewContext(c, application)
-		response, err := getPlatformOverview(ctx, common.GetUserInfo(ctx), time.Now())
+		response, err := GetPlatformOverviewData(ctx, common.GetUserInfo(ctx))
 
 		// 2. 返回标准状态和快照数据。
 		if err != nil {
 			common.ErrResp(c, &pb.CommonResponse{Status: &pb.Status{Code: pb.RespCode_RESP_CODE_INVALID, Message: err.Error()}}, err.Error())
 			return
 		}
-		response.Status = &pb.Status{Code: pb.RespCode_RESP_CODE_SUCCESS, Message: "ok"}
 		common.OKResp(c, response)
 	}
+}
+
+// GetPlatformOverviewData returns a populated overview snapshot for the given user.
+func GetPlatformOverviewData(ctx *app.Context, user models.UserInfo) (*pb.GetPlatformOverviewResponse, error) {
+	response, err := getPlatformOverview(ctx, user, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	response.Status = &pb.Status{Code: pb.RespCode_RESP_CODE_SUCCESS, Message: "ok"}
+	return response, nil
 }
 
 // getPlatformOverview 读取账户资源并补充节点位置、运行快照和在用链路。

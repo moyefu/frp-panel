@@ -1,13 +1,12 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query"
-import { listAPITokens } from "../api/user"
+import { listTokens } from "../api/token"
 
 export const apiTokenOptions = queryOptions({
   queryKey: ["apiTokens"],
-  queryFn: ({ signal }) => listAPITokens({ signal }),
+  queryFn: ({ signal }) => listTokens(undefined, { signal }),
 })
 
-// invalidateAPITokens 刷新当前会话的令牌列表。
+// invalidateAPITokens refreshes the token list cache across settings and node join dialogs.
 export function invalidateAPITokens(client: QueryClient) {
-  // 1. 使列表缓存失效。
   return client.invalidateQueries({ queryKey: apiTokenOptions.queryKey })
 }

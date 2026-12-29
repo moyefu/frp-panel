@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -39,6 +40,79 @@ func isValidOptionalHTTPURL(raw string) bool {
 	return (scheme == "http" || scheme == "https") && parsed.Host != ""
 }
 
+// InstallAgentWireGuardData dispatches WireGuard installation to an owned online agent.
+func InstallAgentWireGuardData(ctx *app.Context, agentID, downloadURL, httpProxy string) (map[string]any, int, error) {
+	agentID = strings.TrimSpace(agentID)
+	downloadURL = strings.TrimSpace(downloadURL)
+	httpProxy = strings.TrimSpace(httpProxy)
+	if agentID == "" {
+		return nil, http.StatusBadRequest, fmt.Errorf("agent_id is required")
+	}
+	if !isValidOptionalHTTPURL(downloadURL) {
+		return nil, http.StatusBadRequest, fmt.Errorf("download_url must be a valid http or https URL")
+	}
+	if !isValidOptionalHTTPURL(httpProxy) {
+		return nil, http.StatusBadRequest, fmt.Errorf("http_proxy must be a valid http or https URL")
+	}
+
+	user := common.GetUserInfo(ctx)
+	if user == nil || !user.Valid() {
+		return nil, http.StatusUnauthorized, fmt.Errorf("invalid user")
+	}
+	if _, err := dao.NewQuery(ctx).GetAgent(user, agentID); err != nil {
+		return nil, http.StatusNotFound, fmt.Errorf("agent not found")
+	}
+	appInstance := ctx.GetApp()
+	connector, err := rpc.GetAgentConnector(appInstance, agentID)
+	if err != nil {
+		return nil, http.StatusConflict, err
+	}
+
+	payload, _ := json.Marshal(defs.AgentDataActionRequest{
+		Action:      defs.AgentActionInstallWireGuard,
+		DownloadURL: downloadURL,
+		HTTPProxy:   httpProxy,
+	})
+	bizupgrade.DefaultTracker().RecordInstallDispatched(agentID, bizupgrade.ComponentWireGuard, downloadURL)
+	callCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	reply, err := rpc.CallAgentConnector(
+		app.NewContext(callCtx, appInstance),
+		connector,
+		pb.Event_EVENT_DATA,
+		wrapperspb.Bytes(payload),
+	)
+	if err != nil {
+		bizupgrade.DefaultTracker().RecordInstallResult(agentID, bizupgrade.ComponentWireGuard, "", err)
+		return nil, http.StatusInternalServerError, err
+	}
+
+	var wrapper wrapperspb.BytesValue
+	if err := proto.Unmarshal(reply.GetData(), &wrapper); err != nil {
+		bizupgrade.DefaultTracker().RecordInstallResult(agentID, bizupgrade.ComponentWireGuard, "", err)
+		return nil, http.StatusInternalServerError, fmt.Errorf("invalid install wireguard envelope")
+	}
+	var resp defs.AgentDataActionResponse
+	if err := json.Unmarshal(wrapper.GetValue(), &resp); err != nil {
+		bizupgrade.DefaultTracker().RecordInstallResult(agentID, bizupgrade.ComponentWireGuard, "", err)
+		return nil, http.StatusInternalServerError, fmt.Errorf("invalid install wireguard response")
+	}
+	bizupgrade.DefaultTracker().RecordInstallResult(agentID, bizupgrade.ComponentWireGuard, resp.ExecutablePath, nil)
+	var updatedEnv *bizupgrade.RuntimeEnv
+	if len(resp.RuntimeEnv) > 0 {
+		var parsedEnv bizupgrade.RuntimeEnv
+		if err := json.Unmarshal(resp.RuntimeEnv, &parsedEnv); err == nil {
+			bizupgrade.DefaultTracker().RecordRuntimeEnv(agentID, parsedEnv)
+			updatedEnv = &parsedEnv
+		}
+	}
+	return map[string]any{
+		"already_installed": resp.AlreadyInstalled,
+		"executable_path":   resp.ExecutablePath,
+		"runtime_env":       updatedEnv,
+	}, http.StatusOK, nil
+}
+
 // InstallAgentWireGuard 下发官方 WireGuard for Windows 安装命令到指定在线节点。
 func InstallAgentWireGuard(appInstance app.Application) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -47,83 +121,16 @@ func InstallAgentWireGuard(appInstance app.Application) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "agent_id is required"})
 			return
 		}
-		req.AgentID = strings.TrimSpace(req.AgentID)
-		req.DownloadURL = strings.TrimSpace(req.DownloadURL)
-		req.HTTPProxy = strings.TrimSpace(req.HTTPProxy)
-		if !isValidOptionalHTTPURL(req.DownloadURL) {
-			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "download_url must be a valid http or https URL"})
-			return
-		}
-		if !isValidOptionalHTTPURL(req.HTTPProxy) {
-			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "http_proxy must be a valid http or https URL"})
-			return
-		}
-
-		ctx := app.NewContext(c.Request.Context(), appInstance)
-		user := common.GetUserInfo(c)
-		if user == nil || !user.Valid() {
-			c.JSON(http.StatusUnauthorized, gin.H{"code": 401, "msg": "invalid user"})
-			return
-		}
-		if _, err := dao.NewQuery(ctx).GetAgent(user, req.AgentID); err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"code": 404, "msg": "agent not found"})
-			return
-		}
-		connector, err := rpc.GetAgentConnector(appInstance, req.AgentID)
+		ctxWithUser := app.NewContext(context.WithValue(c.Request.Context(), defs.UserInfoKey, common.GetUserInfo(c)), appInstance)
+		body, status, err := InstallAgentWireGuardData(ctxWithUser, req.AgentID, req.DownloadURL, req.HTTPProxy)
 		if err != nil {
-			c.JSON(http.StatusConflict, gin.H{"code": 409, "msg": err.Error()})
+			c.JSON(status, gin.H{"code": status, "msg": err.Error()})
 			return
-		}
-
-		payload, _ := json.Marshal(defs.AgentDataActionRequest{
-			Action:      defs.AgentActionInstallWireGuard,
-			DownloadURL: req.DownloadURL,
-			HTTPProxy:   req.HTTPProxy,
-		})
-		bizupgrade.DefaultTracker().RecordInstallDispatched(req.AgentID, bizupgrade.ComponentWireGuard, req.DownloadURL)
-		callCtx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Minute)
-		defer cancel()
-		reply, err := rpc.CallAgentConnector(
-			app.NewContext(callCtx, appInstance),
-			connector,
-			pb.Event_EVENT_DATA,
-			wrapperspb.Bytes(payload),
-		)
-		if err != nil {
-			bizupgrade.DefaultTracker().RecordInstallResult(req.AgentID, bizupgrade.ComponentWireGuard, "", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "msg": err.Error()})
-			return
-		}
-
-		var wrapper wrapperspb.BytesValue
-		if err := proto.Unmarshal(reply.GetData(), &wrapper); err != nil {
-			bizupgrade.DefaultTracker().RecordInstallResult(req.AgentID, bizupgrade.ComponentWireGuard, "", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "msg": "invalid install wireguard envelope"})
-			return
-		}
-		var resp defs.AgentDataActionResponse
-		if err := json.Unmarshal(wrapper.GetValue(), &resp); err != nil {
-			bizupgrade.DefaultTracker().RecordInstallResult(req.AgentID, bizupgrade.ComponentWireGuard, "", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "msg": "invalid install wireguard response"})
-			return
-		}
-		bizupgrade.DefaultTracker().RecordInstallResult(req.AgentID, bizupgrade.ComponentWireGuard, resp.ExecutablePath, nil)
-		var updatedEnv *bizupgrade.RuntimeEnv
-		if len(resp.RuntimeEnv) > 0 {
-			var parsedEnv bizupgrade.RuntimeEnv
-			if err := json.Unmarshal(resp.RuntimeEnv, &parsedEnv); err == nil {
-				bizupgrade.DefaultTracker().RecordRuntimeEnv(req.AgentID, parsedEnv)
-				updatedEnv = &parsedEnv
-			}
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"code": 200,
 			"msg":  "success",
-			"body": gin.H{
-				"already_installed": resp.AlreadyInstalled,
-				"executable_path":   resp.ExecutablePath,
-				"runtime_env":       updatedEnv,
-			},
+			"body": body,
 		})
 	}
 }

@@ -68,7 +68,11 @@ func openSQLite(path string, readOnly bool) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	dsn := url.URL{Scheme: "file", Path: absolute}
+	uriPath := filepath.ToSlash(absolute)
+	if filepath.VolumeName(absolute) != "" && !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath
+	}
+	dsn := url.URL{Scheme: "file", Path: uriPath}
 	params := url.Values{"_pragma": {"foreign_keys(1)"}}
 	if readOnly {
 		params.Set("mode", "ro")

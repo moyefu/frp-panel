@@ -35,6 +35,7 @@ func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 	api := router.Group("/api", middleware.TraceID())
 	api.POST("/v2/agent/cert", app.Wrapper(appInstance, agent.GetAgentCert))
 	api.POST("/v2/agent/upgrade/report", agent.ReportAgentUpgradeProgress(appInstance))
+	api.POST("/v2/agent/install/report", agent.ReportAgentInstallProgress(appInstance))
 	api.POST("/v2/agent/runtime-env", agent.ReportAgentRuntimeEnv(appInstance))
 	api.POST("/v2/auth/login", app.Wrapper(appInstance, auth.LoginHandler))
 	api.POST("/v2/auth/register", app.Wrapper(appInstance, auth.RegisterHandler))

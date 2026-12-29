@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -113,38 +114,40 @@ function TerminalThemeMenu({ session }: { session: AgentTerminalSession }) {
         <PaletteIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-44 text-ui">
-        <DropdownMenuLabel>{t("appearance.terminal.theme")}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={terminalPrefs.theme}
-          onValueChange={(value) => {
-            if (typeof value === "string") {
-              setTerminalAppearance({
-                ...terminalPrefs,
-                theme: value as TerminalThemeId,
-              })
-              session.terminal.focus()
-            }
-          }}
-        >
-          {terminalThemes.map((themeId) => {
-            const swatch = terminalThemeSwatches(themeId, isDocumentDark)
-            return (
-              <DropdownMenuRadioItem key={themeId} value={themeId}>
-                <span
-                  aria-hidden="true"
-                  className="inline-flex size-3.5 shrink-0 items-center justify-center border border-border/80"
-                  style={{ backgroundColor: swatch.background }}
-                >
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t("appearance.terminal.theme")}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={terminalPrefs.theme}
+            onValueChange={(value) => {
+              if (typeof value === "string") {
+                setTerminalAppearance({
+                  ...terminalPrefs,
+                  theme: value as TerminalThemeId,
+                })
+                session.terminal.focus()
+              }
+            }}
+          >
+            {terminalThemes.map((themeId) => {
+              const swatch = terminalThemeSwatches(themeId, isDocumentDark)
+              return (
+                <DropdownMenuRadioItem key={themeId} value={themeId}>
                   <span
-                    className="size-1.5 rounded-full"
-                    style={{ backgroundColor: swatch.accent }}
-                  />
-                </span>
-                <span>{t(terminalThemeLabelKeys[themeId])}</span>
-              </DropdownMenuRadioItem>
-            )
-          })}
-        </DropdownMenuRadioGroup>
+                    aria-hidden="true"
+                    className="inline-flex size-3.5 shrink-0 items-center justify-center border border-border/80"
+                    style={{ backgroundColor: swatch.background }}
+                  >
+                    <span
+                      className="size-1.5 rounded-full"
+                      style={{ backgroundColor: swatch.accent }}
+                    />
+                  </span>
+                  <span>{t(terminalThemeLabelKeys[themeId])}</span>
+                </DropdownMenuRadioItem>
+              )
+            })}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

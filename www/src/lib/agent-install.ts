@@ -1,6 +1,7 @@
 import {
   agentConnectionArgs,
   buildAgentDeployCommand,
+  buildAgentPlatformCheck,
   quoteAgentShellArg,
   resolveAgentRPCURL,
 } from "./agent-deploy"
@@ -114,9 +115,14 @@ export function buildAgentInstallCommand(
       ...agentConnectionArgs(settings, quote),
     ].join(" ")
 
+    const platformCheck = buildAgentPlatformCheck(
+      settings.system,
+      settings.architecture
+    )
     // 1. Windows 下载成功后停止旧进程，再替换二进制。
     if (windows) {
       return [
+        platformCheck,
         "$frppInstallDir = Join-Path $env:ProgramData 'frpp-agent-v02'",
         "New-Item -ItemType Directory -Force -Path $frppInstallDir -ErrorAction Stop | Out-Null",
         "icacls $frppInstallDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null",
@@ -134,6 +140,7 @@ export function buildAgentInstallCommand(
 
     // 2. Unix 安装到固定路径，凭据由 CLI 写入服务配置。
     return [
+      platformCheck,
       "sudo mkdir -p /usr/local/bin",
       `sudo curl -fSL ${quote(settings.binaryUrl)} -o /usr/local/bin/frp-panel.new`,
       "sudo chmod 755 /usr/local/bin/frp-panel.new",

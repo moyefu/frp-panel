@@ -159,6 +159,19 @@ func manageSystemService(s service.Service, name, action string, wait func(time.
 	}
 }
 
+// IsSystemServiceInstalled 探测指定名称的系统服务是否已安装（无服务管理器或不可用时安全返回 false）。
+func IsSystemServiceInstalled(name string) bool {
+	if strings.TrimSpace(name) == "" {
+		return false
+	}
+	s, err := CreateSystemService(name, nil, func() {})
+	if err != nil {
+		return false
+	}
+	installed, err := systemServiceInstalled(s, name)
+	return err == nil && installed
+}
+
 func systemServiceInstalled(s service.Service, name string) (bool, error) {
 	switch s.Platform() {
 	case "unix-systemv":

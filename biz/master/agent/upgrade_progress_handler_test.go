@@ -24,6 +24,7 @@ func TestUpgradeProgressHandlers(t *testing.T) {
 
 	router := gin.New()
 	router.POST("/api/v2/agent/upgrade/report", ReportAgentUpgradeProgress(instance))
+	router.POST("/api/v2/agent/install/report", ReportAgentInstallProgress(instance))
 	router.POST("/api/v2/agent/runtime-env", ReportAgentRuntimeEnv(instance))
 	router.POST("/api/v2/agent/upgrade/status", func(c *gin.Context) {
 		c.Set(defs.UserInfoKey, owner)
@@ -130,4 +131,64 @@ func TestUpgradeProgressHandlers(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, bizupgrade.PhaseSucceeded, got.Phase)
 	require.Equal(t, "v0.2.1", got.CurrentVersion)
+
+	// Install progress report auth, validation, and scoping.
+	badInstall, _ := json.Marshal(map[string]any{
+		"agent_id": "upg-a1",
+		"secret":   "wrong",
+		"progress": map[string]any{"component": bizupgrade.ComponentWorkerd, "phase": bizupgrade.InstallPhaseDownloading, "percent": 30},
+	})
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v2/agent/install/report", bytes.NewReader(badInstall)))
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+
+	invalidComp, _ := json.Marshal(map[string]any{
+		"agent_id": "upg-a1",
+		"secret":   "sec1",
+		"progress": map[string]any{"component": "unknown", "phase": bizupgrade.InstallPhaseDownloading, "percent": 30},
+	})
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v2/agent/install/report", bytes.NewReader(invalidComp)))
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+
+	for _, tc := range []struct {
+		id, secret string
+		comp       bizupgrade.InstallComponent
+		pct        int
+	}{
+		{"upg-a1", "sec1", bizupgrade.ComponentWorkerd, 64},
+		{"upg-a2", "sec2", bizupgrade.ComponentWireGuard, 50},
+	} {
+		payload, _ := json.Marshal(map[string]any{
+			"agent_id": tc.id,
+			"secret":   tc.secret,
+			"progress": map[string]any{
+				"component":        tc.comp,
+				"phase":            bizupgrade.InstallPhaseDownloading,
+				"downloaded_bytes": 640,
+				"total_bytes":      1000,
+				"percent":          tc.pct,
+			},
+		})
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v2/agent/install/report", bytes.NewReader(payload)))
+		require.Equal(t, http.StatusOK, rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v2/agent/upgrade/status", bytes.NewReader(statusReq))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var installStatusResp struct {
+		Code int `json:"code"`
+		Body struct {
+			Installs map[string]map[bizupgrade.InstallComponent]bizupgrade.InstallProgress `json:"installs"`
+		} `json:"body"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &installStatusResp))
+	require.Equal(t, 200, installStatusResp.Code)
+	require.Contains(t, installStatusResp.Body.Installs, "upg-a1")
+	require.NotContains(t, installStatusResp.Body.Installs, "upg-a2")
+	require.Equal(t, 64, installStatusResp.Body.Installs["upg-a1"][bizupgrade.ComponentWorkerd].Percent)
 }

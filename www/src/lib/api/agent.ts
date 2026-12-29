@@ -210,9 +210,55 @@ export type InstallAgentWireGuardResult = {
   runtime_env?: AgentRuntimeEnv
 }
 
+export type AgentInstallComponent = "workerd" | "wireguard"
+
+export type AgentInstallPhase =
+  | "dispatched"
+  | "starting"
+  | "downloading"
+  | "extracting"
+  | "installing"
+  | "verifying"
+  | "succeeded"
+  | "failed"
+
+export type AgentInstallProgress = {
+  agent_id: string
+  component: AgentInstallComponent
+  phase: AgentInstallPhase
+  download_url?: string
+  downloaded_bytes?: number
+  total_bytes?: number
+  speed_bytes_per_sec?: number
+  percent: number
+  executable_path?: string
+  message?: string
+  error?: string
+  started_at_ms?: number
+  updated_at_ms?: number
+  finished_at_ms?: number
+}
+
+const ACTIVE_INSTALL_PHASES = new Set<AgentInstallPhase>([
+  "dispatched",
+  "starting",
+  "downloading",
+  "extracting",
+  "installing",
+  "verifying",
+])
+
+export function isActiveInstallProgress(p?: AgentInstallProgress): boolean {
+  return !!p && ACTIVE_INSTALL_PHASES.has(p.phase)
+}
+
 export type AgentUpgradeStatusPayload = {
   items: Record<string, AgentUpgradeProgress>
   runtimeEnvs: Record<string, AgentRuntimeEnv>
+  installs: Record<
+    string,
+    Partial<Record<AgentInstallComponent, AgentInstallProgress>>
+  >
 }
 
 export type GithubReleaseInfo = {
@@ -237,14 +283,19 @@ export async function getAgentUpgradeStatus(
   options?: RequestOptions
 ): Promise<AgentUpgradeStatusPayload> {
   const unique = [...new Set(agentIds.filter(Boolean))].slice(0, 100)
-  if (!unique.length) return { items: {}, runtimeEnvs: {} }
+  if (!unique.length) return { items: {}, runtimeEnvs: {}, installs: {} }
   const body = await requestJSON<{
     items?: Record<string, AgentUpgradeProgress>
     runtime_envs?: Record<string, AgentRuntimeEnv>
+    installs?: Record<
+      string,
+      Partial<Record<AgentInstallComponent, AgentInstallProgress>>
+    >
   }>("/api/v2/agent/upgrade/status", "POST", { agent_ids: unique }, options)
   return {
     items: body.items ?? {},
     runtimeEnvs: body.runtime_envs ?? {},
+    installs: body.installs ?? {},
   }
 }
 

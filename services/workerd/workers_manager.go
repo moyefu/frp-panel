@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/VaalaCat/frp-panel/biz/common/upgrade"
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
@@ -305,7 +306,18 @@ func (m *workersManager) InstallWorkerd(ctx *app.Context, url string, installDir
 
 	proxyUrl := ctx.GetApp().GetConfig().HTTP_PROXY
 
-	path, err := utils.DownloadFile(ctx, downloadUrl, proxyUrl)
+	upgrade.ReportInstallProgress(ctx, upgrade.InstallProgress{
+		Component:   upgrade.ComponentWorkerd,
+		Phase:       upgrade.InstallPhaseStarting,
+		DownloadURL: downloadUrl,
+	})
+
+	path, err := utils.DownloadFileWithProgress(
+		ctx,
+		downloadUrl,
+		proxyUrl,
+		upgrade.NewDownloadProgressEmitter(ctx, upgrade.ComponentWorkerd, downloadUrl),
+	)
 	if err != nil {
 		logger.Logger(ctx).WithError(err).Errorf("failed to download workerd, url: %s", downloadUrl)
 		return "", err
@@ -329,10 +341,40 @@ func (m *workersManager) InstallWorkerd(ctx *app.Context, url string, installDir
 		binName = "workerd.exe"
 	}
 
-	finalPath, err := utils.ExtractGZTo(path, binName, installDir)
+	upgrade.ReportInstallProgress(ctx, upgrade.InstallProgress{
+		Component:   upgrade.ComponentWorkerd,
+		Phase:       upgrade.InstallPhaseExtracting,
+		DownloadURL: downloadUrl,
+		Percent:     90,
+	})
+	if err := os.MkdirAll(installDir, 0o755); err != nil {
+		logger.Logger(ctx).WithError(err).Errorf("failed to create workerd install dir: %s", installDir)
+		return "", err
+	}
+	stageDir, err := os.MkdirTemp(installDir, ".workerd-stage-*")
+	if err != nil {
+		logger.Logger(ctx).WithError(err).Errorf("failed to create workerd staging dir in %s", installDir)
+		return "", err
+	}
+	defer os.RemoveAll(stageDir)
+
+	stagedPath, err := utils.ExtractGZTo(path, binName, stageDir)
 	if err != nil {
 		logger.Logger(ctx).WithError(err).Errorf("failed to extract workerd, path: %s", path)
 		return "", err
+	}
+	if err := upgrade.VerifyBinary(stagedPath); err != nil {
+		logger.Logger(ctx).WithError(err).Errorf("downloaded workerd failed verification, url: %s", downloadUrl)
+		return "", fmt.Errorf("workerd binary verification failed: %w", err)
+	}
+	finalPath := filepath.Join(installDir, binName)
+	if err := os.Rename(stagedPath, finalPath); err != nil {
+		if rmErr := os.Remove(finalPath); rmErr != nil && !os.IsNotExist(rmErr) {
+			return "", fmt.Errorf("replace workerd binary failed: %w", err)
+		}
+		if retryErr := os.Rename(stagedPath, finalPath); retryErr != nil {
+			return "", fmt.Errorf("replace workerd binary failed: %w", retryErr)
+		}
 	}
 
 	logger.Logger(ctx).Infof("workerd installed successfully, path: %s", finalPath)

@@ -366,6 +366,45 @@ func NewServiceCommands(defaultRole string) []*cobra.Command {
 	return commands
 }
 
+var detectInstalledUpgradeServices = func(candidates []string) []string {
+	var installed []string
+	for _, name := range candidates {
+		if utils.IsSystemServiceInstalled(name) {
+			installed = append(installed, name)
+		}
+	}
+	return installed
+}
+
+func resolveUpgradeService(ctx context.Context, defaultServiceName, serviceName string, serviceFlagChanged, restartService bool) (string, bool, error) {
+	serviceName = strings.TrimSpace(serviceName)
+	defaultServiceName = strings.TrimSpace(defaultServiceName)
+	if !restartService {
+		return serviceName, false, nil
+	}
+	if serviceFlagChanged {
+		if serviceName == "" {
+			return "", false, errors.New("specify a non-empty --service-name, or use --restart-service=false")
+		}
+		return serviceName, true, nil
+	}
+	candidates := []string{defs.MasterServiceName, defs.AgentServiceName}
+	if defaultServiceName != "" {
+		candidates = []string{defaultServiceName}
+	}
+	installed := detectInstalledUpgradeServices(candidates)
+	switch len(installed) {
+	case 0:
+		logger.Logger(ctx).Info("no installed frp-panel system service detected; upgrading binary only — please restart the running process manually")
+		return "", false, nil
+	case 1:
+		logger.Logger(ctx).Infof("auto-detected installed system service: %s", installed[0])
+		return installed[0], true, nil
+	default:
+		return "", false, fmt.Errorf("multiple installed services detected (%s); specify --service-name, or use --restart-service=false", strings.Join(installed, ", "))
+	}
+}
+
 func NewUpgradeCmd(cfg conf.Config, defaultServiceName string) *cobra.Command {
 	upgradeCmd := &cobra.Command{
 		Use:   "upgrade",
@@ -384,8 +423,16 @@ func NewUpgradeCmd(cfg conf.Config, defaultServiceName string) *cobra.Command {
 			useGithubProxy, _ := cmd.Flags().GetBool("use-github-proxy")
 			workDir, _ := cmd.Flags().GetString("workdir")
 			restartService, _ := cmd.Flags().GetBool("restart-service")
-			if restartService && strings.TrimSpace(serviceName) == "" {
-				return errors.New("specify --service-name (frpp-master-v02 or frpp-agent-v02), or use --restart-service=false")
+			var err error
+			serviceName, restartService, err = resolveUpgradeService(
+				ctx,
+				defaultServiceName,
+				serviceName,
+				cmd.Flags().Changed("service-name"),
+				restartService,
+			)
+			if err != nil {
+				return err
 			}
 
 			if useGithubProxy && len(githubProxy) == 0 {
@@ -436,7 +483,7 @@ func NewUpgradeCmd(cfg conf.Config, defaultServiceName string) *cobra.Command {
 	upgradeCmd.Flags().String("http-proxy", "", "http/https proxy for download, default HTTP_PROXY")
 	upgradeCmd.Flags().String("bin", "", "binary path to overwrite, default current running binary")
 	upgradeCmd.Flags().Bool("no-backup", false, "do not create .bak backup before overwrite")
-	upgradeCmd.Flags().String("service-name", defaultServiceName, "service to restart; required in the combined binary unless --restart-service=false")
+	upgradeCmd.Flags().String("service-name", defaultServiceName, "service to restart; auto-detected if omitted (required only when both master and agent services are installed)")
 	upgradeCmd.Flags().String("workdir", "", "upgrade worker plan/lock directory (default system temp)")
 	upgradeCmd.Flags().Bool("restart-service", true, "restart service after replace (will interrupt service)")
 

@@ -135,13 +135,22 @@ export function agentUpgradeStatusOptions(
     refetchInterval:
       enabled && sorted.length > 0
         ? (query) => {
-            if (fastPoll) return 2000
-            const hasActive = Object.values(
+            if (fastPoll) return 1000
+            const hasActiveUpgrade = Object.values(
               query.state.data?.items ?? {}
             ).some(
               (item) => item.phase !== "succeeded" && item.phase !== "failed"
             )
-            return hasActive ? 2000 : 5000
+            if (hasActiveUpgrade) return 2000
+            const hasActiveInstall = Object.values(
+              query.state.data?.installs ?? {}
+            ).some((byComp) =>
+              Object.values(byComp).some(
+                (item) =>
+                  item && item.phase !== "succeeded" && item.phase !== "failed"
+              )
+            )
+            return hasActiveInstall ? 1000 : 5000
           }
         : false,
     staleTime: 1000,

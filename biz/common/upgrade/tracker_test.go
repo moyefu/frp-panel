@@ -1,6 +1,7 @@
 package upgrade
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -151,4 +152,81 @@ func TestTrackerVersionConvergence(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, PhaseSucceeded, a3.Phase)
 	require.Equal(t, "v0.2.3", a3.CurrentVersion)
+}
+
+func TestTrackerInstallLifecycleTimeoutAndRetention(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	tr := NewTracker()
+	tr.now = func() time.Time { return now }
+
+	tr.RecordInstallDispatched("a1", ComponentWorkerd, "https://example.com/workerd.gz")
+	p, ok := tr.GetInstall("a1", ComponentWorkerd)
+	require.True(t, ok)
+	require.Equal(t, InstallPhaseDispatched, p.Phase)
+	require.True(t, p.IsActive())
+
+	now = now.Add(2 * time.Second)
+	tr.RecordInstallReport("a1", InstallProgress{
+		Component:        ComponentWorkerd,
+		Phase:            InstallPhaseDownloading,
+		DownloadedBytes:  512,
+		TotalBytes:       1024,
+		SpeedBytesPerSec: 256,
+		Percent:          50,
+	})
+	p, ok = tr.GetInstall("a1", ComponentWorkerd)
+	require.True(t, ok)
+	require.Equal(t, InstallPhaseDownloading, p.Phase)
+	require.Equal(t, "https://example.com/workerd.gz", p.DownloadURL)
+	require.Equal(t, 50, p.Percent)
+	require.Equal(t, int64(1700000000000), p.StartedAtMs)
+
+	now = now.Add(3 * time.Second)
+	tr.RecordInstallReport("a1", InstallProgress{
+		Component: ComponentWorkerd,
+		Phase:     InstallPhaseExtracting,
+		Percent:   90,
+	})
+	p, _ = tr.GetInstall("a1", ComponentWorkerd)
+	require.Equal(t, InstallPhaseExtracting, p.Phase)
+
+	now = now.Add(1 * time.Second)
+	tr.RecordInstallResult("a1", ComponentWorkerd, "/usr/local/bin/workerd", nil)
+	p, _ = tr.GetInstall("a1", ComponentWorkerd)
+	require.Equal(t, InstallPhaseSucceeded, p.Phase)
+	require.Equal(t, 100, p.Percent)
+	require.Equal(t, "/usr/local/bin/workerd", p.ExecutablePath)
+	require.False(t, p.IsActive())
+
+	// Failure result records error and clears speed.
+	tr.RecordInstallDispatched("a1", ComponentWireGuard, "https://example.com/wg.msi")
+	tr.RecordInstallReport("a1", InstallProgress{
+		Component:        ComponentWireGuard,
+		Phase:            InstallPhaseDownloading,
+		SpeedBytesPerSec: 1200,
+		Percent:          25,
+	})
+	tr.RecordInstallResult("a1", ComponentWireGuard, "", errors.New("msiexec failed"))
+	wg, ok := tr.GetInstall("a1", ComponentWireGuard)
+	require.True(t, ok)
+	require.Equal(t, InstallPhaseFailed, wg.Phase)
+	require.Equal(t, int64(0), wg.SpeedBytesPerSec)
+	require.Equal(t, "msiexec failed", wg.Error)
+
+	many := tr.GetManyInstalls([]string{"a1", "missing"})
+	require.Len(t, many, 1)
+	require.Contains(t, many["a1"], ComponentWorkerd)
+	require.Contains(t, many["a1"], ComponentWireGuard)
+
+	// Stale timeout + retention cleanup.
+	tr.RecordInstallDispatched("stale", ComponentWorkerd, "")
+	now = now.Add(DefaultActiveStaleTimeout)
+	stale, ok := tr.GetInstall("stale", ComponentWorkerd)
+	require.True(t, ok)
+	require.Equal(t, InstallPhaseFailed, stale.Phase)
+	require.Equal(t, "install timed out without progress update", stale.Error)
+
+	now = now.Add(DefaultTerminalRetention)
+	_, ok = tr.GetInstall("stale", ComponentWorkerd)
+	require.False(t, ok)
 }

@@ -70,10 +70,11 @@ func semverAtLeast(current, target string) bool {
 	return pc.prerelease > pt.prerelease
 }
 
-// Tracker 在内存中保存每个节点最近一次远程升级的状态、下载进度与运行环境。
+// Tracker 在内存中保存每个节点最近一次远程升级、组件安装的状态、下载进度与运行环境。
 type Tracker struct {
 	mu                 sync.RWMutex
 	entries            map[string]Progress
+	installs           map[string]map[InstallComponent]InstallProgress
 	runtimeEnvs        map[string]RuntimeEnv
 	now                func() time.Time
 	activeStaleTimeout time.Duration
@@ -84,6 +85,7 @@ type Tracker struct {
 func NewTracker() *Tracker {
 	return &Tracker{
 		entries:            make(map[string]Progress),
+		installs:           make(map[string]map[InstallComponent]InstallProgress),
 		runtimeEnvs:        make(map[string]RuntimeEnv),
 		now:                time.Now,
 		activeStaleTimeout: DefaultActiveStaleTimeout,
@@ -311,6 +313,188 @@ func (t *Tracker) GetManyRuntimeEnvs(agentIDs []string) map[string]RuntimeEnv {
 	for _, id := range agentIDs {
 		if env, ok := t.runtimeEnvs[id]; ok {
 			out[id] = env
+		}
+	}
+	return out
+}
+
+func (t *Tracker) ensureInstallMapLocked(agentID string) map[InstallComponent]InstallProgress {
+	if t.installs == nil {
+		t.installs = make(map[string]map[InstallComponent]InstallProgress)
+	}
+	byComp := t.installs[agentID]
+	if byComp == nil {
+		byComp = make(map[InstallComponent]InstallProgress)
+		t.installs[agentID] = byComp
+	}
+	return byComp
+}
+
+// RecordInstallDispatched 在 Master 下发组件安装请求前记录初始状态。
+func (t *Tracker) RecordInstallDispatched(agentID string, component InstallComponent, downloadURL string) {
+	if agentID == "" || !IsValidInstallComponent(component) {
+		return
+	}
+	now := t.now().UnixMilli()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	byComp := t.ensureInstallMapLocked(agentID)
+	byComp[component] = InstallProgress{
+		AgentID:     agentID,
+		Component:   component,
+		Phase:       InstallPhaseDispatched,
+		DownloadURL: downloadURL,
+		Percent:     0,
+		StartedAtMs: now,
+		UpdatedAtMs: now,
+	}
+}
+
+// RecordInstallReport 记录 Agent 主动上报的组件安装阶段与下载进度。
+func (t *Tracker) RecordInstallReport(agentID string, report InstallProgress) {
+	if agentID == "" || !IsValidInstallComponent(report.Component) {
+		return
+	}
+	now := t.now().UnixMilli()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	byComp := t.ensureInstallMapLocked(agentID)
+	existing := byComp[report.Component]
+	report.AgentID = agentID
+	if report.DownloadURL == "" {
+		report.DownloadURL = existing.DownloadURL
+	}
+	if report.StartedAtMs == 0 {
+		if existing.StartedAtMs != 0 {
+			report.StartedAtMs = existing.StartedAtMs
+		} else {
+			report.StartedAtMs = now
+		}
+	}
+	if report.UpdatedAtMs == 0 {
+		report.UpdatedAtMs = now
+	}
+	if report.Phase == InstallPhaseSucceeded || report.Phase == InstallPhaseFailed {
+		if report.FinishedAtMs == 0 {
+			report.FinishedAtMs = now
+		}
+		if report.Phase == InstallPhaseSucceeded {
+			report.Percent = 100
+			report.SpeedBytesPerSec = 0
+			report.Error = ""
+		} else {
+			report.SpeedBytesPerSec = 0
+		}
+	}
+	byComp[report.Component] = report
+}
+
+// RecordInstallResult 在 Master 收到安装 RPC 最终结果后收敛状态（兼容老版本 Agent）。
+func (t *Tracker) RecordInstallResult(agentID string, component InstallComponent, executablePath string, err error) {
+	if agentID == "" || !IsValidInstallComponent(component) {
+		return
+	}
+	now := t.now().UnixMilli()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	byComp := t.ensureInstallMapLocked(agentID)
+	entry := byComp[component]
+	entry.AgentID = agentID
+	entry.Component = component
+	if entry.StartedAtMs == 0 {
+		entry.StartedAtMs = now
+	}
+	entry.SpeedBytesPerSec = 0
+	entry.UpdatedAtMs = now
+	entry.FinishedAtMs = now
+	if err != nil {
+		entry.Phase = InstallPhaseFailed
+		entry.Error = err.Error()
+	} else {
+		entry.Phase = InstallPhaseSucceeded
+		entry.Percent = 100
+		entry.Error = ""
+		if executablePath != "" {
+			entry.ExecutablePath = executablePath
+		}
+	}
+	byComp[component] = entry
+}
+
+func (t *Tracker) reconcileInstallLocked(agentID string, component InstallComponent, nowMs int64) (InstallProgress, bool) {
+	byComp := t.installs[agentID]
+	if byComp == nil {
+		return InstallProgress{}, false
+	}
+	entry, ok := byComp[component]
+	if !ok {
+		return InstallProgress{}, false
+	}
+	if entry.IsActive() {
+		lastActivity := entry.UpdatedAtMs
+		if lastActivity == 0 {
+			lastActivity = entry.StartedAtMs
+		}
+		timeoutMs := t.activeStaleTimeout.Milliseconds()
+		if timeoutMs > 0 && lastActivity > 0 && nowMs-lastActivity >= timeoutMs {
+			entry.Phase = InstallPhaseFailed
+			entry.SpeedBytesPerSec = 0
+			entry.Error = "install timed out without progress update"
+			entry.FinishedAtMs = lastActivity + timeoutMs
+			entry.UpdatedAtMs = entry.FinishedAtMs
+			byComp[component] = entry
+		}
+	}
+	if !entry.IsActive() {
+		finishedAt := entry.FinishedAtMs
+		if finishedAt == 0 {
+			finishedAt = entry.UpdatedAtMs
+		}
+		if finishedAt == 0 {
+			finishedAt = entry.StartedAtMs
+		}
+		retentionMs := t.terminalRetention.Milliseconds()
+		if retentionMs > 0 && finishedAt > 0 && nowMs-finishedAt >= retentionMs {
+			delete(byComp, component)
+			if len(byComp) == 0 {
+				delete(t.installs, agentID)
+			}
+			return InstallProgress{}, false
+		}
+	}
+	return entry, true
+}
+
+// GetInstall 查询单个节点指定组件的最近一次安装进度。
+func (t *Tracker) GetInstall(agentID string, component InstallComponent) (InstallProgress, bool) {
+	nowMs := t.now().UnixMilli()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.reconcileInstallLocked(agentID, component, nowMs)
+}
+
+// GetManyInstalls 批量查询多个节点的组件安装进度，并执行超时收敛与过期清理。
+func (t *Tracker) GetManyInstalls(agentIDs []string) map[string]map[InstallComponent]InstallProgress {
+	nowMs := t.now().UnixMilli()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make(map[string]map[InstallComponent]InstallProgress)
+	for _, id := range agentIDs {
+		byComp := t.installs[id]
+		if byComp == nil {
+			continue
+		}
+		comps := make([]InstallComponent, 0, len(byComp))
+		for c := range byComp {
+			comps = append(comps, c)
+		}
+		for _, c := range comps {
+			if p, ok := t.reconcileInstallLocked(id, c, nowMs); ok {
+				if out[id] == nil {
+					out[id] = make(map[InstallComponent]InstallProgress)
+				}
+				out[id][c] = p
+			}
 		}
 	}
 	return out

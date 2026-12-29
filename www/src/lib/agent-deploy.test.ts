@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process"
 import { load } from "js-yaml"
 import {
   buildAgentDeployCommand,
+  buildAgentDockerJoin,
   buildAgentSidecar,
   getAgentConnectionDefaults,
   getAgentWebSocketURL,
@@ -61,6 +62,11 @@ test("copied Linux and Docker commands preserve credentials as literal arguments
     const recorder = `#!/usr/bin/env node\nrequire('fs').writeFileSync(process.env.CAPTURE, JSON.stringify({args:process.argv.slice(2),tls:process.env.AGENT_TLS_RPC,skip:process.env.AGENT_TLS_INSECURE_SKIP_VERIFY}));\n`
     writeFileSync(binary, recorder, { mode: 0o700 })
     writeFileSync(join(dir, "docker"), recorder, { mode: 0o700 })
+    writeFileSync(
+      join(dir, "uname"),
+      `#!/usr/bin/env node\nconsole.log(process.argv[2]==='-s'?'Linux':'x86_64');\n`,
+      { mode: 0o700 }
+    )
     writeFileSync(
       join(dir, "curl"),
       `#!/usr/bin/env node\nconst a=process.argv.slice(2);require('fs').copyFileSync(process.env.STUB_BINARY,a[a.indexOf('--output')+1]);\n`,
@@ -432,6 +438,106 @@ test("sidecar YAML preserves string values and independent identity options", ()
   )
 })
 
+test("Docker join generates valid docker run command and docker-compose.yml", () => {
+  const grpc = {
+    ...settings,
+    rpcUrl: "grpc://panel.example.com:9001",
+    tlsRPC: false,
+    tlsSkipVerify: true,
+  }
+  const joinToken = 'frpp_"token$secret'
+  const result = buildAgentDockerJoin({
+    settings: grpc,
+    joinToken,
+    name: "Edge Node 01",
+    ephemeral: true,
+  })
+  assert.equal(result.kind, "ready")
+  if (result.kind !== "ready") return
+  assert.ok(!result.maskedRunCommand.includes(joinToken))
+  assert.ok(!result.maskedComposeYAML.includes(joinToken))
+  assert.match(result.runCommand, /docker run -d --name 'frpp-agent-v02-Edge-Node-01'/)
+  assert.match(result.runCommand, /-v 'frpp-agent-data-edge-node-01:\/data'/)
+  assert.match(result.runCommand, /-e 'AGENT_STATE_FILE=\/data\/agent\.json'/)
+  assert.match(result.runCommand, /-e 'FRPP_TOKEN=frpp_"token\$secret'/)
+  assert.match(result.composeYAML, /FRPP_TOKEN: "frpp_\\"token\$\$secret"/)
+
+  const parsed = load(result.composeYAML) as {
+    services: {
+      "frpp-agent": {
+        image: string
+        container_name: string
+        restart: string
+        network_mode: string
+        command: string[]
+        environment: Record<string, string>
+        volumes: string[]
+      }
+    }
+    volumes: Record<string, unknown>
+  }
+  assert.equal(parsed.services["frpp-agent"].image, grpc.dockerImage)
+  assert.equal(
+    parsed.services["frpp-agent"].container_name,
+    "frpp-agent-v02-Edge-Node-01"
+  )
+  assert.equal(parsed.services["frpp-agent"].restart, "unless-stopped")
+  assert.equal(parsed.services["frpp-agent"].network_mode, "host")
+  assert.deepEqual(parsed.services["frpp-agent"].command, ["agent"])
+  assert.deepEqual(parsed.services["frpp-agent"].environment, {
+    FRPP_TOKEN: 'frpp_"token$$secret',
+    AGENT_API_URL: grpc.apiUrl,
+    AGENT_RPC_URL: grpc.rpcUrl,
+    AGENT_STATE_FILE: "/data/agent.json",
+    AGENT_NAME: "Edge Node 01",
+    AGENT_EPHEMERAL: "true",
+    AGENT_TLS_RPC: "false",
+    AGENT_TLS_INSECURE_SKIP_VERIFY: "true",
+  })
+  assert.deepEqual(parsed.services["frpp-agent"].volumes, [
+    "frpp-agent-data-edge-node-01:/data",
+  ])
+  assert.ok("frpp-agent-data-edge-node-01" in parsed.volumes)
+
+  const nonAscii = buildAgentDockerJoin({
+    settings: grpc,
+    joinToken: "tok",
+    name: "北京节点",
+    ephemeral: false,
+  })
+  assert.equal(nonAscii.kind, "ready")
+  if (nonAscii.kind === "ready") {
+    assert.match(nonAscii.runCommand, /--name 'frpp-agent-v02'/)
+    assert.match(nonAscii.runCommand, /-v 'frpp-agent-data:\/data'/)
+    const parsedNonAscii = load(nonAscii.composeYAML) as {
+      services: {
+        "frpp-agent": {
+          container_name: string
+          environment: Record<string, string>
+          volumes: string[]
+        }
+      }
+      volumes: Record<string, unknown>
+    }
+    assert.equal(parsedNonAscii.services["frpp-agent"].container_name, "frpp-agent-v02")
+    assert.equal(parsedNonAscii.services["frpp-agent"].environment.AGENT_NAME, "北京节点")
+    assert.deepEqual(parsedNonAscii.services["frpp-agent"].volumes, ["frpp-agent-data:/data"])
+    assert.ok("frpp-agent-data" in parsedNonAscii.volumes)
+  }
+
+  assert.deepEqual(
+    buildAgentDockerJoin({
+      settings: { ...grpc, dockerImage: "" },
+      joinToken,
+      ephemeral: false,
+    }),
+    {
+      kind: "invalid",
+      issues: { dockerImage: "required" },
+    }
+  )
+})
+
 test("service install passes literal arguments and parses in sh and fish", () => {
   const dir = mkdtempSync(join(tmpdir(), "frpp-install-"))
   try {
@@ -441,6 +547,11 @@ test("service install passes literal arguments and parses in sh and fish", () =>
       `#!/usr/bin/env node
 require('fs').appendFileSync(process.env.CAPTURE,JSON.stringify(process.argv.slice(2))+'\\n');
 `,
+      { mode: 0o700 }
+    )
+    writeFileSync(
+      join(dir, "uname"),
+      `#!/usr/bin/env node\nconsole.log(process.argv[2]==='-s'?'Linux':'x86_64');\n`,
       { mode: 0o700 }
     )
     const secret = "literal' $secret \\path"
@@ -594,6 +705,69 @@ test("Windows service install stops old process and stages the executable", () =
     result.command,
     /WriteAllText|\.env|frpp-agent-v02-node-a|--rpc-url|--tls-/
   )
+})
+
+test("binary download and service install commands include OS/architecture guards", () => {
+  for (const [system, architecture] of [
+    ["linux", "amd64"],
+    ["linux", "arm64"],
+    ["darwin", "arm64"],
+  ] as const) {
+    const deploy = buildAgentDeployCommand({
+      agentId: "node-a",
+      secret: "secret",
+      settings: { ...settings, method: "binary", system, architecture },
+    })
+    assert.equal(deploy.kind, "ready")
+    if (deploy.kind !== "ready") return
+    assert.ok(deploy.command.startsWith("sh -c '"))
+    assert.ok(deploy.command.includes(`"${system}/${architecture}"`))
+    assert.ok(deploy.command.includes("Platform mismatch"))
+
+    const install = buildAgentInstallCommand({
+      agentId: "node-a",
+      secret: "secret",
+      settings: { ...settings, method: "binary", system, architecture },
+    })
+    assert.equal(install.kind, "ready")
+    if (install.kind !== "ready") return
+    assert.ok(install.command.startsWith("sh -c '"))
+    assert.ok(install.command.includes(`"${system}/${architecture}"`))
+    assert.ok(install.command.includes("Platform mismatch"))
+  }
+
+  for (const architecture of ["amd64", "arm64"] as const) {
+    const deploy = buildAgentDeployCommand({
+      agentId: "node-a",
+      secret: "secret",
+      settings: { ...settings, method: "binary", system: "windows", architecture },
+    })
+    assert.equal(deploy.kind, "ready")
+    if (deploy.kind !== "ready") return
+    assert.ok(deploy.command.includes(`$frppArch -ne '${architecture}'`))
+    assert.ok(deploy.command.includes("Architecture mismatch"))
+
+    const install = buildAgentInstallCommand({
+      agentId: "node-a",
+      secret: "secret",
+      settings: { ...settings, method: "binary", system: "windows", architecture },
+    })
+    assert.equal(install.kind, "ready")
+    if (install.kind !== "ready") return
+    assert.ok(install.command.includes(`$frppArch -ne '${architecture}'`))
+    assert.ok(install.command.includes("Architecture mismatch"))
+  }
+
+  for (const method of ["run", "docker"] as const) {
+    const cmd = buildAgentDeployCommand({
+      agentId: "node-a",
+      secret: "secret",
+      settings: { ...settings, method },
+    })
+    assert.equal(cmd.kind, "ready")
+    if (cmd.kind !== "ready") return
+    assert.doesNotMatch(cmd.command, /Platform mismatch|Architecture mismatch/)
+  }
 })
 
 test("release downloads and environment export use current Agent identity", () => {

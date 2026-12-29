@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	bizupgrade "github.com/VaalaCat/frp-panel/biz/common/upgrade"
@@ -50,6 +51,14 @@ func normalizeWindowsMsiPath(p string) string {
 
 func installWireGuard(ctx context.Context, downloadURL, httpProxy string) (exePath string, alreadyInstalled bool, err error) {
 	if existing := bizupgrade.FindWindowsWireGuardExe(); existing != "" {
+		bizupgrade.ReportInstallProgress(ctx, bizupgrade.InstallProgress{
+			Component:      bizupgrade.ComponentWireGuard,
+			Phase:          bizupgrade.InstallPhaseSucceeded,
+			Percent:        100,
+			ExecutablePath: existing,
+			Message:        "already installed",
+			FinishedAtMs:   time.Now().UnixMilli(),
+		})
 		return existing, true, nil
 	}
 
@@ -63,8 +72,18 @@ func installWireGuard(ctx context.Context, downloadURL, httpProxy string) (exePa
 		}
 	}
 
+	bizupgrade.ReportInstallProgress(ctx, bizupgrade.InstallProgress{
+		Component:   bizupgrade.ComponentWireGuard,
+		Phase:       bizupgrade.InstallPhaseStarting,
+		DownloadURL: msiURL,
+	})
 	logger.Logger(ctx).Infof("downloading WireGuard for Windows MSI from %s", msiURL)
-	downloadedPath, err := utils.DownloadFile(ctx, msiURL, strings.TrimSpace(httpProxy))
+	downloadedPath, err := utils.DownloadFileWithProgress(
+		ctx,
+		msiURL,
+		strings.TrimSpace(httpProxy),
+		bizupgrade.NewDownloadProgressEmitter(ctx, bizupgrade.ComponentWireGuard, msiURL),
+	)
 	if err != nil {
 		return "", false, fmt.Errorf("download WireGuard installer failed: %w", err)
 	}
@@ -81,6 +100,12 @@ func installWireGuard(ctx context.Context, downloadURL, httpProxy string) (exePa
 		msiPath = renamed
 	}
 
+	bizupgrade.ReportInstallProgress(ctx, bizupgrade.InstallProgress{
+		Component:   bizupgrade.ComponentWireGuard,
+		Phase:       bizupgrade.InstallPhaseInstalling,
+		DownloadURL: msiURL,
+		Percent:     85,
+	})
 	logger.Logger(ctx).Infof("installing WireGuard for Windows silently via msiexec: %s", msiPath)
 	cmd := exec.CommandContext(ctx, "msiexec.exe", "/i", msiPath, "/qn", "/norestart", "DO_NOT_LAUNCH=1")
 	output, runErr := cmd.CombinedOutput()
@@ -93,9 +118,23 @@ func installWireGuard(ctx context.Context, downloadURL, httpProxy string) (exePa
 		}
 	}
 
+	bizupgrade.ReportInstallProgress(ctx, bizupgrade.InstallProgress{
+		Component:   bizupgrade.ComponentWireGuard,
+		Phase:       bizupgrade.InstallPhaseVerifying,
+		DownloadURL: msiURL,
+		Percent:     95,
+	})
 	installed := bizupgrade.FindWindowsWireGuardExe()
 	if installed == "" {
 		return "", false, fmt.Errorf("WireGuard installer finished but wireguard.exe was not found")
 	}
+	bizupgrade.ReportInstallProgress(ctx, bizupgrade.InstallProgress{
+		Component:      bizupgrade.ComponentWireGuard,
+		Phase:          bizupgrade.InstallPhaseSucceeded,
+		DownloadURL:    msiURL,
+		Percent:        100,
+		ExecutablePath: installed,
+		FinishedAtMs:   time.Now().UnixMilli(),
+	})
 	return installed, false, nil
 }

@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"context"
 	"embed"
 	"errors"
 	"net/http"
@@ -48,20 +49,172 @@ func TestServiceCommandsRejectMissingRole(t *testing.T) {
 	require.ErrorContains(t, root.Execute(), "master or agent")
 }
 
+func TestResolveUpgradeService(t *testing.T) {
+	original := detectInstalledUpgradeServices
+	t.Cleanup(func() { detectInstalledUpgradeServices = original })
+	ctx := context.Background()
+
+	for _, tt := range []struct {
+		name               string
+		defaultServiceName string
+		serviceName        string
+		flagChanged        bool
+		restart            bool
+		installed          []string
+		wantName           string
+		wantRestart        bool
+		wantErrContains    string
+	}{
+		{
+			name:        "both installed requires explicit flag",
+			restart:     true,
+			installed:   []string{defs.MasterServiceName, defs.AgentServiceName},
+			wantErrContains: "--service-name",
+		},
+		{
+			name:        "only agent installed auto selects agent",
+			restart:     true,
+			installed:   []string{defs.AgentServiceName},
+			wantName:    defs.AgentServiceName,
+			wantRestart: true,
+		},
+		{
+			name:        "only master installed auto selects master",
+			restart:     true,
+			installed:   []string{defs.MasterServiceName},
+			wantName:    defs.MasterServiceName,
+			wantRestart: true,
+		},
+		{
+			name:        "none installed upgrades binary only",
+			restart:     true,
+			installed:   nil,
+			wantName:    "",
+			wantRestart: false,
+		},
+		{
+			name:        "explicit service name overrides both installed",
+			serviceName: defs.AgentServiceName,
+			flagChanged: true,
+			restart:     true,
+			installed:   []string{defs.MasterServiceName, defs.AgentServiceName},
+			wantName:    defs.AgentServiceName,
+			wantRestart: true,
+		},
+		{
+			name:            "explicit blank service name rejected",
+			serviceName:     "  ",
+			flagChanged:     true,
+			restart:         true,
+			wantErrContains: "--service-name",
+		},
+		{
+			name:        "restart false skips detection",
+			restart:     false,
+			installed:   []string{defs.MasterServiceName, defs.AgentServiceName},
+			wantName:    "",
+			wantRestart: false,
+		},
+		{
+			name:               "agent binary auto detects installed agent",
+			defaultServiceName: defs.AgentServiceName,
+			restart:            true,
+			installed:          []string{defs.AgentServiceName},
+			wantName:           defs.AgentServiceName,
+			wantRestart:        true,
+		},
+		{
+			name:               "agent binary with none installed upgrades binary only",
+			defaultServiceName: defs.AgentServiceName,
+			restart:            true,
+			installed:          nil,
+			wantName:           "",
+			wantRestart:        false,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			detectInstalledUpgradeServices = func(candidates []string) []string {
+				return tt.installed
+			}
+			gotName, gotRestart, err := resolveUpgradeService(ctx, tt.defaultServiceName, tt.serviceName, tt.flagChanged, tt.restart)
+			if tt.wantErrContains != "" {
+				require.ErrorContains(t, err, tt.wantErrContains)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.wantName, gotName)
+			require.Equal(t, tt.wantRestart, gotRestart)
+		})
+	}
+}
+
 func TestUpgradeRequiresExplicitServiceBeforeDownload(t *testing.T) {
+	original := detectInstalledUpgradeServices
+	t.Cleanup(func() { detectInstalledUpgradeServices = original })
+
 	for _, tt := range []struct {
 		name        string
 		defaultName string
+		installed   []string
 		flags       []string
 		wantRequest bool
+		wantErrPart string
 	}{
-		{name: "combined binary requires a service"},
-		{name: "explicit Agent service", flags: []string{"--service-name", "frpp-agent-v02"}, wantRequest: true},
-		{name: "binary replacement without restart", flags: []string{"--restart-service=false"}, wantRequest: true},
-		{name: "Agent-only default", defaultName: defs.AgentServiceName, wantRequest: true},
-		{name: "empty Agent service rejected", defaultName: defs.AgentServiceName, flags: []string{"--service-name", " "}},
+		{
+			name:        "combined binary with both services requires flag",
+			installed:   []string{defs.MasterServiceName, defs.AgentServiceName},
+			wantErrPart: defs.MasterServiceName + ", " + defs.AgentServiceName,
+		},
+		{
+			name:        "combined binary auto selects agent",
+			installed:   []string{defs.AgentServiceName},
+			wantRequest: true,
+		},
+		{
+			name:        "combined binary auto selects master",
+			installed:   []string{defs.MasterServiceName},
+			wantRequest: true,
+		},
+		{
+			name:        "combined binary with no service upgrades binary only",
+			installed:   nil,
+			wantRequest: true,
+		},
+		{
+			name:        "explicit Agent service overrides both installed",
+			installed:   []string{defs.MasterServiceName, defs.AgentServiceName},
+			flags:       []string{"--service-name", "frpp-agent-v02"},
+			wantRequest: true,
+		},
+		{
+			name:        "binary replacement without restart",
+			installed:   []string{defs.MasterServiceName, defs.AgentServiceName},
+			flags:       []string{"--restart-service=false"},
+			wantRequest: true,
+		},
+		{
+			name:        "Agent-only default proceeds when installed",
+			defaultName: defs.AgentServiceName,
+			installed:   []string{defs.AgentServiceName},
+			wantRequest: true,
+		},
+		{
+			name:        "Agent-only default proceeds when not installed",
+			defaultName: defs.AgentServiceName,
+			installed:   nil,
+			wantRequest: true,
+		},
+		{
+			name:        "empty Agent service rejected",
+			defaultName: defs.AgentServiceName,
+			flags:       []string{"--service-name", " "},
+			wantErrPart: "--service-name",
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			detectInstalledUpgradeServices = func(_ []string) []string {
+				return tt.installed
+			}
 			var requests atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				requests.Add(1)
@@ -83,6 +236,9 @@ func TestUpgradeRequiresExplicitServiceBeforeDownload(t *testing.T) {
 				require.Positive(t, requests.Load())
 			} else {
 				require.ErrorContains(t, err, "--service-name")
+				if tt.wantErrPart != "" {
+					require.ErrorContains(t, err, tt.wantErrPart)
+				}
 				require.Zero(t, requests.Load())
 			}
 			installed, err := os.ReadFile(target)

@@ -1,9 +1,11 @@
 import { useState } from "react"
 import { useStore } from "@nanostores/react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { DownloadIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { platformOptions } from "@/lib/query/platform"
 import { invalidateAPITokens } from "@/lib/query/api-token"
+import { downloadBlob } from "@/lib/utils"
 import {
   $connectionPreferences,
   resolveConnectionPreferences,
@@ -13,7 +15,7 @@ import { createAPIToken, signToken } from "@/lib/api/user"
 import { CreateAPITokenRequest, SignTokenRequest } from "@/lib/pb/api_auth"
 import {
   buildAgentDeployCommand,
-  buildAgentSidecar,
+  buildAgentDockerJoin,
   getAgentConnectionDefaults,
 } from "@/lib/agent-deploy"
 import type { AgentDeploySettings } from "@/lib/agent-deploy"
@@ -74,9 +76,9 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient()
   const platform = useQuery(platformOptions)
   const preference = resolveConnectionPreferences(platform.data)
-  const [target, setTarget] = useState<
-    AgentDeploySettings["system"] | "kubernetes"
-  >("linux")
+  const [target, setTarget] = useState<AgentDeploySettings["system"] | "docker">(
+    "linux"
+  )
   const [apiDraft, setApiDraft] = useState<string>()
   const [rpcDraft, setRpcDraft] = useState<string>()
   const [pathDraft, setPathDraft] = useState<string>()
@@ -90,7 +92,7 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   const [token, setToken] = useState("")
   const [error, setError] = useState<unknown>()
   const [revealed, setRevealed] = useState(false)
-  const isKubernetes = target === "kubernetes"
+  const isDocker = target === "docker"
   const isPersistent = expires === "persistent"
   const apiUrl = apiDraft ?? preference.apiUrl
   const defaults = getAgentConnectionDefaults(apiUrl, {
@@ -102,7 +104,7 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   })
   const settings: AgentDeploySettings = {
     method: "run",
-    system: isKubernetes ? "linux" : target,
+    system: isDocker ? "linux" : target,
     architecture: "amd64",
     apiUrl,
     rpcUrl: rpcDraft ?? defaults.rpcUrl,
@@ -115,10 +117,16 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   }
   // 2. 校验当前平台的输出参数，并按有效期签发对应令牌。
   const join = { joinToken: token, settings, name: nodeName.trim(), ephemeral }
-  const command = isKubernetes
-    ? buildAgentSidecar(join)
-    : buildAgentDeployCommand(join)
-  const issues = command.kind === "invalid" ? command.issues : {}
+  const dockerJoin = isDocker ? buildAgentDockerJoin(join) : undefined
+  const deployCommand = isDocker ? undefined : buildAgentDeployCommand(join)
+  const outputKind = isDocker ? dockerJoin!.kind : deployCommand!.kind
+  const issues = isDocker
+    ? dockerJoin!.kind === "invalid"
+      ? dockerJoin!.issues
+      : {}
+    : deployCommand!.kind === "invalid"
+      ? deployCommand!.issues
+      : {}
   const purposeMissing = isPersistent && !tokenPurpose.trim()
   const mutation = useMutation({
     mutationKey: ["agents", "joinToken"],
@@ -141,7 +149,7 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
     },
   })
   async function generate() {
-    if (mutation.isPending || command.kind !== "ready" || purposeMissing) return
+    if (mutation.isPending || outputKind !== "ready" || purposeMissing) return
     const origin = session
     setError(undefined)
     setToken("")
@@ -160,7 +168,7 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   const deployFields = [
     { key: "apiUrl", label: t("agent.deploy.apiUrl"), setValue: setApiDraft },
     { key: "rpcUrl", label: t("agent.deploy.rpcUrl"), setValue: setRpcDraft },
-    isKubernetes
+    isDocker
       ? {
           key: "dockerImage" as const,
           label: t("agent.deploy.dockerImage"),
@@ -198,7 +206,7 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
                 values[0] === "linux" ||
                 values[0] === "windows" ||
                 values[0] === "darwin" ||
-                values[0] === "kubernetes"
+                values[0] === "docker"
               ) {
                 setTarget(values[0])
                 setPathDraft(undefined)
@@ -208,7 +216,7 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
             <ToggleGroupItem value="linux">Linux</ToggleGroupItem>
             <ToggleGroupItem value="darwin">macOS</ToggleGroupItem>
             <ToggleGroupItem value="windows">Windows</ToggleGroupItem>
-            <ToggleGroupItem value="kubernetes">Kubernetes</ToggleGroupItem>
+            <ToggleGroupItem value="docker">Docker</ToggleGroupItem>
           </ToggleGroup>
         </Field>
         {deployFields.map(({ key, label, setValue }) => (
@@ -317,31 +325,65 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
         />
       )}
       {!!error && <RequestError error={error} />}
-      {token && command.kind === "ready" && (
+      {token && outputKind === "ready" && (
         <div className="flex min-w-0 flex-col gap-2">
-          <Button
-            className="self-end"
-            variant="outline"
-            onClick={() => setRevealed((value) => !value)}
-          >
-            {t(
-              revealed
-                ? "agent.deploy.hide"
-                : isKubernetes
-                  ? "agentAccess.revealYAML"
-                  : "agent.deploy.reveal"
+          <div className="flex flex-wrap justify-end gap-2">
+            {isDocker && dockerJoin?.kind === "ready" && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  downloadBlob(
+                    new Blob([dockerJoin.composeYAML + "\n"], {
+                      type: "text/yaml;charset=utf-8",
+                    }),
+                    "docker-compose.yml"
+                  )
+                }
+              >
+                <DownloadIcon data-icon="inline-start" />
+                {t("agentAccess.downloadCompose")}
+              </Button>
             )}
-          </Button>
-          <CodeBlock
-            value={command.command}
-            displayValue={revealed ? command.command : command.maskedCommand}
-            label={
-              isKubernetes
-                ? t("agentAccess.sidecarYAML")
-                : t("agentAccess.joinCommand")
-            }
-            copyLabel={t("agent.deploy.copy")}
-          />
+            <Button
+              variant="outline"
+              onClick={() => setRevealed((value) => !value)}
+            >
+              {t(revealed ? "agent.deploy.hide" : "agent.deploy.reveal")}
+            </Button>
+          </div>
+          {isDocker && dockerJoin?.kind === "ready" ? (
+            <>
+              <CodeBlock
+                value={dockerJoin.runCommand}
+                displayValue={
+                  revealed ? dockerJoin.runCommand : dockerJoin.maskedRunCommand
+                }
+                label={t("agentAccess.dockerRunCommand")}
+                copyLabel={t("agent.deploy.copy")}
+              />
+              <CodeBlock
+                value={dockerJoin.composeYAML}
+                displayValue={
+                  revealed
+                    ? dockerJoin.composeYAML
+                    : dockerJoin.maskedComposeYAML
+                }
+                label={t("agentAccess.dockerComposeYAML")}
+                copyLabel={t("agent.deploy.copy")}
+              />
+            </>
+          ) : (
+            deployCommand?.kind === "ready" && (
+              <CodeBlock
+                value={deployCommand.command}
+                displayValue={
+                  revealed ? deployCommand.command : deployCommand.maskedCommand
+                }
+                label={t("agentAccess.joinCommand")}
+                copyLabel={t("agent.deploy.copy")}
+              />
+            )
+          )}
           {target === "windows" && (
             <p className="text-ui color-muted">
               {t("agent.deploy.windowsPowerShellHint")}
@@ -357,16 +399,16 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
         </Button>
         <Button
           disabled={
-            mutation.isPending || command.kind !== "ready" || purposeMissing
+            mutation.isPending || outputKind !== "ready" || purposeMissing
           }
           onClick={() => void generate()}
         >
           {mutation.isPending && <Spinner aria-label={t("common.loading")} />}
-          {isKubernetes
+          {isDocker
             ? t(
                 token
-                  ? "agentAccess.regenerateYAML"
-                  : "agentAccess.generateYAML"
+                  ? "agentAccess.regenerateDocker"
+                  : "agentAccess.generateDocker"
               )
             : t(token ? "agentAccess.regenerate" : "agentAccess.generate")}
         </Button>

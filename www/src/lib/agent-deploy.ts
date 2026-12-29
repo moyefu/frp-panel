@@ -36,6 +36,16 @@ export type AgentDeployCommandResult =
   | { kind: "ready"; command: string; maskedCommand: string }
   | { kind: "invalid"; issues: AgentDeployIssues }
 
+export type AgentDockerJoinResult =
+  | {
+      kind: "ready"
+      runCommand: string
+      maskedRunCommand: string
+      composeYAML: string
+      maskedComposeYAML: string
+    }
+  | { kind: "invalid"; issues: AgentDeployIssues }
+
 // URL 会吞掉部分控制字符，先拒绝它们，避免展示地址与执行地址不同。
 const controlCharacters = /[\u0000-\u001f\u007f]/ // eslint-disable-line no-control-regex
 function parseDeployURL(value: string): URL | undefined {
@@ -219,6 +229,21 @@ function getAgentDeployIssues(
   return issues
 }
 
+export function buildAgentPlatformCheck(
+  system: AgentDeploySettings["system"],
+  architecture: AgentDeploySettings["architecture"]
+): string {
+  if (system === "windows") {
+    return [
+      "$frppRawArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }",
+      "$frppArch = switch ($frppRawArch.ToUpper()) { 'AMD64' { 'amd64' } 'ARM64' { 'arm64' } default { $frppRawArch.ToLower() } }",
+      `if ($frppArch -ne '${architecture}') { throw "Architecture mismatch: current host is windows/$frppArch, but this command is for windows/${architecture}. Switch architecture in the panel and copy again." }`,
+    ].join("\n")
+  }
+  const expected = `${system}/${architecture}`
+  return `sh -c 'os=$(uname -s | tr A-Z a-z); case "$(uname -m)" in x86_64|amd64) arch=amd64;; aarch64|arm64) arch=arm64;; *) arch=$(uname -m);; esac; [ "$os/$arch" = "${expected}" ] || { echo "Platform mismatch: current host is $os/$arch, but this command is for ${expected}. Switch OS/architecture in the panel and copy again." >&2; exit 1; }'`
+}
+
 // buildAgentDeployCommand 生成启动命令和遮罩版本。
 export function buildAgentDeployCommand({
   agentId,
@@ -261,16 +286,96 @@ export function buildAgentDeployCommand({
         : (powerShell ? ".\\" : "./") + filename
     const execution = `${powerShell ? "& " : ""}${quote(executable)} ${args}`
     if (settings.method === "run") return execution
+    const platformCheck = buildAgentPlatformCheck(
+      settings.system,
+      settings.architecture
+    )
     if (powerShell) {
-      return `Invoke-WebRequest -Uri ${quote(settings.binaryUrl)} -OutFile ${quote(filename)} -ErrorAction Stop\n${execution}`
+      return `${platformCheck}\nInvoke-WebRequest -Uri ${quote(settings.binaryUrl)} -OutFile ${quote(filename)} -ErrorAction Stop\n${execution}`
     }
-    return `curl --fail --location --output ${quote(filename)} ${quote(settings.binaryUrl)} && \\\nchmod +x ${quote(filename)} && \\\n${execution}`
+    return `${platformCheck} && \\\ncurl --fail --location --output ${quote(filename)} ${quote(settings.binaryUrl)} && \\\nchmod +x ${quote(filename)} && \\\n${execution}`
   }
   // 3. 分别填入明文和遮罩。
   return {
     kind: "ready",
     command: commandWithSecret(joinToken ?? secret!),
     maskedCommand: commandWithSecret("••••••••"),
+  }
+}
+
+// buildAgentDockerJoin 生成 Docker 一键启动命令与 docker-compose.yml（含遮罩版本）。
+export function buildAgentDockerJoin({
+  settings,
+  joinToken,
+  name,
+  ephemeral,
+}: {
+  settings: AgentDeploySettings
+  joinToken: string
+  name?: string
+  ephemeral: boolean
+}): AgentDockerJoinResult {
+  const issues = getAgentDeployIssues(settings, "docker")
+  if (Object.keys(issues).length) return { kind: "invalid", issues }
+
+  const slug = (name ?? "")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+  const containerName = slug ? "frpp-agent-v02-" + slug : "frpp-agent-v02"
+  const volumeName = slug
+    ? "frpp-agent-data-" + slug.toLowerCase()
+    : "frpp-agent-data"
+  const baseEnv: Record<string, string> = {
+    AGENT_API_URL: new URL(settings.apiUrl).href.replace(/\/+$/, ""),
+    AGENT_RPC_URL: resolveAgentRPCURL(settings.rpcUrl),
+    AGENT_STATE_FILE: "/data/agent.json",
+    ...(name ? { AGENT_NAME: name } : {}),
+    ...(ephemeral ? { AGENT_EPHEMERAL: "true" } : {}),
+    ...(settings.tlsRPC ? {} : { AGENT_TLS_RPC: "false" }),
+    ...(settings.tlsSkipVerify
+      ? { AGENT_TLS_INSECURE_SKIP_VERIFY: "true" }
+      : {}),
+  }
+  const quote = (value: string) => quoteAgentShellArg(value, false)
+  const runWithToken = (token: string) =>
+    [
+      `docker run -d --name ${quote(containerName)} --restart unless-stopped --network host \\`,
+      `  -v ${quote(`${volumeName}:/data`)} \\`,
+      ...Object.entries({ FRPP_TOKEN: token, ...baseEnv }).map(
+        ([key, value]) => `  -e ${quote(`${key}=${value}`)} \\`
+      ),
+      `  ${quote(settings.dockerImage)} agent`,
+    ].join("\n")
+
+  const escapeCompose = (value: string) =>
+    JSON.stringify(value.replaceAll("$", () => "$$"))
+  const composeWithToken = (token: string) =>
+    [
+      "services:",
+      "  frpp-agent:",
+      `    image: ${escapeCompose(settings.dockerImage)}`,
+      `    container_name: ${escapeCompose(containerName)}`,
+      "    restart: unless-stopped",
+      "    network_mode: host",
+      '    command: ["agent"]',
+      "    environment:",
+      ...Object.entries({ FRPP_TOKEN: token, ...baseEnv }).map(
+        ([key, value]) => `      ${key}: ${escapeCompose(value)}`
+      ),
+      "    volumes:",
+      `      - ${volumeName}:/data`,
+      "",
+      "volumes:",
+      `  ${volumeName}:`,
+    ].join("\n")
+
+  return {
+    kind: "ready",
+    runCommand: runWithToken(joinToken),
+    maskedRunCommand: runWithToken("••••••••"),
+    composeYAML: composeWithToken(joinToken),
+    maskedComposeYAML: composeWithToken("••••••••"),
   }
 }
 

@@ -80,6 +80,7 @@ func InstallAgentWireGuard(appInstance app.Application) gin.HandlerFunc {
 			DownloadURL: req.DownloadURL,
 			HTTPProxy:   req.HTTPProxy,
 		})
+		bizupgrade.DefaultTracker().RecordInstallDispatched(req.AgentID, bizupgrade.ComponentWireGuard, req.DownloadURL)
 		callCtx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Minute)
 		defer cancel()
 		reply, err := rpc.CallAgentConnector(
@@ -89,20 +90,24 @@ func InstallAgentWireGuard(appInstance app.Application) gin.HandlerFunc {
 			wrapperspb.Bytes(payload),
 		)
 		if err != nil {
+			bizupgrade.DefaultTracker().RecordInstallResult(req.AgentID, bizupgrade.ComponentWireGuard, "", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "msg": err.Error()})
 			return
 		}
 
 		var wrapper wrapperspb.BytesValue
 		if err := proto.Unmarshal(reply.GetData(), &wrapper); err != nil {
+			bizupgrade.DefaultTracker().RecordInstallResult(req.AgentID, bizupgrade.ComponentWireGuard, "", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "msg": "invalid install wireguard envelope"})
 			return
 		}
 		var resp defs.AgentDataActionResponse
 		if err := json.Unmarshal(wrapper.GetValue(), &resp); err != nil {
+			bizupgrade.DefaultTracker().RecordInstallResult(req.AgentID, bizupgrade.ComponentWireGuard, "", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "msg": "invalid install wireguard response"})
 			return
 		}
+		bizupgrade.DefaultTracker().RecordInstallResult(req.AgentID, bizupgrade.ComponentWireGuard, resp.ExecutablePath, nil)
 		var updatedEnv *bizupgrade.RuntimeEnv
 		if len(resp.RuntimeEnv) > 0 {
 			var parsedEnv bizupgrade.RuntimeEnv

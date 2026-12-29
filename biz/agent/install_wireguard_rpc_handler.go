@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	bizupgrade "github.com/VaalaCat/frp-panel/biz/common/upgrade"
 	"github.com/VaalaCat/frp-panel/defs"
@@ -27,8 +28,23 @@ func handleAgentDataAction(ctx *app.Context, message *pb.MasterMessage) *pb.Agen
 	}
 	switch req.Action {
 	case defs.AgentActionInstallWireGuard:
-		exePath, alreadyInstalled, err := runInstallWireGuard(ctx, req.DownloadURL, req.HTTPProxy)
+		var reporter func(bizupgrade.InstallProgress)
+		var installCtx = ctx
+		if ctx != nil && ctx.GetApp() != nil {
+			reporter = makeInstallProgressReporter(ctx.GetApp().GetConfig(), bizupgrade.ComponentWireGuard)
+			installCtx = app.NewContext(bizupgrade.WithInstallReporter(ctx, reporter), ctx.GetApp())
+		}
+		exePath, alreadyInstalled, err := runInstallWireGuard(installCtx, req.DownloadURL, req.HTTPProxy)
 		if err != nil {
+			if reporter != nil {
+				reporter(bizupgrade.InstallProgress{
+					Component:    bizupgrade.ComponentWireGuard,
+					Phase:        bizupgrade.InstallPhaseFailed,
+					DownloadURL:  req.DownloadURL,
+					Error:        err.Error(),
+					FinishedAtMs: time.Now().UnixMilli(),
+				})
+			}
 			logger.Logger(ctx).WithError(err).Warn("install wireguard failed")
 			return app.AgentErrorResponse(message, codes.Internal, err.Error())
 		}

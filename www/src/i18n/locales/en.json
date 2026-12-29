@@ -1458,19 +1458,36 @@
       "udp": "UDP services use a direct local target and do not support these plugins."
     }
   },
+  "componentInstall": {
+    "installingButton": "Installing...",
+    "phases": {
+      "dispatched": "Dispatched",
+      "starting": "Preparing download",
+      "downloading": "Downloading",
+      "extracting": "Extracting",
+      "installing": "Installing",
+      "verifying": "Verifying",
+      "succeeded": "Installed",
+      "failed": "Failed"
+    },
+    "hints": {
+      "extracting": "Extracting the workerd executable...",
+      "installing": "Silently installing the WireGuard MSI package...",
+      "verifying": "Verifying installation and refreshing node status..."
+    }
+  },
   "agentAccess": {
     "installService": "Install as a service",
     "releaseVersion": "Release version",
     "githubProxy": "GitHub download mirror",
     "githubProxyDirect": "None (Direct GitHub)",
     "githubProxyCustom": "Custom",
-    "revealYAML": "Show full YAML",
     "releaseHint": "Use latest or a release tag. For development builds, enter a download URL that matches the current version.",
     "installHint": "Linux / macOS requires sudo; run Windows commands in administrator PowerShell. The installation directory stores private configuration and starts the service.",
     "preferences": "Connection and download preferences",
     "downloadEnv": "Download .env",
     "join": "Join node",
-    "joinHint": "Generate a command or Kubernetes YAML to connect a node.",
+    "joinHint": "Generate a join command or Docker configuration to connect a node.",
     "outputPlatform": "Deployment platform",
     "expires": "Token lifetime",
     "oneHour": "1 hour",
@@ -1481,9 +1498,11 @@
     "nodeName": "Node name (optional)",
     "nodeNameHint": "Use the same name to reuse a node and its configuration when it rejoins.",
     "ephemeralHint": "Temporary node (automatically cleaned up after 1 hour offline if no resources are attached)",
-    "sidecarYAML": "Kubernetes sidecar YAML",
-    "generateYAML": "Generate YAML",
-    "regenerateYAML": "Regenerate YAML",
+    "dockerRunCommand": "Docker one-line command",
+    "dockerComposeYAML": "docker-compose.yml",
+    "downloadCompose": "Download docker-compose.yml",
+    "generateDocker": "Generate Docker config",
+    "regenerateDocker": "Regenerate Docker config",
     "tokenPermission": "This token only permits creating nodes. Share it only with machines that should join.",
     "joinCommand": "Join command",
     "joinSaved": "The first join saves the node identity locally; subsequent starts reuse that identity.",

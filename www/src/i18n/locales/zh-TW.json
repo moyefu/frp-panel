@@ -1453,19 +1453,36 @@
       "udp": "UDP 服務使用直接內網目標，不支援這些外掛。"
     }
   },
+  "componentInstall": {
+    "installingButton": "安裝中...",
+    "phases": {
+      "dispatched": "已下發",
+      "starting": "準備下載",
+      "downloading": "下載中",
+      "extracting": "解壓中",
+      "installing": "安裝中",
+      "verifying": "校驗中",
+      "succeeded": "安裝完成",
+      "failed": "安裝失敗"
+    },
+    "hints": {
+      "extracting": "正在解壓 workerd 執行檔...",
+      "installing": "正在靜默安裝 WireGuard MSI 安裝包...",
+      "verifying": "正在校驗安裝結果並重新整理節點狀態..."
+    }
+  },
   "agentAccess": {
     "installService": "安裝為服務",
     "releaseVersion": "發布版本",
     "githubProxy": "GitHub 下載加速",
     "githubProxyDirect": "無（直連 GitHub）",
     "githubProxyCustom": "自訂",
-    "revealYAML": "查看完整 YAML",
     "releaseHint": "使用 latest 或版本標籤。開發版請填寫符合目前版本的下載位址。",
     "installHint": "Linux / macOS 需要 sudo；Windows 請在管理員 PowerShell 中執行。安裝目錄保存私密設定並啟動服務。",
     "preferences": "連線與下載偏好",
     "downloadEnv": "下載 .env",
     "join": "加入節點",
-    "joinHint": "產生加入命令或 Kubernetes YAML，讓節點自動連線。",
+    "joinHint": "產生加入命令或 Docker 設定，讓節點自動連線。",
     "outputPlatform": "部署平台",
     "expires": "權杖有效期",
     "oneHour": "1 小時",
@@ -1476,9 +1493,11 @@
     "nodeName": "節點名稱（選填）",
     "nodeNameHint": "再次加入時，使用相同名稱可沿用原節點及其設定。",
     "ephemeralHint": "暫時節點（離線超過 1 小時且未綁定資源時自動清理）",
-    "sidecarYAML": "Kubernetes sidecar YAML",
-    "generateYAML": "產生 YAML",
-    "regenerateYAML": "重新產生 YAML",
+    "dockerRunCommand": "Docker 一鍵啟動命令",
+    "dockerComposeYAML": "docker-compose.yml",
+    "downloadCompose": "下載 docker-compose.yml",
+    "generateDocker": "產生 Docker 設定",
+    "regenerateDocker": "重新產生 Docker 設定",
     "tokenPermission": "權杖僅允許建立節點。請只分享給需要接入的機器。",
     "joinCommand": "加入命令",
     "joinSaved": "首次加入會在節點本機保存身分；之後重新啟動使用已保存身分。",

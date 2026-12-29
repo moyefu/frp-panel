@@ -3,6 +3,7 @@ import type { FormEvent } from "react"
 import { useStore } from "@nanostores/react"
 import { useTranslation } from "react-i18next"
 import { useQuery } from "@tanstack/react-query"
+import { isActiveInstallProgress } from "@/lib/api/agent"
 import {
   GITHUB_PROXY_CUSTOM,
   GITHUB_PROXY_PRESETS,
@@ -21,9 +22,11 @@ import {
   detectWorkerdOS,
   resolveWorkerdInstallUrl,
 } from "@/lib/workerd-install"
+import { ComponentInstallProgressCard } from "@/components/base/component-install-progress"
 import { RequestError } from "@/components/base/request-error"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Spinner } from "@/components/ui/spinner"
 import {
   Dialog,
   DialogContent,
@@ -103,12 +106,15 @@ function WorkerdInstallForm({
     ? resolveConnectionPreferences(platform.data).githubProxyUrl
     : preferences.githubProxyUrl
 
-  const upgradeStatus = useQuery(agentUpgradeStatusOptions([agentId], true))
+  const upgradeStatus = useQuery(
+    agentUpgradeStatusOptions([agentId], true, pending)
+  )
   const statusProbe = useQuery({
     ...agentStatusOptions(agentId, agentSessionId ?? ""),
     enabled: !!agentOnline && !!agentSessionId,
   })
   const runtimeEnv = upgradeStatus.data?.runtimeEnvs?.[agentId]
+  const installProgress = upgradeStatus.data?.installs?.[agentId]?.workerd
   const os = detectWorkerdOS(
     runtimeEnv?.os,
     statusProbe.data?.version?.platform
@@ -125,6 +131,7 @@ function WorkerdInstallForm({
     () => matchGithubProxyPreset(proxyDefault) === GITHUB_PROXY_CUSTOM
   )
   const [downloadUrl, setDownloadUrl] = useState("")
+  const [submitted, setSubmitted] = useState(false)
   const [invalid, setInvalid] = useState<Record<string, string>>({})
 
   const presetItems = [
@@ -167,7 +174,11 @@ function WorkerdInstallForm({
     }
     setInvalid(issues)
     if (Object.keys(issues).length) return
+    setSubmitted(true)
     onSubmit(resolvedUrl)
+    setTimeout(() => {
+      void upgradeStatus.refetch()
+    }, 300)
   }
 
   return (
@@ -299,11 +310,20 @@ function WorkerdInstallForm({
             {t("worker.installUnsupportedPlatform")}
           </p>
         )}
+        <ComponentInstallProgressCard
+          pending={pending}
+          progress={
+            pending || submitted || isActiveInstallProgress(installProgress)
+              ? installProgress
+              : undefined
+          }
+        />
         {!!error && <RequestError error={error} />}
       </form>
       <DialogFooter>
         <Button type="submit" form={id} disabled={pending}>
-          {t("worker.install")}
+          {pending && <Spinner data-icon="inline-start" />}
+          {t(pending ? "componentInstall.installingButton" : "worker.install")}
         </Button>
       </DialogFooter>
     </DialogContent>

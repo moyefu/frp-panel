@@ -71,12 +71,32 @@ func InstallWorkerd(ctx *app.Context, req *pb.InstallAgentWorkerdRequest) (*pb.C
 		return nil, fmt.Errorf("get workerd installation directory: %w", err)
 	}
 
-	binPath, err := workersMgr.InstallWorkerd(ctx, req.GetDownloadUrl(), installDir)
+	reporter := makeInstallProgressReporter(ctx.GetApp().GetConfig(), bizupgrade.ComponentWorkerd)
+	installCtx := app.NewContext(bizupgrade.WithInstallReporter(ctx, reporter), ctx.GetApp())
+
+	binPath, err := workersMgr.InstallWorkerd(installCtx, req.GetDownloadUrl(), installDir)
 	if err != nil {
+		if reporter != nil {
+			reporter(bizupgrade.InstallProgress{
+				Component:    bizupgrade.ComponentWorkerd,
+				Phase:        bizupgrade.InstallPhaseFailed,
+				DownloadURL:  req.GetDownloadUrl(),
+				Error:        err.Error(),
+				FinishedAtMs: time.Now().UnixMilli(),
+			})
+		}
 		logger.Logger(ctx).Errorf("failed to install workerd: %v", err)
 		return nil, fmt.Errorf("failed to install workerd: %v", err)
 	}
 
+	if reporter != nil {
+		reporter(bizupgrade.InstallProgress{
+			Component:      bizupgrade.ComponentWorkerd,
+			Phase:          bizupgrade.InstallPhaseVerifying,
+			Percent:        95,
+			ExecutablePath: binPath,
+		})
+	}
 	if execMgr := ctx.GetApp().GetWorkerExecManager(); execMgr != nil {
 		execMgr.UpdateBinaryPath(binPath)
 	}
@@ -85,6 +105,15 @@ func InstallWorkerd(ctx *app.Context, req *pb.InstallAgentWorkerdRequest) (*pb.C
 		controller.RequestReport()
 	}
 	reportRuntimeEnvAsync(ctx.GetApp().GetConfig())
+	if reporter != nil {
+		reporter(bizupgrade.InstallProgress{
+			Component:      bizupgrade.ComponentWorkerd,
+			Phase:          bizupgrade.InstallPhaseSucceeded,
+			Percent:        100,
+			ExecutablePath: binPath,
+			FinishedAtMs:   time.Now().UnixMilli(),
+		})
+	}
 
 	return &pb.CommonResponse{
 		Status: &pb.Status{

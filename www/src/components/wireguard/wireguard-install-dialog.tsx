@@ -1,10 +1,20 @@
 import { useId, useState } from "react"
 import type { FormEvent } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { installAgentWireGuard } from "@/lib/api/agent"
+import {
+  installAgentWireGuard,
+  isActiveInstallProgress,
+} from "@/lib/api/agent"
+import { agentUpgradeStatusOptions } from "@/lib/query/agent"
 import { notifySuccess } from "@/lib/notify"
 import { defaultWindowsWireGuardMsiUrl } from "@/lib/wireguard-windows"
+import { ComponentInstallProgressCard } from "@/components/base/component-install-progress"
 import { RequestError } from "@/components/base/request-error"
 import { Button } from "@/components/ui/button"
 import {
@@ -46,10 +56,16 @@ function isValidHttpUrl(value: string): boolean {
 }
 
 export function WireGuardInstallDialog(props: WireGuardInstallDialogProps) {
+  const installing =
+    useIsMutating({
+      mutationKey: ["agents", "installWireGuard", props.agentId],
+    }) > 0
   return (
     <Dialog
       open={props.open}
-      onOpenChange={(open) => props.onOpenChange(open)}
+      onOpenChange={(open) => {
+        if (!installing) props.onOpenChange(open)
+      }}
     >
       {props.open && props.agentId && (
         <WireGuardInstallForm {...props} agentId={props.agentId} />
@@ -72,10 +88,12 @@ function WireGuardInstallForm({
   const id = useId()
   const [downloadUrl, setDownloadUrl] = useState("")
   const [httpProxy, setHttpProxy] = useState("")
+  const [submitted, setSubmitted] = useState(false)
   const [errors, setErrors] = useState<{ url?: string; proxy?: string }>({})
   const defaultUrl = defaultWindowsWireGuardMsiUrl(arch)
 
   const mutation = useMutation({
+    mutationKey: ["agents", "installWireGuard", agentId],
     mutationFn: () =>
       installAgentWireGuard({
         agent_id: agentId,
@@ -84,7 +102,7 @@ function WireGuardInstallForm({
       }),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({
-        queryKey: ["agents", "upgrade-status"],
+        queryKey: ["agents", "upgradeStatus"],
       })
       void queryClient.invalidateQueries({ queryKey: ["wg"] })
       const name = agentName || agentId
@@ -101,6 +119,11 @@ function WireGuardInstallForm({
     },
   })
 
+  const upgradeStatus = useQuery(
+    agentUpgradeStatusOptions([agentId], true, mutation.isPending)
+  )
+  const installProgress = upgradeStatus.data?.installs?.[agentId]?.wireguard
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     event.stopPropagation()
@@ -116,7 +139,11 @@ function WireGuardInstallForm({
     }
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
+    setSubmitted(true)
     mutation.mutate()
+    setTimeout(() => {
+      void upgradeStatus.refetch()
+    }, 300)
   }
 
   return (
@@ -191,6 +218,16 @@ function WireGuardInstallForm({
             <FieldError className="text-ui">{errors.proxy}</FieldError>
           )}
         </Field>
+        <ComponentInstallProgressCard
+          pending={mutation.isPending}
+          progress={
+            mutation.isPending ||
+            submitted ||
+            isActiveInstallProgress(installProgress)
+              ? installProgress
+              : undefined
+          }
+        />
         {!!mutation.error && <RequestError error={mutation.error} />}
       </form>
       <DialogFooter>

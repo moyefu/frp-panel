@@ -25,6 +25,12 @@ type upgradeReportBody struct {
 	Progress bizupgrade.Progress `json:"progress"`
 }
 
+type installReportBody struct {
+	AgentID  string                     `json:"agent_id"`
+	Secret   string                     `json:"secret"`
+	Progress bizupgrade.InstallProgress `json:"progress"`
+}
+
 type runtimeEnvReportBody struct {
 	AgentID    string                `json:"agent_id"`
 	Secret     string                `json:"secret"`
@@ -56,6 +62,31 @@ func ReportAgentUpgradeProgress(appInstance app.Application) gin.HandlerFunc {
 			return
 		}
 		bizupgrade.DefaultTracker().RecordReport(body.AgentID, body.Progress)
+		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "ok"})
+	}
+}
+
+// ReportAgentInstallProgress 接收节点上报的组件（workerd/WireGuard）安装阶段与下载进度（使用节点 ID + Secret 鉴权）。
+func ReportAgentInstallProgress(appInstance app.Application) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		limited := io.LimitReader(c.Request.Body, maxUpgradeReportBodyBytes+1)
+		raw, err := io.ReadAll(limited)
+		if err != nil || len(raw) > maxUpgradeReportBodyBytes {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid install report body"})
+			return
+		}
+		var body installReportBody
+		if err := json.Unmarshal(raw, &body); err != nil || body.AgentID == "" || body.Secret == "" || !bizupgrade.IsValidInstallComponent(body.Progress.Component) {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid install report payload"})
+			return
+		}
+		ctx := app.NewContext(c.Request.Context(), appInstance)
+		record, err := dao.NewQuery(ctx).GetAgentForAuthentication(body.AgentID)
+		if err != nil || subtle.ConstantTimeCompare([]byte(record.Secret), []byte(body.Secret)) != 1 {
+			c.JSON(http.StatusUnauthorized, gin.H{"code": 401, "msg": "invalid agent credential"})
+			return
+		}
+		bizupgrade.DefaultTracker().RecordInstallReport(body.AgentID, body.Progress)
 		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "ok"})
 	}
 }
@@ -122,6 +153,7 @@ func GetAgentUpgradeStatus(appInstance app.Application) gin.HandlerFunc {
 		}
 		items := bizupgrade.DefaultTracker().GetManyWithVersions(owned, currentVersions)
 		runtimeEnvs := bizupgrade.DefaultTracker().GetManyRuntimeEnvs(owned)
-		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "success", "body": gin.H{"items": items, "runtime_envs": runtimeEnvs}})
+		installs := bizupgrade.DefaultTracker().GetManyInstalls(owned)
+		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "success", "body": gin.H{"items": items, "runtime_envs": runtimeEnvs, "installs": installs}})
 	}
 }

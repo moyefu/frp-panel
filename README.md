@@ -17,6 +17,24 @@ English | [中文](./README_zh.md)
 
 The sections below list only what was added or changed on top of [`VaalaCat/frp-panel`](https://github.com/VaalaCat/frp-panel), ordered from newest to oldest.
 
+### `v0.2.7`
+
+- **Master `/mcp` Server & unified token management**
+  - Added Master-only Streamable HTTP `/mcp` server exposing platform operations plus node log retrieval and interactive terminal control for AI-assisted debugging.
+  - Refactored Settings → API Tokens into unified **Tokens** covering **API Tokens**, **Join Tokens**, and **MCP Tokens**, with `openapi.yaml`-aligned scoped permissions (including an "All" shortcut), notes, expiration, edit, revoke/restore, and delete.
+- **Router-friendly `agent-lite` build & Linux MIPS support**
+  - Slimmed agent dependencies (`net/http` replacing `imroc/req`, decoupled `casbin`/`gin`/`k8s.io`), added Linux `mips`/`mipsle`/`mips64`/`mips64le` support, and introduced UPX-compressed `agent-lite` builds without `gvisor`/`frps`/`workerd` (`linux/mips`: **5.91 MB**, `arm64`: **6.10 MB**, `amd64`: **7.54 MB**).
+  - Updated `agent-install.sh` (`--binary-type agent-lite`, auto-defaulting MIPS to `agent-lite`), upgrade flavor matching, and WebUI join/upgrade dialogs; hardened `build.sh` package paths and UPX fallback.
+- **Direct-process upgrades & OpenWrt/iStoreOS compatibility**
+  - Added per-node upgrade prompt muting, direct-process self-restart remote upgrades (for background agents without a system service), and NFS target path guards.
+  - Improved iStoreOS/OpenWrt `procd` boot/pidfile detection, detached upgrade worker handling, `nftables` WireGuard firewall fallback, and rootless-`sudo` installation.
+- **WireGuard advertised routes & routing cache fixes**
+  - Added cross-platform OS routing table synchronization (`netlink` on Linux, `netsh` on Windows) for peers' advertised subnets in both `embedded` and `kernel` backends, automatically skipping host-connected LAN subnets and peer endpoint IPs to prevent routing loops; added intra-interface relay `FORWARD` rules (`-i iface -o iface`).
+  - Fixed `RouteStateCache` `hashPlanInputs` omitting `AdvertisedRoutes` and Phase-2 peer fields so advertised-route updates immediately break cooldown and propagate to peers.
+- **Migration stability & debug console UX**
+  - Auto-repaired migrated FRP client proxy rows containing both `raw_config` and `typed_config` (`proxy source cannot have a second typed config`) and reclaimed empty service connectors when deleting Workers.
+  - Fixed debug terminal bottom-line clipping caused by `@xterm/addon-fit` border-box padding and added one line of bottom breathing room in both terminal and log panes.
+
 ### `v0.2.6`
 
 - **Master self-upgrade & binary flavor management**

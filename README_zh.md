@@ -17,6 +17,24 @@
 
 以下仅列出在 [`VaalaCat/frp-panel`](https://github.com/VaalaCat/frp-panel) 基础上新增或修改的内容，按版本倒序排列。
 
+### `v0.2.7`
+
+- **Master `/mcp` 服务与统一令牌管理**
+  - 新增仅 Master 可用的 Streamable HTTP `/mcp` 接口，支持全平台管理及节点日志获取、交互式终端控制，便于 AI 远程排查节点问题。
+  - 将「设置 → API 令牌」升级为统一的「令牌」管理，分为 **API 令牌**、**加入令牌**、**MCP 令牌**，权限体系与 `openapi.yaml` 对齐（提供「全部」快捷选项），支持编辑权限/备注/到期时间、撤销、恢复与删除。
+- **路由器精简版 `agent-lite` 与 Linux MIPS 支持**
+  - 瘦身 Agent 依赖（用标准库 `net/http` 替换 `imroc/req`，解耦 `casbin`/`gin`/`k8s.io`），新增 Linux `mips`/`mipsle`/`mips64`/`mips64le` 构建与 UPX 压缩的 `agent-lite` 版本（裁剪 `gvisor`/`frps`/`workerd`，`linux/mips` 仅 **5.91 MB**、`arm64` **6.10 MB**、`amd64` **7.54 MB**）。
+  - 更新安装脚本（`--binary-type agent-lite`，MIPS 默认选用 `agent-lite`）、升级类型自动匹配与前端加入/升级界面，并加固 `build.sh` 编译路径与 UPX 压缩降级策略。
+- **直接进程远程升级与 OpenWrt / iStoreOS 兼容增强**
+  - 支持按节点屏蔽本次升级提示、无系统服务/配置文件的直接后台进程自重启升级，以及 NFS 挂载目录替换防冲突保护。
+  - 增强 iStoreOS/OpenWrt 的 `procd` 启动与 pidfile 检测、独立升级守护进程、`nftables` WireGuard 防火墙回退以及非 root `sudo` 安装。
+- **WireGuard 公布路由系统路由同步与缓存修复**
+  - 为 Linux（`netlink`）与 Windows（`netsh`）托管节点的 `embedded` / `kernel` 后端补齐公布子网系统路由表自动同步与清理，自动跳过本机直连网段和 Peer 接入地址以防环路；中转节点防火墙同步补齐同接口转发放行（`-i iface -o iface`）。
+  - 修复 `RouteStateCache` 中 `hashPlanInputs` 遗漏 `AdvertisedRoutes` 等字段导致单独修改公布路由时命中冷却缓存不立即下发的问题。
+- **数据迁移修复与调试控制台体验优化**
+  - 自动修复迁移数据中 `raw_config` 与 `typed_config` 同时存在导致的 `proxy source cannot have a second typed config` 报错，并在删除 Worker 时自动回收空服务连接器。
+  - 修复调试终端因 `@xterm/addon-fit` 内边距计算导致的底部裁切问题，并为终端与日志视图底部增加一行留白。
+
 ### `v0.2.6`
 
 - **Master 自升级与程序包类型管理**

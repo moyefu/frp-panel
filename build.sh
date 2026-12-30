@@ -90,8 +90,18 @@ compress_upx() {
         echo "Warning: upx not found; leaving ${file} uncompressed"
         return 0
     fi
-    echo "Compressing ${file} with UPX (--best --lzma)"
-    upx --best --lzma "$file"
+    echo "Compressing ${file} with UPX (before: $(ls -lh "$file" | awk '{print $5}'))"
+    if upx --best --lzma "$file"; then
+        echo "Compressed ${file} with UPX LZMA (after: $(ls -lh "$file" | awk '{print $5}'))"
+    else
+        echo "Warning: upx --best --lzma failed for ${file}; retrying with upx --best"
+        if upx --best "$file"; then
+            echo "Compressed ${file} with UPX (after: $(ls -lh "$file" | awk '{print $5}'))"
+        else
+            echo "Warning: UPX compression failed for ${file}; keeping uncompressed binary"
+            return 0
+        fi
+    fi
 }
 
 # Build function
@@ -105,14 +115,14 @@ build_binary() {
 
     # Determine output name, source path, and build tags
     if [[ "$bintype" == "full" ]]; then
-        source_path="cmd/frpp/*.go"
+        source_path="./cmd/frpp"
         output_name="frp-panel"
     elif [[ "$bintype" == "agent" || "$bintype" == "client" ]]; then
-        source_path="cmd/frppc/*.go"
+        source_path="./cmd/frppc"
         output_name="frp-panel-agent"
         build_tags="frpp_agent"
     elif [[ "$bintype" == "agent-lite" ]]; then
-        source_path="cmd/frppc/*.go"
+        source_path="./cmd/frppc"
         output_name="frp-panel-agent-lite"
         build_tags="frpp_agent agent_lite"
     else
@@ -140,7 +150,7 @@ build_binary() {
             for arm_version in 7 6; do
                 local arm_output="${output_name}-${platform}-armv${arm_version}l${exe_ext}"
                 CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" GOARM="$arm_version" \
-                go build -trimpath "${tag_args[@]}" -o "dist/${arm_output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+                go build -trimpath "${tag_args[@]}" -o "dist/${arm_output}" -ldflags "$BUILD_LD_FLAGS" "$source_path"
                 if [[ "$bintype" == "agent-lite" ]]; then
                     compress_upx "dist/${arm_output}" "$arch"
                 fi
@@ -159,10 +169,10 @@ build_binary() {
     local output="${output_name}-${platform}-${arch}${exe_ext}"
     if [[ -n "$gomips" ]]; then
         CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" GOMIPS="$gomips" \
-        go build -trimpath "${tag_args[@]}" -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+        go build -trimpath "${tag_args[@]}" -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" "$source_path"
     else
         CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" \
-        go build -trimpath "${tag_args[@]}" -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+        go build -trimpath "${tag_args[@]}" -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" "$source_path"
     fi
     if [[ "$bintype" == "agent-lite" && "$platform" == "linux" ]]; then
         compress_upx "dist/${output}" "$arch"

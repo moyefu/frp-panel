@@ -39,6 +39,11 @@ export class AgentTerminalSession {
   }
   attach(container: HTMLElement) {
     const terminal = this.terminal
+    const viewport = container.parentElement?.classList.contains(
+      "debug-terminal-viewport"
+    )
+      ? container.parentElement
+      : null
     if (terminal.element) container.append(terminal.element)
     else terminal.open(container)
     const canvas = document.createElement("canvas")
@@ -69,6 +74,11 @@ export class AgentTerminalSession {
       terminal.options.theme = resolved
       container.style.backgroundColor = resolved.background ?? ""
       container.style.color = resolved.foreground ?? ""
+      if (viewport) {
+        viewport.style.backgroundColor = resolved.background ?? ""
+        viewport.style.color = resolved.foreground ?? ""
+        viewport.style.paddingBottom = `${Math.ceil(prefs.fontSize * prefs.lineHeight)}px`
+      }
     }
     let frame = 0
     const fit = () => {
@@ -116,6 +126,11 @@ export class AgentTerminalSession {
       cancelAnimationFrame(frame)
       container.style.backgroundColor = ""
       container.style.color = ""
+      if (viewport) {
+        viewport.style.backgroundColor = ""
+        viewport.style.color = ""
+        viewport.style.paddingBottom = ""
+      }
     }
   }
   getSnapshot = () => this.snapshot

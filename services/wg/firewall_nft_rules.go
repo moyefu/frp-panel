@@ -41,11 +41,13 @@ func buildNFTRelayRulesScript(iface, cidr string, isIPv6 bool) string {
 add chain inet %s forward { type filter hook forward priority filter; policy accept; }
 add rule inet %s forward iifname "%s" %s daddr %s accept comment "%s"
 add rule inet %s forward %s saddr %s oifname "%s" accept comment "%s"
+add rule inet %s forward iifname "%s" oifname "%s" accept comment "%s"
 `,
 		nftFilterTable,
 		nftFilterTable,
 		nftFilterTable, iface, family, cidr, comment,
 		nftFilterTable, family, cidr, iface, comment,
+		nftFilterTable, iface, iface, comment,
 	)
 }
 

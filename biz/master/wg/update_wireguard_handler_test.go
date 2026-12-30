@@ -487,3 +487,84 @@ func TestRotateWireGuardKey_PreservesAdvertisedEndpoints(t *testing.T) {
 		t.Fatalf("expected endpoint count unchanged by key rotation, before=%d after=%d", before, after)
 	}
 }
+
+func TestPlanAllowedIPsWithState_AdvertisedRoutesChangeBreaksCooldown(t *testing.T) {
+	priv1, err := wgtypes.GeneratePrivateKey()
+	require.NoError(t, err)
+	priv2, err := wgtypes.GeneratePrivateKey()
+	require.NoError(t, err)
+
+	ep1 := &models.Endpoint{EndpointEntity: &models.EndpointEntity{Host: "198.51.100.1", Port: 51820, Type: defs.TransportUDP}}
+	p1 := &models.WireGuard{
+		Model: gorm.Model{ID: 1},
+		WireGuardEntity: &models.WireGuardEntity{
+			Name:         "server",
+			AgentID:      lo.ToPtr("agent-1"),
+			MemberKind:   defs.WGMemberManaged,
+			PrivateKey:   priv1.String(),
+			LocalAddress: "10.10.0.1/24",
+			NetworkID:    1,
+		},
+		AdvertisedEndpoints: []*models.Endpoint{ep1},
+	}
+	p2 := &models.WireGuard{
+		Model: gorm.Model{ID: 2},
+		WireGuardEntity: &models.WireGuardEntity{
+			Name:         "router",
+			AgentID:      lo.ToPtr("agent-2"),
+			MemberKind:   defs.WGMemberManaged,
+			PrivateKey:   priv2.String(),
+			LocalAddress: "10.10.0.2/24",
+			NetworkID:    1,
+		},
+	}
+	links := []*models.WireGuardLink{
+		{
+			Model: gorm.Model{ID: 1},
+			WireGuardLinkEntity: &models.WireGuardLinkEntity{
+				NetworkID:       1,
+				FromWireGuardID: 1,
+				ToWireGuardID:   2,
+				Active:          true,
+				UpBandwidthMbps: 100,
+				LatencyMs:       10,
+			},
+		},
+		{
+			Model: gorm.Model{ID: 2},
+			WireGuardLinkEntity: &models.WireGuardLinkEntity{
+				NetworkID:       1,
+				FromWireGuardID: 2,
+				ToWireGuardID:   1,
+				Active:          true,
+				UpBandwidthMbps: 100,
+				LatencyMs:       10,
+			},
+			ToEndpoint: ep1,
+		},
+	}
+
+	cache := wgsvc.NewRouteStateCache()
+	pol := wgsvc.DefaultRoutingPolicy(nil, nil, nil)
+	t0 := time.Unix(1000, 0)
+
+	st1, _, err := wgsvc.PlanAllowedIPsWithState(cache, 1, []*models.WireGuard{p1, p2}, links, pol, t0)
+	require.NoError(t, err)
+	require.Len(t, st1.PeerConfigs[1], 1)
+	require.Equal(t, []string{"10.10.0.2/32"}, st1.PeerConfigs[1][0].GetAllowedIps())
+
+	p2.AdvertisedRoutes = models.GormArray[string]{"192.168.1.0/24", "192.168.3.0/24"}
+	st2, changed2, err := wgsvc.PlanAllowedIPsWithState(cache, 1, []*models.WireGuard{p1, p2}, links, pol, t0.Add(30*time.Second))
+	require.NoError(t, err)
+	require.True(t, changed2)
+	require.NotSame(t, st1, st2)
+	require.Len(t, st2.PeerConfigs[1], 1)
+	require.Equal(t, []string{"10.10.0.2/32", "192.168.1.0/24", "192.168.3.0/24"}, st2.PeerConfigs[1][0].GetAllowedIps())
+
+	p2.AdvertisedRoutes = nil
+	st3, changed3, err := wgsvc.PlanAllowedIPsWithState(cache, 1, []*models.WireGuard{p1, p2}, links, pol, t0.Add(60*time.Second))
+	require.NoError(t, err)
+	require.True(t, changed3)
+	require.Len(t, st3.PeerConfigs[1], 1)
+	require.Equal(t, []string{"10.10.0.2/32"}, st3.PeerConfigs[1][0].GetAllowedIps())
+}

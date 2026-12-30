@@ -13,6 +13,7 @@ func TestNFTFirewallBuildersAndHandleParser(t *testing.T) {
 		"add chain inet frpp_wg forward",
 		`iifname "wg0" ip daddr 10.10.0.0/24 accept comment "frpp:wg0:relay"`,
 		`ip saddr 10.10.0.0/24 oifname "wg0" accept comment "frpp:wg0:relay"`,
+		`iifname "wg0" oifname "wg0" accept comment "frpp:wg0:relay"`,
 	} {
 		if !strings.Contains(v4, want) {
 			t.Fatalf("missing %q in v4 script:\n%s", want, v4)

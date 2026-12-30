@@ -188,6 +188,7 @@ export function AgentTerminal({
   name: string
 }) {
   const { t } = useTranslation()
+  const viewport = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot)
   useLayoutEffect(() => session.attach(host.current!), [session])
@@ -198,7 +199,7 @@ export function AgentTerminal({
         connection={snapshot.connection}
         actions={
           <>
-            <TerminalThemeMenu session={session} terminalHost={host} />
+            <TerminalThemeMenu session={session} terminalHost={viewport} />
             <DebugPanelAction
               label={t("debug.clear")}
               onClick={() => session.terminal.clear()}
@@ -243,9 +244,11 @@ export function AgentTerminal({
         }
       >
         <div
-          ref={host}
-          className="debug-terminal-viewport min-h-0 flex-1 overflow-hidden p-2 text-terminal"
-        />
+          ref={viewport}
+          className="debug-terminal-viewport flex min-h-0 flex-1 flex-col overflow-hidden px-2 pt-2 text-terminal"
+        >
+          <div ref={host} className="min-h-0 flex-1 overflow-hidden" />
+        </div>
       </DebugPanel>
       <TerminalKeys session={session} />
     </div>

@@ -42,10 +42,11 @@ type kernelWireGuard struct {
 	peerDirectory   map[uint32]*pb.WireGuardPeerConfig
 	preconnectPeers map[uint32]struct{}
 
-	wgClient *wgctrl.Client
-	ops      kernelPlatformOps
-	relayCap RelayCapability
-	running  bool
+	wgClient    *wgctrl.Client
+	ops         kernelPlatformOps
+	routeSyncer *peerRouteSyncer
+	relayCap    RelayCapability
+	running     bool
 
 	svcLogger *logrus.Entry
 	parentCtx *app.Context
@@ -68,6 +69,7 @@ func NewKernelWireGuard(parent *app.Context, ifce defs.WireGuardConfig, logger *
 		peerDirectory:   map[uint32]*pb.WireGuardPeerConfig{},
 		preconnectPeers: map[uint32]struct{}{},
 		ops:             ops,
+		routeSyncer:     newPeerRouteSyncer(),
 		svcLogger:       logger.WithField("backend", defs.WGBackendKernel),
 		parentCtx:       parent,
 		ctx:             ctx,
@@ -130,6 +132,7 @@ func (k *kernelWireGuard) Start() error {
 		log.WithError(err).Warn("post-up system configuration failed")
 	}
 	k.relayCap = relayCap
+	k.syncPeerRoutesLocked(log)
 
 	k.running = true
 	go k.pingProber.run(k.ctx.Done(), ReportInterval)
@@ -171,6 +174,7 @@ func (k *kernelWireGuard) configureDeviceWithRetry(cfg wgtypes.Config, log *logr
 }
 
 func (k *kernelWireGuard) teardownLocked(log *logrus.Entry) {
+	k.cleanupPeerRoutesLocked(log)
 	if k.wgClient != nil {
 		_ = k.wgClient.Close()
 		k.wgClient = nil
@@ -239,6 +243,7 @@ func (k *kernelWireGuard) AddPeer(peer *defs.WireGuardPeerConfig) error {
 
 	k.ifce.Peers = append(k.ifce.Peers, peer.WireGuardPeerConfig)
 	k.indexPeerDirectoryLocked(peerCfg)
+	k.syncPeerRoutesLocked(k.svcLogger.WithField("op", "AddPeer"))
 	return nil
 }
 
@@ -273,6 +278,7 @@ func (k *kernelWireGuard) RemovePeer(peerNameOrPk string) error {
 	// ConfigureDevice 成功后再更新本地缓存，避免不一致
 	k.ifce.Peers = newPeers
 	k.deletePeerDirectoryLocked(removedPeer)
+	k.syncPeerRoutesLocked(k.svcLogger.WithField("op", "RemovePeer"))
 	cleanupStalePreconnectIDs(k.ifce, k.preconnectPeers)
 	return nil
 }
@@ -322,6 +328,7 @@ func (k *kernelWireGuard) UpdatePeer(peer *defs.WireGuardPeerConfig) error {
 	}
 	k.ifce.Peers = newPeers
 	k.indexPeerDirectoryLocked(peerCfg)
+	k.syncPeerRoutesLocked(k.svcLogger.WithField("op", "UpdatePeer"))
 	return nil
 }
 
@@ -398,9 +405,28 @@ func (k *kernelWireGuard) PatchPeers(newPeers []*defs.WireGuardPeerConfig) (*app
 		newPBPeers = append(newPBPeers, p.WireGuardPeerConfig)
 	}
 	k.ifce.Peers = newPBPeers
+	k.syncPeerRoutesLocked(k.svcLogger.WithField("op", "PatchPeers"))
 	cleanupStalePreconnectIDs(k.ifce, k.preconnectPeers)
 
 	return resp, nil
+}
+
+func (k *kernelWireGuard) syncPeerRoutesLocked(log *logrus.Entry) {
+	if k.routeSyncer == nil || k.ifce == nil {
+		return
+	}
+	if err := k.routeSyncer.Sync(k.ifce.GetInterfaceName(), k.ifce.GetLocalAddress(), k.ifce.GetPeers(), log); err != nil {
+		log.WithError(err).Warn("sync peer routes failed")
+	}
+}
+
+func (k *kernelWireGuard) cleanupPeerRoutesLocked(log *logrus.Entry) {
+	if k.routeSyncer == nil || k.ifce == nil {
+		return
+	}
+	if err := k.routeSyncer.Cleanup(k.ifce.GetInterfaceName(), log); err != nil {
+		log.WithError(err).Warn("cleanup peer routes failed")
+	}
 }
 
 // snapshotPeerDirectoryPeers 在读锁下把 peerDirectory 的值拷贝成 peer 切片。

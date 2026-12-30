@@ -38,6 +38,7 @@ func NewWireGuard(ctx *app.Context, ifce defs.WireGuardConfig, logger *logrus.En
 	}
 
 	fwManager := newFirewallManager(logger.WithField("component", "iptables"))
+	routeSyncer := newPeerRouteSyncer()
 
 	w := &wireGuard{
 		ifce:            &cfg,
@@ -47,6 +48,7 @@ func NewWireGuard(ctx *app.Context, ifce defs.WireGuardConfig, logger *logrus.En
 		svcLogger:       logger,
 		useGvisorNet:    useGvisorNet,
 		fwManager:       fwManager,
+		routeSyncer:     routeSyncer,
 		peerDirectory:   make(map[uint32]*pb.WireGuardPeerConfig, 64),
 		preconnectPeers: make(map[uint32]struct{}, 64),
 	}
@@ -119,6 +121,7 @@ func (w *wireGuard) Start() error {
 		if err := w.initNetwork(); err != nil {
 			return errors.Join(errors.New("init network failed"), err)
 		}
+		w.syncPeerRoutesLocked(log)
 		w.relayCap = enableAndDetectRelayCapability(defaultProcRoot, w.ifce.GetInterfaceName())
 		if !w.relayCap.IPv4Capable {
 			log.Warnf("node cannot relay: %s", w.relayCap.Reason)
@@ -163,6 +166,7 @@ func (w *wireGuard) Stop() error {
 		log.WithError(err).Warn("cleanup firewall rules failed")
 	}
 
+	w.cleanupPeerRoutesLocked(log)
 	w.cleanupWGDevice()
 	w.cleanupNetwork()
 	w.cancel()
@@ -202,6 +206,7 @@ func (w *wireGuard) cleanupPartialStartLocked() {
 		w.wsBind = nil
 		w.multiBind = nil
 	}
+	w.cleanupPeerRoutesLocked(w.svcLogger.WithField("op", "cleanupPartialStart"))
 	if w.wgDevice != nil {
 		w.cleanupWGDevice()
 	}
@@ -235,6 +240,7 @@ func (w *wireGuard) AddPeer(peer *defs.WireGuardPeerConfig) error {
 	}
 	w.ifce.Peers = desiredPBPeers
 	w.indexPeerDirectoryLocked(peerCfg)
+	w.syncPeerRoutesLocked(log)
 
 	// 补齐本节点可连接的常驻 peer（若目录里有基础信息）
 	w.onPeersChangedLocked("after AddPeer")
@@ -327,6 +333,7 @@ func (w *wireGuard) RemovePeer(peerNameOrPk string) error {
 	// IpcSet 成功后再更新本地缓存，避免不一致
 	w.ifce.Peers = newPeers
 	w.deletePeerDirectoryLocked(removedPeer)
+	w.syncPeerRoutesLocked(log)
 	if id := removedPeer.GetId(); id != 0 {
 		delete(w.preconnectPeers, id)
 	}
@@ -376,6 +383,7 @@ func (w *wireGuard) UpdatePeer(peer *defs.WireGuardPeerConfig) error {
 	}
 	w.ifce.Peers = newPeers
 	w.indexPeerDirectoryLocked(peerCfg)
+	w.syncPeerRoutesLocked(log)
 
 	// 更新后补齐常驻 peer（若目录里有基础信息）
 	w.onPeersChangedLocked("after UpdatePeer")
@@ -487,6 +495,7 @@ func (w *wireGuard) PatchPeers(newPeers []*defs.WireGuardPeerConfig) (*app.WireG
 		newPBPeers = append(newPBPeers, p.WireGuardPeerConfig)
 	}
 	w.ifce.Peers = newPBPeers
+	w.syncPeerRoutesLocked(log)
 
 	// 清理 preconnectPeers 中已不存在的 peer id，避免无限增长
 	w.cleanupPreconnectPeersLocked()
@@ -495,6 +504,24 @@ func (w *wireGuard) PatchPeers(newPeers []*defs.WireGuardPeerConfig) (*app.WireG
 	w.onPeersChangedLocked("after PatchPeers")
 
 	return resp, nil
+}
+
+func (w *wireGuard) syncPeerRoutesLocked(log *logrus.Entry) {
+	if w.useGvisorNet || w.routeSyncer == nil || w.ifce == nil {
+		return
+	}
+	if err := w.routeSyncer.Sync(w.ifce.GetInterfaceName(), w.ifce.GetLocalAddress(), w.ifce.GetPeers(), log); err != nil {
+		log.WithError(err).Warn("sync peer routes failed")
+	}
+}
+
+func (w *wireGuard) cleanupPeerRoutesLocked(log *logrus.Entry) {
+	if w.useGvisorNet || w.routeSyncer == nil || w.ifce == nil {
+		return
+	}
+	if err := w.routeSyncer.Cleanup(w.ifce.GetInterfaceName(), log); err != nil {
+		log.WithError(err).Warn("cleanup peer routes failed")
+	}
 }
 
 // appendPeerUpdate 在主动转被动或切换传输时重建 peer，清除旧端点与握手会话。

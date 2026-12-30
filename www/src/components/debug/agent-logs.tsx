@@ -222,7 +222,7 @@ export function AgentLogs({
     >
       <div
         ref={container}
-        className="debug-log-scroll min-h-0 flex-1 overflow-auto px-2 text-table font-mono"
+        className="debug-log-scroll min-h-0 flex-1 overflow-auto px-2 pb-5 text-table font-mono"
       >
         <div className="debug-log-list">
           {rows.map((entry) => (

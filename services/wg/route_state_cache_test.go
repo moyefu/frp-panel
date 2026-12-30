@@ -459,3 +459,65 @@ func TestHashPlanInputsChangesWithDialMode(t *testing.T) {
 		t.Fatalf("changing only link dial mode must change plan input hash, got %s", active)
 	}
 }
+
+func TestPlanWithState_AdvertisedRoutesChangeBreaksCooldown(t *testing.T) {
+	peers, links := buildLineTopology3(t)
+	cache := NewRouteStateCache()
+	pol := DefaultRoutingPolicy(nil, nil, nil)
+
+	t0 := time.Unix(1000, 0)
+	st1, _, err := PlanAllowedIPsWithState(cache, 1, peers, links, pol, t0)
+	require.NoError(t, err)
+	require.False(t, nodeHasAllowedCIDR(st1.PeerConfigs[1], "192.168.10.0/24"))
+
+	// 冷却期内新增宣告子网 → InputsHash 变化，必须打破冷却立即重算并下发。
+	peers[2].AdvertisedRoutes = models.GormArray[string]{"192.168.10.0/24", "192.168.20.0/24"}
+	st2, changed2, err := PlanAllowedIPsWithState(cache, 1, peers, links, pol, t0.Add(60*time.Second))
+	require.NoError(t, err)
+	require.True(t, changed2)
+	require.NotSame(t, st1, st2)
+	require.NotEqual(t, st1.InputsHash, st2.InputsHash)
+	require.NotEqual(t, st1.PlanHash, st2.PlanHash)
+	require.True(t, nodeHasAllowedCIDR(st2.PeerConfigs[1], "192.168.10.0/24"))
+	require.True(t, nodeHasAllowedCIDR(st2.PeerConfigs[1], "192.168.20.0/24"))
+
+	// 冷却期内缩减宣告子网 → 必须立即移除被撤回的子网。
+	peers[2].AdvertisedRoutes = models.GormArray[string]{"192.168.10.0/24"}
+	st3, changed3, err := PlanAllowedIPsWithState(cache, 1, peers, links, pol, t0.Add(90*time.Second))
+	require.NoError(t, err)
+	require.True(t, changed3)
+	require.True(t, nodeHasAllowedCIDR(st3.PeerConfigs[1], "192.168.10.0/24"))
+	require.False(t, nodeHasAllowedCIDR(st3.PeerConfigs[1], "192.168.20.0/24"))
+}
+
+func TestHashPlanInputs_AdvertisedRoutesAndCapabilityFields(t *testing.T) {
+	peers, links := buildLineTopology3(t)
+	pol := DefaultRoutingPolicy(nil, nil, nil)
+	hBase := hashPlanInputs(peers, links, pol)
+
+	// AdvertisedRoutes 变化、不原地修改切片、忽略顺序与空串。
+	peers[0].AdvertisedRoutes = models.GormArray[string]{"192.168.3.0/24", "", "192.168.1.0/24"}
+	hRoutes := hashPlanInputs(peers, links, pol)
+	require.NotEqual(t, hBase, hRoutes)
+	require.Equal(t, models.GormArray[string]{"192.168.3.0/24", "", "192.168.1.0/24"}, peers[0].AdvertisedRoutes)
+
+	peers[0].AdvertisedRoutes = models.GormArray[string]{"192.168.1.0/24", "192.168.3.0/24"}
+	require.Equal(t, hRoutes, hashPlanInputs(peers, links, pol))
+	peers[0].AdvertisedRoutes = nil
+
+	// 其余影响选路/能力/PeerConfig 的字段各自变化均必须改变 InputsHash。
+	peers[0].BackendType = "kernel"
+	require.NotEqual(t, hBase, hashPlanInputs(peers, links, pol))
+	peers[0].BackendType = ""
+
+	peers[0].MemberKind = "external"
+	require.NotEqual(t, hBase, hashPlanInputs(peers, links, pol))
+	peers[0].MemberKind = ""
+
+	peers[0].AccessPointWGID = lo.ToPtr(uint(2))
+	require.NotEqual(t, hBase, hashPlanInputs(peers, links, pol))
+	peers[0].AccessPointWGID = nil
+
+	peers[0].UseGvisorNet = true
+	require.NotEqual(t, hBase, hashPlanInputs(peers, links, pol))
+}

@@ -38,7 +38,8 @@ type wireGuard struct {
 	multiBind *multibind.MultiBind
 	wsBind    *ws.WSBind
 	gvisorState
-	fwManager *firewallManager
+	fwManager   *firewallManager
+	routeSyncer *peerRouteSyncer
 
 	relayCap     RelayCapability // Start 时检测；GetWGRuntimeInfo 上报
 	running      bool

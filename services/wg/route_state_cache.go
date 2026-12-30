@@ -334,13 +334,35 @@ func hashPlanInputs(peers []*models.WireGuard, links []*models.WireGuardLink, po
 			continue
 		}
 		// Tags 参与 ACL 匹配（ACL.CanConnect 走 GetTags），AgentID 是 buildAdjacency 在线判定
-		// （online()）与 runtimeInfo 关联的 key——两者变化都会改变选路结果，必须纳入配置身份。
-		// Tags 排序前先拷贝，避免原地打乱调用方持有的 model 切片。
+		// （online()）与 runtimeInfo 关联的 key；AdvertisedRoutes、UseGvisorNet、
+		// BackendType、MemberKind、AccessPointWGID 分别影响 buildNodeCIDRMap /
+		// AsBasePeerConfig / NodeCapabilityOf / external 静态边——均必须纳入配置身份。
+		// Tags 与 AdvertisedRoutes 排序前先拷贝，避免原地打乱调用方持有的 model 切片。
 		tags := make([]string, len(p.Tags))
 		copy(tags, p.Tags)
 		sort.Strings(tags)
-		fmt.Fprintf(h, "peer|%d|%s|%s|%s|%d|%d|%d|tags:%s|",
-			p.ID, p.AgentIDOrEmpty(), p.PrivateKey, p.LocalAddress, p.ListenPort, p.WsListenPort, p.NetworkID, strings.Join(tags, ","))
+		routes := make([]string, 0, len(p.AdvertisedRoutes))
+		for _, r := range p.AdvertisedRoutes {
+			if r != "" {
+				routes = append(routes, r)
+			}
+		}
+		sort.Strings(routes)
+		fmt.Fprintf(h, "peer|%d|%s|%s|%s|%d|%d|%d|%t|%s|%s|%d|tags:%s|routes:%s|",
+			p.ID,
+			p.AgentIDOrEmpty(),
+			p.PrivateKey,
+			p.LocalAddress,
+			p.ListenPort,
+			p.WsListenPort,
+			p.NetworkID,
+			p.UseGvisorNet,
+			p.BackendType,
+			p.MemberKind,
+			p.AccessPointWGIDOrZero(),
+			strings.Join(tags, ","),
+			strings.Join(routes, ","),
+		)
 
 		eps := make([]*models.Endpoint, len(p.AdvertisedEndpoints))
 		copy(eps, p.AdvertisedEndpoints)

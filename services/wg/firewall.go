@@ -141,6 +141,10 @@ func (f *firewallManager) ensureRelayRules(iface, cidr string) error {
 		return errors.Join(fmt.Errorf("append forward rule cidr->iface failed"), err)
 	}
 
+	if err := ipt.AppendUnique("filter", "FORWARD", "-i", iface, "-o", iface, "-j", "ACCEPT"); err != nil {
+		return errors.Join(fmt.Errorf("append forward rule iface->iface failed"), err)
+	}
+
 	return nil
 }
 
@@ -169,6 +173,9 @@ func (f *firewallManager) deleteRelayRules(iface, cidr string) error {
 	}
 	if err := deleteFirewallRule(ipt, "filter", "FORWARD", "-s", cidr, "-o", iface, "-j", "ACCEPT"); err != nil {
 		errs = errors.Join(errs, errors.Join(fmt.Errorf("delete rule cidr->iface failed"), err))
+	}
+	if err := deleteFirewallRule(ipt, "filter", "FORWARD", "-i", iface, "-o", iface, "-j", "ACCEPT"); err != nil {
+		errs = errors.Join(errs, errors.Join(fmt.Errorf("delete rule iface->iface failed"), err))
 	}
 	return errs
 }

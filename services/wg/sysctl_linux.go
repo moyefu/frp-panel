@@ -44,5 +44,74 @@ func enableAndDetectRelayCapability(procRoot, iface string) RelayCapability {
 		cap.IPv6Capable = true
 	}
 
+	if cap.IPv4Capable && cap.Reason == "" {
+		cap.Reason = detectOpenWrtFW4ZoneWarning("/sbin/fw4", "/etc/config/firewall", iface)
+	}
+
 	return cap
+}
+
+func detectOpenWrtFW4ZoneWarning(fw4BinPath, firewallConfPath, iface string) string {
+	if iface == "" {
+		return ""
+	}
+	if _, err := os.Stat(fw4BinPath); err != nil {
+		return ""
+	}
+	data, err := os.ReadFile(firewallConfPath)
+	if err != nil {
+		return ""
+	}
+	section := ""
+	hasDefaults := false
+	defaultsInput := ""
+	defaultsForward := ""
+	for _, rawLine := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		if fields[0] == "config" {
+			if len(fields) >= 2 {
+				section = strings.Trim(fields[1], "'\"")
+				if section == "defaults" {
+					hasDefaults = true
+				}
+			} else {
+				section = ""
+			}
+			continue
+		}
+		if (fields[0] != "option" && fields[0] != "list") || len(fields) < 3 {
+			continue
+		}
+		key := strings.Trim(fields[1], "'\"")
+		if section == "defaults" {
+			val := strings.ToUpper(strings.Trim(fields[2], "'\""))
+			if key == "input" {
+				defaultsInput = val
+			} else if key == "forward" {
+				defaultsForward = val
+			}
+			continue
+		}
+		if section == "zone" && (key == "device" || key == "network") {
+			for _, token := range fields[2:] {
+				if strings.Trim(token, "'\"") == iface {
+					return ""
+				}
+			}
+		}
+	}
+	if hasDefaults && defaultsInput == "ACCEPT" && defaultsForward == "ACCEPT" {
+		return ""
+	}
+	if !hasDefaults && defaultsInput == "" && defaultsForward == "" {
+		return ""
+	}
+	return fmt.Sprintf("openwrt fw4 detected: interface %s is not assigned to any firewall zone in /etc/config/firewall; add a zone with device '%s' so fw4 does not reject tunnel traffic", iface, iface)
 }

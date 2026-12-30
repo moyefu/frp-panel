@@ -12,7 +12,7 @@ import (
 )
 
 func TestWorkerIngressConfigPreservesHTTPOptions(t *testing.T) {
-	raw := []byte(`{"name":"worker-http","type":"http","customDomains":["api.example.test"],"subdomain":"api","locations":["/api"],"httpUser":"demo","httpPassword":"secret","hostHeaderRewrite":"worker.internal","requestHeaders":{"set":{"X-Source":"panel"}},"transport":{"useEncryption":true},"healthCheck":{"type":"tcp","intervalSeconds":5},"annotations":{"team":"tools","worker_id":"forged"},"plugin":{"type":"unix_domain_socket","unixPath":"@forged"},"loadBalancer":{"group":"forged","groupKey":"forged"}}`)
+	raw := []byte(`{"name":"worker-http","type":"http","subdomain":"api","locations":["/api"],"httpUser":"demo","httpPassword":"secret","hostHeaderRewrite":"worker.internal","requestHeaders":{"set":{"X-Source":"panel"}},"transport":{"useEncryption":true},"healthCheck":{"type":"tcp","intervalSeconds":5},"annotations":{"team":"tools","worker_id":"forged"},"plugin":{"type":"unix_domain_socket","unixPath":"@forged"},"loadBalancer":{"group":"forged","groupKey":"forged"}}`)
 	var config FRPClientProxyConfig
 	require.NoError(t, json.Unmarshal(raw, &config))
 	before, err := json.Marshal(config)
@@ -40,7 +40,42 @@ func TestWorkerIngressConfigPreservesHTTPOptions(t *testing.T) {
 	require.Equal(t, "worker-one", got.Annotations["worker_id"])
 	require.Equal(t, "@worker-one", got.Plugin.ClientPluginOptions.(*v1.UnixDomainSocketPluginOptions).UnixPath)
 	require.NotEqual(t, "forged", got.LoadBalancer.Group)
+	require.NotEmpty(t, got.LoadBalancer.Group)
 	require.Equal(t, "worker-one", got.LoadBalancer.GroupKey)
+}
+
+func TestWorkerIngressClearsLoadBalancerForMultiDomainOrMultiLocation(t *testing.T) {
+	worker := &Worker{WorkerEntity: &WorkerEntity{
+		ID: "worker-one", Socket: JSON[*pb.Socket]{Data: &pb.Socket{Address: proto.String("unix-abstract:worker-one")}},
+	}}
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{
+			name: "custom domain and subdomain",
+			raw:  `{"name":"worker-http","type":"http","customDomains":["api.example.test"],"subdomain":"api","loadBalancer":{"group":"forged","groupKey":"forged"}}`,
+		},
+		{
+			name: "multiple custom domains",
+			raw:  `{"name":"worker-http","type":"http","customDomains":["a.example.test","b.example.test"],"loadBalancer":{"group":"forged","groupKey":"forged"}}`,
+		},
+		{
+			name: "multiple locations",
+			raw:  `{"name":"worker-http","type":"http","subdomain":"api","locations":["/a","/b"],"loadBalancer":{"group":"forged","groupKey":"forged"}}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var config FRPClientProxyConfig
+			require.NoError(t, json.Unmarshal([]byte(tc.raw), &config))
+			proxy := &FRPClientProxy{TypedConfig: datatypes.NewJSONType(config)}
+			require.NoError(t, proxy.SetWorkerIngressConfig(worker))
+			got := proxy.TypedConfig.Data().Configurer().(*v1.HTTPProxyConfig)
+			require.Empty(t, got.LoadBalancer.Group)
+			require.Empty(t, got.LoadBalancer.GroupKey)
+		})
+	}
 }
 
 func TestWorkerIngressTCPForwardsHTTPToWorkerSocket(t *testing.T) {

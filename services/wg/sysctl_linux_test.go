@@ -100,3 +100,56 @@ func TestDisableInterfaceRedirects(t *testing.T) {
 		t.Fatal("missing interface must report an error")
 	}
 }
+
+func TestDetectOpenWrtFW4ZoneWarning(t *testing.T) {
+	dir := t.TempDir()
+	fw4Bin := filepath.Join(dir, "fw4")
+	confPath := filepath.Join(dir, "firewall")
+
+	if got := detectOpenWrtFW4ZoneWarning(fw4Bin, confPath, "wg0"); got != "" {
+		t.Fatalf("expected empty warning when fw4 binary absent, got %q", got)
+	}
+	if err := os.WriteFile(fw4Bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	unzoned := `
+config defaults
+	option input 'REJECT'
+	option forward 'REJECT'
+
+config zone
+	option name 'lan'
+	list network 'lan'
+`
+	if err := os.WriteFile(confPath, []byte(unzoned), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := detectOpenWrtFW4ZoneWarning(fw4Bin, confPath, "wg0"); got == "" {
+		t.Fatalf("expected warning when wg0 is absent from all fw4 zones")
+	}
+
+	zonedList := unzoned + `
+config zone
+	option name 'frpp_wg'
+	list device 'wg0'
+`
+	if err := os.WriteFile(confPath, []byte(zonedList), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := detectOpenWrtFW4ZoneWarning(fw4Bin, confPath, "wg0"); got != "" {
+		t.Fatalf("expected empty warning when wg0 is listed in zone, got %q", got)
+	}
+
+	zonedOption := unzoned + `
+config zone
+	option name 'frpp_wg'
+	option device 'wg0'
+`
+	if err := os.WriteFile(confPath, []byte(zonedOption), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := detectOpenWrtFW4ZoneWarning(fw4Bin, confPath, "wg0"); got != "" {
+		t.Fatalf("expected empty warning when wg0 is option device in zone, got %q", got)
+	}
+}

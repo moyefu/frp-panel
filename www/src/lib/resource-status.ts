@@ -1,4 +1,5 @@
 import type { ParseKeys, TFunction } from "i18next"
+import { formatRuntimeFailure } from "./frp-error"
 import { AgentDesiredState } from "./pb/types_agent"
 import type { FRPDesiredState } from "./pb/types_frp"
 
@@ -39,7 +40,7 @@ export function statusLines(status: ResourceStatus, t: TFunction): string[] {
   return [
     t(status.labelKey),
     ...status.detailKeys.map((key) => t(key)),
-    ...status.failures,
+    ...status.failures.map((failure) => formatRuntimeFailure(failure, t)),
   ]
 }
 

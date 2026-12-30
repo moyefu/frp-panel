@@ -10,6 +10,7 @@ import {
   useIsMutating,
 } from "@tanstack/react-query"
 import { $session, isSessionCurrent } from "@/lib/api/session"
+import { formatRuntimeFailure } from "@/lib/frp-error"
 import {
   serviceDetailOptions,
   serviceMutationOptions,
@@ -374,7 +375,7 @@ function ServiceDetailEditor({
             </InformationFields>
             {display.diagnostics.map((message, index) => (
               <p key={index} className="wrap-anywhere color-destructive">
-                {message}
+                {formatRuntimeFailure(message, t)}
               </p>
             ))}
           </OverviewSection>

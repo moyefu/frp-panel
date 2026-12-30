@@ -1705,5 +1705,20 @@
         "description": "Réseaux, interfaces, points de terminaison, liens, topologie et diagnostics"
       }
     }
+  },
+  "frp": {
+    "errors": {
+      "customDomainInSubdomainHost": "Le domaine personnalisé « {{domain}} » ne peut pas appartenir au domaine racine des sous-domaines « {{host}} ». Utilisez plutôt le champ sous-domaine.",
+      "groupParamsInvalid": "Les paramètres du groupe d'équilibrage de charge ne correspondent pas (domaine, chemin et règles de routage doivent être identiques).",
+      "groupAuthFailed": "Échec d'authentification du groupe d'équilibrage de charge (groupKey différent).",
+      "groupDifferentPort": "Tous les proxies d'un même groupe doivent utiliser le même port distant.",
+      "proxyAlreadyExists": "Le proxy « {{name}} » existe déjà sur la passerelle. Renommez-le ou arrêtez l'ancien proxy.",
+      "portAlreadyUsed": "Le port distant demandé est déjà utilisé.",
+      "portNotAllowed": "Le port distant demandé n'est pas autorisé par la passerelle.",
+      "subdomainNotAllowed": "Les sous-domaines sont désactivés ou non autorisés sur cette passerelle.",
+      "customDomainsNotAllowed": "Les domaines personnalisés ne sont pas autorisés sur cette passerelle.",
+      "vhostHttpPortNotSet": "Le port HTTP vhost (vhostHTTPPort) n'est pas configuré sur la passerelle.",
+      "vhostHttpsPortNotSet": "Le port HTTPS vhost (vhostHTTPSPort) n'est pas configuré sur la passerelle."
+    }
   }
 }

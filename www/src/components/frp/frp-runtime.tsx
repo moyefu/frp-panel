@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next"
 import { ResourceStatusBadge } from "@/components/base/status-badge"
 import { getRequestErrorMessage } from "@/lib/api/request"
+import { formatRuntimeFailure } from "@/lib/frp-error"
 import type { FRPRuntimeState } from "@/lib/query/frp-runtime"
 import { formatTimestamp, formatNumber } from "@/i18n"
 import type { Locale } from "@/i18n"
@@ -11,7 +12,9 @@ export function FRPRuntime({ runtime }: { runtime: FRPRuntimeState }) {
   const { response, status, diagnostics, runtimeError } = runtime
   const report = response?.runtime
   const lines = [
-    ...diagnostics.filter((message) => !status.failures.includes(message)),
+    ...diagnostics
+      .filter((message) => !status.failures.includes(message))
+      .map((message) => formatRuntimeFailure(message, t)),
     ...(response && report
       ? [
           t("agent.runtime.receivedAt", {

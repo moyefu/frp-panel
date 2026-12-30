@@ -6,6 +6,8 @@ import (
 	"math"
 	"net"
 	"net/url"
+	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +48,34 @@ func (p *pingProber) pingPeers() {
 	p.scheduleEndpointPings(log, ifceConfig, &waitGroup)
 	p.scheduleVirtualAddrPings(log, ifceConfig, &waitGroup)
 	p.waitPingTasks(log, &waitGroup)
+}
+
+func defaultICMPPrivileged() bool {
+	return runtime.GOOS == "windows" || os.Geteuid() == 0
+}
+
+func runICMPPingerWithFallback(initialPrivileged bool, runAttempt func(privileged bool) error) error {
+	err := runAttempt(initialPrivileged)
+	if err == nil {
+		return nil
+	}
+	fallbackErr := runAttempt(!initialPrivileged)
+	if fallbackErr == nil {
+		return nil
+	}
+	return err
+}
+
+func runICMPPinger(host string, configure func(*probing.Pinger)) error {
+	return runICMPPingerWithFallback(defaultICMPPrivileged(), func(privileged bool) error {
+		pinger, err := probing.NewPinger(host)
+		if err != nil {
+			return err
+		}
+		pinger.SetPrivileged(privileged)
+		configure(pinger)
+		return pinger.Run()
+	})
 }
 
 func (p *pingProber) scheduleEndpointPings(log *logrus.Entry, ifceConfig *defs.WireGuardConfig, waitGroup *conc.WaitGroup) {
@@ -97,35 +127,30 @@ func (p *pingProber) scheduleEndpointPings(log *logrus.Entry, ifceConfig *defs.W
 			continue
 		}
 
-		epPinger, err := probing.NewPinger(host)
-		if err != nil {
-			log.WithError(err).Errorf("failed to create pinger for %s", host)
-			continue
-		}
-
-		epPinger.Count = endpointPingCount
-		epPinger.Timeout = endpointPingTimeout
-
-		epPinger.OnFinish = func(stats *probing.Statistics) {
-			log.Tracef("ping stats for %s: %v", host, stats)
-			if stats.PacketsRecv == 0 { // 全丢：按失败计，禁止 AvgRtt=0 被 clamp 成 1ms 误报最优
-				p.recordEndpointPingFailure(peerId)
-				return
-			}
-			avgRttMs := uint32(stats.AvgRtt.Milliseconds())
-			p.recordEndpointPingSuccess(peerId, avgRttMs)
-		}
-
-		epPinger.OnRecv = func(pkt *probing.Packet) {
-			log.Tracef("recv from %s", pkt.IPAddr.String())
-		}
-
-		epPinger.OnSendError = func(_ *probing.Packet, err error) {
-			log.WithError(err).Errorf("failed to send packet to %s", host)
-		}
-
 		waitGroup.Go(func() {
-			if err := epPinger.Run(); err != nil {
+			err := runICMPPinger(host, func(epPinger *probing.Pinger) {
+				epPinger.Count = endpointPingCount
+				epPinger.Timeout = endpointPingTimeout
+
+				epPinger.OnFinish = func(stats *probing.Statistics) {
+					log.Tracef("ping stats for %s: %v", host, stats)
+					if stats.PacketsRecv == 0 { // 全丢：按失败计，禁止 AvgRtt=0 被 clamp 成 1ms 误报最优
+						p.recordEndpointPingFailure(peerId)
+						return
+					}
+					avgRttMs := uint32(stats.AvgRtt.Milliseconds())
+					p.recordEndpointPingSuccess(peerId, avgRttMs)
+				}
+
+				epPinger.OnRecv = func(pkt *probing.Packet) {
+					log.Tracef("recv from %s", pkt.IPAddr.String())
+				}
+
+				epPinger.OnSendError = func(_ *probing.Packet, err error) {
+					log.WithError(err).Errorf("failed to send packet to %s", host)
+				}
+			})
+			if err != nil {
 				// Run() 报错 = 探测“没能执行”(raw-socket 权限不足、socket 建立失败等),对
 				// 对端可达性零信息,与“探测执行了但零回应”(OnFinish PacketsRecv==0)语义不同。
 				// 部署机器常缺 ICMP raw-socket 权限,若在此按失败计,连败会写不可达哨兵,把一条
@@ -158,22 +183,19 @@ func (p *pingProber) scheduleVirtualAddrPings(log *logrus.Entry, ifceConfig *def
 			continue
 		}
 
-		pinger, err := probing.NewPinger(addr)
-		if err != nil {
-			log.WithError(err).Warnf("skip virtual address ping for %s", addr)
-			continue
-		}
-		pinger.Count = endpointPingCount
-		pinger.Timeout = endpointPingTimeout
-		pinger.OnFinish = func(stats *probing.Statistics) {
-			if stats.PacketsRecv == 0 {
-				p.recordVirtAddrPingFailure(addr)
-				return
-			}
-			p.recordVirtAddrPingSuccess(addr, uint32(stats.AvgRtt.Milliseconds()))
-		}
 		waitGroup.Go(func() {
-			if err := pinger.Run(); err != nil {
+			err := runICMPPinger(addr, func(pinger *probing.Pinger) {
+				pinger.Count = endpointPingCount
+				pinger.Timeout = endpointPingTimeout
+				pinger.OnFinish = func(stats *probing.Statistics) {
+					if stats.PacketsRecv == 0 {
+						p.recordVirtAddrPingFailure(addr)
+						return
+					}
+					p.recordVirtAddrPingSuccess(addr, uint32(stats.AvgRtt.Milliseconds()))
+				}
+			})
+			if err != nil {
 				log.WithError(err).Warnf("skip virtual address ping for %s: probe could not run", addr)
 			}
 		})

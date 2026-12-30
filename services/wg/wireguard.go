@@ -125,6 +125,8 @@ func (w *wireGuard) Start() error {
 		w.relayCap = enableAndDetectRelayCapability(defaultProcRoot, w.ifce.GetInterfaceName())
 		if !w.relayCap.IPv4Capable {
 			log.Warnf("node cannot relay: %s", w.relayCap.Reason)
+		} else if w.relayCap.Reason != "" {
+			log.Warn(w.relayCap.Reason)
 		}
 	}
 

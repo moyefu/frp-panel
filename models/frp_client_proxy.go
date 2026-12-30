@@ -63,6 +63,28 @@ func (p *FRPClientProxy) ToPB() (*pb.FRPClientProxyInfo, error) {
 	}, nil
 }
 
+func httpIngressSupportsLBGroup(cfg *v1.HTTPProxyConfig) bool {
+	if cfg == nil {
+		return false
+	}
+	domains := 0
+	for _, d := range cfg.CustomDomains {
+		if strings.TrimSpace(d) != "" {
+			domains++
+		}
+	}
+	if strings.TrimSpace(cfg.SubDomain) != "" {
+		domains++
+	}
+	locations := 0
+	for _, loc := range cfg.Locations {
+		if strings.TrimSpace(loc) != "" {
+			locations++
+		}
+	}
+	return domains <= 1 && locations <= 1
+}
+
 // SetWorkerIngressConfig 保留接入配置，重建 Worker 的后端、标记和负载均衡组。
 func (p *FRPClientProxy) SetWorkerIngressConfig(worker *Worker) error {
 	if p == nil || worker == nil || worker.WorkerEntity == nil || worker.ID == "" {
@@ -74,7 +96,9 @@ func (p *FRPClientProxy) SetWorkerIngressConfig(worker *Worker) error {
 	case *v1.HTTPProxyConfig:
 		copied := *original
 		config = &copied
-		group = HttpIngressLBGroup(worker.ID, &copied)
+		if httpIngressSupportsLBGroup(&copied) {
+			group = HttpIngressLBGroup(worker.ID, &copied)
+		}
 	case *v1.TCPProxyConfig:
 		copied := *original
 		config = &copied
@@ -100,8 +124,12 @@ func (p *FRPClientProxy) SetWorkerIngressConfig(worker *Worker) error {
 	base.LocalIP, base.LocalPort = "", 0
 	base.Annotations[defs.FrpProxyAnnotationsKey_Ingress] = "true"
 	base.Annotations[defs.FrpProxyAnnotationsKey_WorkerId] = worker.ID
-	base.LoadBalancer = v1.LoadBalancerConfig{
-		Group: group, GroupKey: worker.ID,
+	if group != "" {
+		base.LoadBalancer = v1.LoadBalancerConfig{
+			Group: group, GroupKey: worker.ID,
+		}
+	} else {
+		base.LoadBalancer = v1.LoadBalancerConfig{}
 	}
 	typedConfig, err := NewFRPClientProxyConfig(config)
 	if err != nil {

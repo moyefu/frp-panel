@@ -1700,5 +1700,20 @@
         "description": "Networks, interfaces, endpoints, links, topology, diagnostics, and key rotation"
       }
     }
+  },
+  "frp": {
+    "errors": {
+      "customDomainInSubdomainHost": "Custom domain \"{{domain}}\" cannot belong to gateway subdomain host \"{{host}}\". Use the subdomain field instead.",
+      "groupParamsInvalid": "Load-balancer group parameters do not match (domain, location, and routing rules must match; avoid sharing one group across multiple domains or locations).",
+      "groupAuthFailed": "Load-balancer group authentication failed (groupKey mismatch).",
+      "groupDifferentPort": "All proxies in the same load-balancer group must use the same remote port.",
+      "proxyAlreadyExists": "Proxy \"{{name}}\" already exists on the gateway. Rename it or stop the conflicting proxy first.",
+      "portAlreadyUsed": "The requested remote port is already in use.",
+      "portNotAllowed": "The requested remote port is not allowed by the gateway.",
+      "subdomainNotAllowed": "Subdomains are disabled or not allowed on this gateway.",
+      "customDomainsNotAllowed": "Custom domains are not allowed on this gateway.",
+      "vhostHttpPortNotSet": "The gateway does not have an HTTP virtual-host port (vhostHTTPPort) configured.",
+      "vhostHttpsPortNotSet": "The gateway does not have an HTTPS virtual-host port (vhostHTTPSPort) configured."
+    }
   }
 }

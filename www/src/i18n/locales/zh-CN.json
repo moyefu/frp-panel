@@ -1695,5 +1695,20 @@
         "description": "虚拟网络、接口、端点、链路、拓扑诊断与密钥轮换"
       }
     }
+  },
+  "frp": {
+    "errors": {
+      "customDomainInSubdomainHost": "自定义域名「{{domain}}」不能属于网关子域名根域「{{host}}」，请改用「子域名」字段填写前缀。",
+      "groupParamsInvalid": "负载均衡组参数不一致（同一组内的域名、路径或路由条件必须一致；多域名/多路径场景请避免共用同一负载均衡组）。",
+      "groupAuthFailed": "负载均衡组鉴权失败（groupKey 不一致）。",
+      "groupDifferentPort": "同一负载均衡组内的远程端口必须相同。",
+      "proxyAlreadyExists": "服务名称「{{name}}」在网关上已存在，请更换名称或先停止同名旧服务。",
+      "portAlreadyUsed": "目标远程端口已被占用，请更换端口。",
+      "portNotAllowed": "目标远程端口不在网关允许的端口范围内。",
+      "subdomainNotAllowed": "网关未启用或不允许使用子域名（subdomain）。",
+      "customDomainsNotAllowed": "网关不允许使用该自定义域名（customDomains）。",
+      "vhostHttpPortNotSet": "网关未配置 HTTP 虚拟主机监听端口（vhostHTTPPort）。",
+      "vhostHttpsPortNotSet": "网关未配置 HTTPS 虚拟主机监听端口（vhostHTTPSPort）。"
+    }
   }
 }

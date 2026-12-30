@@ -7,6 +7,7 @@ import type {
 } from "@/lib/pb/types_frp"
 import type { ServiceRuntimeDisplay } from "@/lib/service-runtime"
 import { getServiceAccessPoints } from "@/lib/service-runtime"
+import { formatRuntimeFailure } from "@/lib/frp-error"
 import { useServiceGraphRuntime } from "@/lib/query/service-graph"
 import { decodeConfigJson } from "@/lib/api/frp/config"
 import {
@@ -182,12 +183,12 @@ export function ServiceGraphDetails({
       </RuntimeGraphField>
       {runtime.display?.proxyStatus?.err && (
         <p className="text-ui wrap-anywhere color-destructive">
-          {runtime.display.proxyStatus.err}
+          {formatRuntimeFailure(runtime.display.proxyStatus.err, t)}
         </p>
       )}
       {runtime.display?.applyError && (
         <p className="text-ui wrap-anywhere color-destructive">
-          {runtime.display.applyError}
+          {formatRuntimeFailure(runtime.display.applyError, t)}
         </p>
       )}
       {!!runtime.runtimeError && <RequestError error={runtime.runtimeError} />}

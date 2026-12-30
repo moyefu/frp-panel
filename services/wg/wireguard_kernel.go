@@ -131,6 +131,9 @@ func (k *kernelWireGuard) Start() error {
 	if err != nil {
 		log.WithError(err).Warn("post-up system configuration failed")
 	}
+	if relayCap.IPv4Capable && relayCap.Reason != "" {
+		log.Warn(relayCap.Reason)
+	}
 	k.relayCap = relayCap
 	k.syncPeerRoutesLocked(log)
 

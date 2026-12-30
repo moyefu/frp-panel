@@ -1695,5 +1695,20 @@
         "description": "虛擬網路、介面、端點、連線、拓撲診斷與金鑰輪換"
       }
     }
+  },
+  "frp": {
+    "errors": {
+      "customDomainInSubdomainHost": "自訂網域「{{domain}}」不能屬於閘道子網域根域「{{host}}」，請改用「子網域」欄位填寫前綴。",
+      "groupParamsInvalid": "負載平衡群組參數不一致（同一群組內的網域、路徑或路由條件必須一致；多網域/多路徑場景請避免共用同一負載平衡群組）。",
+      "groupAuthFailed": "負載平衡群組驗證失敗（groupKey 不一致）。",
+      "groupDifferentPort": "同一負載平衡群組內的遠端連接埠必須相同。",
+      "proxyAlreadyExists": "服務名稱「{{name}}」在閘道上已存在，請更換名稱或先停止同名舊服務。",
+      "portAlreadyUsed": "目標遠端連接埠已被佔用，請更換連接埠。",
+      "portNotAllowed": "目標遠端連接埠不在閘道允許的範圍內。",
+      "subdomainNotAllowed": "閘道未啟用或不允許使用子網域（subdomain）。",
+      "customDomainsNotAllowed": "閘道不允許使用該自訂網域（customDomains）。",
+      "vhostHttpPortNotSet": "閘道未設定 HTTP 虛擬主機監聽連接埠（vhostHTTPPort）。",
+      "vhostHttpsPortNotSet": "閘道未設定 HTTPS 虛擬主機監聽連接埠（vhostHTTPSPort）。"
+    }
   }
 }

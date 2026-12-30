@@ -93,7 +93,15 @@ func main() {
 		var visitors []*models.FRPClientVisitor
 		must(db.Where("frp_client_id = ?", c.FRPClientID).Find(&visitors).Error)
 		for _, p := range proxies {
-			if p.TypedConfig.Data().Name() != p.Name || p.TypedConfig.Data().Type() != p.ProxyType {
+			if len(p.RawConfig) > 0 {
+				if p.TypedConfig.Data().Configurer() != nil {
+					must(fmt.Errorf("proxy source %s cannot have a second typed config", p.FRPClientProxyID))
+				}
+				inspected := frpconfig.InspectProxySource(frpconfig.ProxySource{Raw: p.RawConfig, Format: p.ConfigFormat})
+				if len(inspected.Validation.BlockingErrors) > 0 || inspected.Name != p.Name || inspected.ProxyType != p.ProxyType {
+					must(fmt.Errorf("proxy source identity differs from raw config"))
+				}
+			} else if p.TypedConfig.Data().Name() != p.Name || p.TypedConfig.Data().Type() != p.ProxyType {
 				must(fmt.Errorf("proxy identity differs from typed config"))
 			}
 		}

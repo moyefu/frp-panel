@@ -226,3 +226,51 @@ func TestSplitMigrationRoles(t *testing.T) {
 	token.ID = "d7219bda-1c4d-4710-9f2a-020e9c2c2871"
 	require.ErrorContains(t, core.Create(&token).Error, "api_tokens.token_hash")
 }
+
+func TestInitNormalizesDualFRPClientProxyConfigs(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:?_pragma=foreign_keys(1)"), &gorm.Config{})
+	require.NoError(t, err)
+	pool, err := db.DB()
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+
+	manager := models.NewDBManager(defs.DBTypeSQLite3)
+	manager.SetDB(defs.DBTypeSQLite3, defs.DBRoleDefault, db)
+	manager.Init()
+
+	rawProxy := []byte(`{"proxies":[{"name":"dual","type":"tcp","localPort":8080,"remotePort":18080}]}`)
+	require.NoError(t, db.Exec(
+		`INSERT INTO frp_client_proxies (frp_client_proxy_id, tenant_id, frp_client_id, name, proxy_type, stopped, typed_config, raw_config, config_format) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		"dual-proxy", 1, "c1", "dual", "tcp", false, `{"name":"dual","type":"tcp","localPort":8080,"remotePort":18080}`, rawProxy, 1,
+	).Error)
+	require.NoError(t, db.Exec(
+		`INSERT INTO frp_client_proxies (frp_client_proxy_id, tenant_id, frp_client_id, name, proxy_type, stopped, typed_config, raw_config, config_format) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+		"typed-proxy", 1, "c1", "typed", "tcp", false, `{"name":"typed","type":"tcp","localPort":8081,"remotePort":18081}`, 1,
+	).Error)
+	require.NoError(t, db.Exec(
+		`INSERT INTO frp_client_proxies (frp_client_proxy_id, tenant_id, frp_client_id, name, proxy_type, stopped, typed_config, raw_config, config_format) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		"empty-obj-proxy", 1, "c1", "empty-obj", "tcp", false, `{}`, rawProxy, 1,
+	).Error)
+
+	manager.Init()
+
+	var dual models.FRPClientProxy
+	require.NoError(t, db.First(&dual, "frp_client_proxy_id = ?", "dual-proxy").Error)
+	require.Equal(t, rawProxy, dual.RawConfig)
+	require.Nil(t, dual.TypedConfig.Data().Configurer())
+
+	var typedRaw string
+	require.NoError(t, db.Raw(`SELECT typed_config FROM frp_client_proxies WHERE frp_client_proxy_id = ?`, "dual-proxy").Scan(&typedRaw).Error)
+	require.Equal(t, "null", typedRaw)
+
+	var emptyObjRaw string
+	require.NoError(t, db.Raw(`SELECT typed_config FROM frp_client_proxies WHERE frp_client_proxy_id = ?`, "empty-obj-proxy").Scan(&emptyObjRaw).Error)
+	require.Equal(t, "null", emptyObjRaw)
+
+	var typedOnly models.FRPClientProxy
+	require.NoError(t, db.First(&typedOnly, "frp_client_proxy_id = ?", "typed-proxy").Error)
+	require.Empty(t, typedOnly.RawConfig)
+	require.NotNil(t, typedOnly.TypedConfig.Data().Configurer())
+	require.Equal(t, "typed", typedOnly.TypedConfig.Data().Name())
+}

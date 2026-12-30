@@ -403,3 +403,59 @@ func TestWorkerServiceRejectsSecondIngressOnConnector(t *testing.T) {
 	require.Equal(t, other.Client.FRPClientID, moved.FRPClientID)
 	require.NotEqual(t, first.Client.FRPClientID, other.Client.FRPClientID)
 }
+
+func TestDeleteWorkerNormalizesMigratedSiblingDualProxy(t *testing.T) {
+	ctx, owner, worker, client := newWorkerIngressTestContext(t)
+	mutation, query := NewMutation(ctx), NewQuery(ctx)
+
+	client, err := mutation.CreateWorkerIngress(owner, worker.ID, client.FRPClientID, 1, workerIngressProxy(t, "ingress", "api.example.test"))
+	require.NoError(t, err)
+
+	db := ctx.GetApp().GetDBManager().GetDefaultDB()
+	rawProxy := []byte(`{"proxies":[{"name":"legacy-sibling","type":"tcp","localPort":9000,"remotePort":19000}]}`)
+	require.NoError(t, db.Exec(
+		`INSERT INTO frp_client_proxies (frp_client_proxy_id, tenant_id, frp_client_id, name, proxy_type, stopped, typed_config, raw_config, config_format) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		"legacy-sibling-id", owner.GetTenantID(), client.FRPClientID, "legacy-sibling", "tcp", false,
+		`{"name":"legacy-sibling","type":"tcp","localPort":9000,"remotePort":19000}`, rawProxy, int(pb.FRPConfigFormat_FRP_CONFIG_FORMAT_JSON),
+	).Error)
+
+	affected, err := mutation.DeleteWorkerForAgents(owner, worker.ID, worker.Version)
+	require.NoError(t, err)
+	require.Len(t, affected, 1)
+
+	sibling, err := query.GetFRPClientProxy(owner, client.FRPClientID, "legacy-sibling-id")
+	require.NoError(t, err)
+	require.Equal(t, rawProxy, sibling.RawConfig)
+	require.Nil(t, sibling.TypedConfig.Data().Configurer())
+}
+
+func TestDeleteWorkerReclaimsEmptyServiceClient(t *testing.T) {
+	ctx, owner, worker, userClient := newWorkerIngressTestContext(t)
+	mutation, query := NewMutation(ctx), NewQuery(ctx)
+	require.NoError(t, mutation.CreateFRPServer(owner, &models.FRPServer{
+		FRPServerID: "entry-reclaim", Name: "entry-reclaim", ConnectURLs: []string{"tcp://entry-reclaim.test:7000"},
+		ConfigMode: models.FRPConfigModeStructured, ConfigFormat: pb.FRPConfigFormat_FRP_CONFIG_FORMAT_JSON,
+		DesiredState: pb.FRPDesiredState_FRP_DESIRED_STATE_RUNNING, ServerConfig: datatypes.NewJSONType(v1.ServerConfig{BindPort: 7000}),
+	}))
+
+	created, err := mutation.CreateFRPService(owner, FRPServicePlacement{
+		AgentID: "a1", FRPServerID: "entry-reclaim", WorkerID: worker.ID,
+	}, serviceTestSource("worker-svc", "tcp", 18090), "")
+	require.NoError(t, err)
+	require.True(t, created.Client.CreatedByService)
+
+	// User-created connector with a worker ingress should remain after worker deletion.
+	_, err = mutation.CreateWorkerIngress(owner, worker.ID, userClient.FRPClientID, userClient.Version, workerIngressProxy(t, "user-ingress", "user.example.test"))
+	require.NoError(t, err)
+
+	affected, err := mutation.DeleteWorkerForAgents(owner, worker.ID, worker.Version)
+	require.NoError(t, err)
+	require.Len(t, affected, 2)
+
+	_, err = query.GetFRPClient(owner, created.Client.FRPClientID)
+	require.Error(t, err)
+
+	kept, err := query.GetFRPClient(owner, userClient.FRPClientID)
+	require.NoError(t, err)
+	require.Equal(t, userClient.FRPClientID, kept.FRPClientID)
+}

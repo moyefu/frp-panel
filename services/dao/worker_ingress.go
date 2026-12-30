@@ -162,6 +162,11 @@ func updateWorkerIngresses(tx *gorm.DB, userInfo models.UserInfo, worker *models
 		if err != nil {
 			return nil, err
 		}
+		if !assigned {
+			if _, err := reclaimServiceClient(tx, userInfo, saved); err != nil {
+				return nil, err
+			}
+		}
 		clients = append(clients, saved)
 	}
 	return clients, nil

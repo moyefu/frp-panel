@@ -335,7 +335,7 @@ export function convert(source: Record<string,Row[]>, report: ConversionReport) 
         p.plugin={type:'unix_domain_socket',unixPath:'@'+address.slice(14)}; p.localIP=''; p.localPort=0
         p.annotations={...p.annotations,ingress:'true',worker_id:workerID}
       }
-      put('frp_client_proxies',{frp_client_proxy_id:assign('proxy',row?.id ?? `${r.client_id}:${proxyName}`),tenant_id:r.tenant_id,frp_client_id:id,worker_id:workerID,name:proxyName,proxy_type:p.type,public_url:'',stopped:boolean(row?.stopped ?? 0,'proxies.stopped'),typed_config:serialized(p),raw_config:blob({proxies:[p]}),config_format:1,...times(row ?? r)})
+      put('frp_client_proxies',{frp_client_proxy_id:assign('proxy',row?.id ?? `${r.client_id}:${proxyName}`),tenant_id:r.tenant_id,frp_client_id:id,worker_id:workerID,name:proxyName,proxy_type:p.type,public_url:'',stopped:boolean(row?.stopped ?? 0,'proxies.stopped'),typed_config:'null',raw_config:blob({proxies:[p]}),config_format:1,...times(row ?? r)})
     }
     for (const v of visitors) {
       configMember(v,'clients.visitors',Object.keys(fields.visitor))

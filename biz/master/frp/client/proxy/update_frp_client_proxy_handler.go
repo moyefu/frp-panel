@@ -83,6 +83,7 @@ func UpdateFRPClientProxy(ctx *app.Context, req *pb.UpdateFRPClientProxyRequest)
 				return nil, err
 			}
 			proxy.Name, proxy.ProxyType, proxy.TypedConfig = config.Name, config.ProxyType, config.TypedConfig
+			proxy.RawConfig = nil
 		} else {
 			source, err := proxyRequestSource(req.GetRawConfig(), req.GetTypedConfigJson(), req.GetConfigFormat())
 			if err != nil {

@@ -521,6 +521,14 @@ func validateFRPClientAggregate(tx *gorm.DB, userInfo models.UserInfo, clientID 
 	for _, proxy := range proxies {
 		names[proxy.Name] = true
 		if len(proxy.RawConfig) > 0 {
+			if proxy.TypedConfig.Data().Configurer() != nil {
+				proxy.TypedConfig = datatypes.NewJSONType(models.FRPClientProxyConfig{})
+				if err := tx.Model(&models.FRPClientProxy{}).
+					Where("tenant_id = ? AND frp_client_id = ? AND frp_client_proxy_id = ?", userInfo.GetTenantID(), clientID, proxy.FRPClientProxyID).
+					Update("typed_config", proxy.TypedConfig).Error; err != nil {
+					return nil, err
+				}
+			}
 			if err := validateFRPClientProxy(proxy); err != nil {
 				return nil, err
 			}

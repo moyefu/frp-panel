@@ -3,9 +3,11 @@ package models
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/utils/logger"
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
 
@@ -57,6 +59,38 @@ func migrateCore(db *gorm.DB) error {
 	}
 	if err := db.AutoMigrate(&WireGuardLink{}); err != nil {
 		return fmt.Errorf("migrate wireguard_links: %w", err)
+	}
+	if err := normalizeDualFRPClientProxyConfigs(db); err != nil {
+		return fmt.Errorf("normalize dual frp_client_proxies configs: %w", err)
+	}
+	return nil
+}
+
+// normalizeDualFRPClientProxyConfigs clears redundant typed_config on proxy rows
+// migrated from v1 with both raw_config and typed_config populated.
+// It scans raw columns so stale or empty JSON objects (e.g. "{}") cannot fail UnmarshalJSON.
+func normalizeDualFRPClientProxyConfigs(db *gorm.DB) error {
+	var rows []struct {
+		FRPClientProxyID string `gorm:"column:frp_client_proxy_id"`
+		RawConfig        []byte `gorm:"column:raw_config"`
+		TypedConfig      string `gorm:"column:typed_config"`
+	}
+	if err := db.Table((&FRPClientProxy{}).TableName()).
+		Select("frp_client_proxy_id", "raw_config", "typed_config").
+		Where("raw_config IS NOT NULL").
+		Scan(&rows).Error; err != nil {
+		return err
+	}
+	emptyTyped := datatypes.NewJSONType(FRPClientProxyConfig{})
+	for _, row := range rows {
+		if len(row.RawConfig) == 0 || strings.TrimSpace(row.TypedConfig) == "null" {
+			continue
+		}
+		if err := db.Model(&FRPClientProxy{}).
+			Where("frp_client_proxy_id = ?", row.FRPClientProxyID).
+			Update("typed_config", emptyTyped).Error; err != nil {
+			return err
+		}
 	}
 	return nil
 }

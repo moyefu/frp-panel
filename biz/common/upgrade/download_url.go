@@ -9,11 +9,13 @@ import (
 
 const DefaultGithubRepo = "moyefu/frp-panel"
 
-// NormalizeBinaryType 规范化升级包类型，返回 "agent"、"full" 或 ""（自动匹配）。
+// NormalizeBinaryType 规范化升级包类型，返回 "agent"、"agent-lite"、"full" 或 ""（自动匹配）。
 func NormalizeBinaryType(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", "auto":
 		return ""
+	case conf.BinaryTypeAgentLite:
+		return conf.BinaryTypeAgentLite
 	case conf.BinaryTypeAgent:
 		return conf.BinaryTypeAgent
 	case conf.BinaryTypeFull:
@@ -23,14 +25,22 @@ func NormalizeBinaryType(raw string) string {
 	}
 }
 
-// AssetNameForPlatform 返回指定系统、架构与包类型（full / agent）对应的 Release 资产文件名。
+// AssetNameForPlatform 返回指定系统、架构与包类型（full / agent / agent-lite）对应的 Release 资产文件名。
 func AssetNameForPlatform(goos, arch, binaryType string) (string, error) {
-	prefix := "frp-panel"
-	if NormalizeBinaryType(binaryType) == conf.BinaryTypeAgent {
-		prefix = "frp-panel-agent"
-	}
+	bt := NormalizeBinaryType(binaryType)
 	osName := strings.ToLower(strings.TrimSpace(goos))
 	machine := strings.ToLower(strings.TrimSpace(arch))
+
+	prefix := "frp-panel"
+	switch bt {
+	case conf.BinaryTypeAgentLite:
+		if osName != "linux" {
+			return "", fmt.Errorf("极简版 agent-lite 仅支持 Linux 平台 (%s %s)", goos, arch)
+		}
+		prefix = "frp-panel-agent-lite"
+	case conf.BinaryTypeAgent:
+		prefix = "frp-panel-agent"
+	}
 
 	switch osName {
 	case "linux":
@@ -53,7 +63,10 @@ func AssetNameForPlatform(goos, arch, binaryType string) (string, error) {
 			case "mips64el":
 				normalized = "mips64le"
 			}
-			if NormalizeBinaryType(binaryType) == conf.BinaryTypeFull {
+			if bt == conf.BinaryTypeAgentLite {
+				return "frp-panel-agent-lite-linux-" + normalized, nil
+			}
+			if bt == conf.BinaryTypeFull {
 				return "", fmt.Errorf("暂不支持全量包 (%s %s)，请使用精简版 agent", goos, arch)
 			}
 			return "frp-panel-agent-linux-" + normalized, nil

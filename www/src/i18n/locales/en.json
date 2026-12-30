@@ -397,6 +397,7 @@
       "notInstalled": "Not installed",
       "binaryType": "Binary flavor",
       "binaryAgent": "Slim (agent)",
+      "binaryAgentLite": "Lite (Router)",
       "binaryFull": "Full (master+agent)"
     },
     "visitors": {
@@ -1396,6 +1397,7 @@
     "binaryType": "Package type",
     "binaryTypeAuto": "Match node binary automatically (recommended)",
     "binaryTypeAgent": "Slim agent (frp-panel-agent)",
+    "binaryTypeAgentLite": "Lite (Linux router, without gateway/gVisor/Worker)",
     "binaryTypeFull": "Full binary (frp-panel)",
     "binaryTypeHint": "Slim nodes stay slim and full nodes stay full to preserve master commands. You can also switch flavor explicitly.",
     "ignoreVersionAction": "Mute {{version}} update prompt",
@@ -1468,6 +1470,8 @@
     "installService": "Install as a service",
     "releaseVersion": "Release version",
     "githubProxy": "GitHub download mirror",
+    "binaryType": "Binary Flavor",
+    "binaryTypeHint": "Lite removes the gateway (frps), gVisor, and Worker for a much smaller binary suited to OpenWrt/MIPS routers.",
     "githubProxyDirect": "None (Direct GitHub)",
     "customDownloadUrl": "Custom download URL (optional)",
     "customDownloadUrlPlaceholder": "Leave empty to auto-detect OS and architecture",

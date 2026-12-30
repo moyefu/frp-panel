@@ -1,3 +1,5 @@
+//go:build !agent_lite
+
 package frps
 
 import (

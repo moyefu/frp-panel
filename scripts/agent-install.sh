@@ -7,6 +7,7 @@ GITHUB_PROXY=""
 DOWNLOAD_URL=""
 REPO="moyefu/frp-panel"
 BINARY_TYPE="agent"
+BINARY_TYPE_EXPLICIT="0"
 INSTALL_DIR=""
 INSECURE="0"
 
@@ -16,15 +17,15 @@ Usage:
   agent-install.sh [options] -- <frp-panel args...>
 
 Options:
-  --mode <run|install|join-install>  Run directly, install service, or join + install service (default: install)
-  --version <tag>                    Release version tag or latest (default: latest)
-  --github-proxy <prefix>            GitHub download mirror prefix, e.g. https://githubdown.moyefu.cn/
-  --download-url <url>               Custom direct binary download URL (overrides --github-proxy and --version)
-  --repo <owner/repo>                GitHub repository (default: moyefu/frp-panel)
-  --binary-type <agent|full>         Release binary flavor (default: agent)
-  --install-dir <dir>                Installation directory override
-  --insecure                         Allow insecure TLS when downloading
-  -h, --help                         Show this help
+  --mode <run|install|join-install>     Run directly, install service, or join + install service (default: install)
+  --version <tag>                       Release version tag or latest (default: latest)
+  --github-proxy <prefix>               GitHub download mirror prefix, e.g. https://githubdown.moyefu.cn/
+  --download-url <url>                  Custom direct binary download URL (overrides --github-proxy and --version)
+  --repo <owner/repo>                   GitHub repository (default: moyefu/frp-panel)
+  --binary-type <agent|agent-lite|full> Release binary flavor (default: agent; auto agent-lite on MIPS)
+  --install-dir <dir>                   Installation directory override
+  --insecure                            Allow insecure TLS when downloading
+  -h, --help                            Show this help
 EOF
 }
 
@@ -52,6 +53,7 @@ while [ "$#" -gt 0 ]; do
       ;;
     --binary-type)
       BINARY_TYPE="${2:-}"
+      BINARY_TYPE_EXPLICIT="1"
       shift 2
       ;;
     --install-dir)
@@ -88,9 +90,10 @@ esac
 
 case "$BINARY_TYPE" in
   agent) PREFIX="frp-panel-agent" ;;
+  agent-lite) PREFIX="frp-panel-agent-lite" ;;
   full) PREFIX="frp-panel" ;;
   *)
-    echo "Unsupported --binary-type: $BINARY_TYPE (expected agent or full)" >&2
+    echo "Unsupported --binary-type: $BINARY_TYPE (expected agent, agent-lite, or full)" >&2
     exit 1
     ;;
 esac
@@ -215,11 +218,22 @@ setup_sudo() {
 
 OS="$(detect_os)"
 ARCH="$(detect_arch)"
+if [ "$BINARY_TYPE" = "agent-lite" ] && [ "$OS" != "linux" ] && [ -z "$DOWNLOAD_URL" ]; then
+  echo "Error: --binary-type agent-lite is only supported on Linux (detected: ${OS}/${ARCH})." >&2
+  exit 1
+fi
 case "$ARCH" in
   mips|mipsle|mips64|mips64le)
-    if [ "$BINARY_TYPE" = "full" ] && [ -z "$DOWNLOAD_URL" ]; then
-      echo "Warning: full binary is not published for linux/${ARCH}; falling back to slim frp-panel-agent binary." >&2
-      PREFIX="frp-panel-agent"
+    if [ -z "$DOWNLOAD_URL" ]; then
+      if [ "$BINARY_TYPE_EXPLICIT" = "0" ]; then
+        echo "Info: defaulting to router agent-lite binary for linux/${ARCH}." >&2
+        BINARY_TYPE="agent-lite"
+        PREFIX="frp-panel-agent-lite"
+      elif [ "$BINARY_TYPE" = "full" ]; then
+        echo "Warning: full binary is not published for linux/${ARCH}; falling back to router frp-panel-agent-lite binary." >&2
+        BINARY_TYPE="agent-lite"
+        PREFIX="frp-panel-agent-lite"
+      fi
     fi
     ;;
 esac

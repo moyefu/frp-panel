@@ -1,3 +1,5 @@
+//go:build !frpp_agent
+
 package app
 
 import (
@@ -9,10 +11,12 @@ import (
 	"github.com/VaalaCat/frp-panel/utils/logger"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
 )
+
+func (c *Context) GetGinCtx() *gin.Context {
+	return c.Context.(*gin.Context)
+}
 
 func Wrapper[T common.ReqType, U common.RespType](appInstance Application, handler func(*Context, *T) (*U, error)) func(c *gin.Context) {
 	return func(c *gin.Context) {
@@ -55,37 +59,4 @@ func respCodeOf(err error) pb.RespCode {
 		return pb.RespCode_RESP_CODE_NOT_FOUND
 	}
 	return pb.RespCode_RESP_CODE_INVALID
-}
-
-func WrapperServerMsg[T common.ReqType, U common.RespType](ctx *Context, req *pb.MasterMessage,
-	handler func(*Context, *T) (*U, error)) *pb.AgentMessage {
-	r := new(T)
-	if err := common.GetServerMessageRequest(req.GetData(), r, proto.Unmarshal); err != nil {
-		logger.Logger(ctx).WithError(err).Errorf("cannot unmarshal")
-		return AgentErrorResponse(req, codes.InvalidArgument, "invalid request payload")
-	}
-
-	resp, err := handler(ctx, r)
-	if err != nil {
-		logger.Logger(ctx).WithError(err).Errorf("handler error")
-		return AgentErrorResponse(req, codes.Internal, err.Error())
-	}
-
-	message, ok := any(resp).(proto.Message)
-	if !ok {
-		return AgentErrorResponse(req, codes.Internal, "invalid response payload")
-	}
-	data, err := proto.Marshal(message)
-	if err != nil {
-		return AgentErrorResponse(req, codes.Internal, err.Error())
-	}
-	return &pb.AgentMessage{Event: req.GetEvent(), Data: data}
-}
-
-// AgentErrorResponse 按统一控制协议编码错误，并保留请求关联信息。
-func AgentErrorResponse(request *pb.MasterMessage, code codes.Code, message string) *pb.AgentMessage {
-	// 控制错误使用 protobuf 载荷，不再传递裸字符串。
-	data, _ := proto.Marshal(&pb.ControlError{Code: int32(code), Message: message})
-	return &pb.AgentMessage{AgentId: request.GetAgentId(), SessionId: request.GetSessionId(), RequestId: request.GetRequestId(),
-		Kind: pb.MessageKind_MESSAGE_KIND_RESPONSE, Event: pb.Event_EVENT_ERROR, Data: data}
 }

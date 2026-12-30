@@ -66,6 +66,7 @@ export function AgentConnection({
   >({})
   const [revealed, setRevealed] = useState(false)
   const [installService, setInstallService] = useState(false)
+  const [binaryType, setBinaryType] = useState<"agent" | "agent-lite">("agent")
   const [releaseDraft, setReleaseDraft] = useState<string>()
   const [proxyDraft, setProxyDraft] = useState<string>()
   const [transportDraft, setTransportDraft] = useState<"grpc" | "websocket">()
@@ -142,6 +143,7 @@ export function AgentConnection({
         releaseTag: resolvedReleaseTag,
         githubProxy: activeGithubProxy,
         customDownloadUrl: draft.binaryUrl?.trim() || undefined,
+        binaryType: settings.system === "linux" ? binaryType : "agent",
       })
     : buildAgentDeployCommand({
         agentId: agent.agentId,
@@ -385,6 +387,32 @@ export function AgentConnection({
                   )
                 })}
             </div>
+          )}
+          {usesScript && settings.system === "linux" && (
+            <Field>
+              <FieldLabel className="text-ui">
+                {t("agentAccess.binaryType")}
+              </FieldLabel>
+              <ToggleGroup
+                variant="outline"
+                value={[binaryType]}
+                onValueChange={(values) => {
+                  if (values[0] === "agent" || values[0] === "agent-lite") {
+                    setBinaryType(values[0])
+                  }
+                }}
+              >
+                <ToggleGroupItem value="agent">
+                  {t("agent.runtime.binaryAgent")}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="agent-lite">
+                  {t("agent.runtime.binaryAgentLite")}
+                </ToggleGroupItem>
+              </ToggleGroup>
+              <FieldDescription className="text-ui">
+                {t("agentAccess.binaryTypeHint")}
+              </FieldDescription>
+            </Field>
           )}
           {settings.method === "binary" && (
             <div className="grid items-start gap-3 sm:grid-cols-2">

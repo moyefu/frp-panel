@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/gin-gonic/gin"
-
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/wg/multibind"
@@ -49,8 +47,8 @@ func (w *wireGuard) initTransports() error {
 		multibind.NewTransport(wsTrans, "ws"),
 	)
 
-	engine := gin.New()
-	engine.Any(defs.DefaultWSHandlerPath, newWSTransportGinHandler(wsTrans.HandleHTTP, func(err error) {
+	mux := http.NewServeMux()
+	mux.Handle(defs.DefaultWSHandlerPath, newWSTransportHTTPHandler(wsTrans.HandleHTTP, func(err error) {
 		w.svcLogger.WithError(err).Debug("websocket transport request ended")
 	}))
 
@@ -59,7 +57,7 @@ func (w *wireGuard) initTransports() error {
 	if listenPort == 0 {
 		listenPort = w.ifce.GetListenPort()
 	}
-	srv, err := startWSHTTPServer(fmt.Sprintf(":%d", listenPort), engine)
+	srv, err := startWSHTTPServer(fmt.Sprintf(":%d", listenPort), mux)
 	if err != nil {
 		return errors.Join(fmt.Errorf("listen ws transport on port %d", listenPort), err)
 	}

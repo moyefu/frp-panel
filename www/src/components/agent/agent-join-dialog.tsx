@@ -89,6 +89,7 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
   const [rpcDraft, setRpcDraft] = useState<string>()
   const [dockerImageDraft, setDockerImage] = useState<string>()
   const [installService, setInstallService] = useState(true)
+  const [binaryType, setBinaryType] = useState<"agent" | "agent-lite">("agent")
   const [proxyDraft, setProxyDraft] = useState<string>()
   const dockerImage =
     dockerImageDraft ?? agentDockerImage(platform.data?.agentReleaseTag)
@@ -144,6 +145,7 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
         mode: installService ? "join-install" : "run",
         releaseTag: platform.data?.agentReleaseTag || "latest",
         githubProxy: activeGithubProxy,
+        binaryType: target === "linux" ? binaryType : "agent",
       })
   const outputKind = isDocker ? dockerJoin!.kind : deployCommand!.kind
   const issues = isDocker
@@ -268,6 +270,32 @@ function AgentJoinForm({ onClose }: { onClose: () => void }) {
         ))}
         {!isDocker && (
           <>
+            {target === "linux" && (
+              <Field>
+                <FieldLabel className="text-ui">
+                  {t("agentAccess.binaryType")}
+                </FieldLabel>
+                <ToggleGroup
+                  variant="outline"
+                  value={[binaryType]}
+                  onValueChange={(values) => {
+                    if (values[0] === "agent" || values[0] === "agent-lite") {
+                      setBinaryType(values[0])
+                    }
+                  }}
+                >
+                  <ToggleGroupItem value="agent">
+                    {t("agent.runtime.binaryAgent")}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="agent-lite">
+                    {t("agent.runtime.binaryAgentLite")}
+                  </ToggleGroupItem>
+                </ToggleGroup>
+                <FieldDescription className="text-ui">
+                  {t("agentAccess.binaryTypeHint")}
+                </FieldDescription>
+              </Field>
+            )}
             <Field>
               <FieldLabel className="text-ui" htmlFor="join-github-proxy">
                 {t("agentAccess.githubProxy")}

@@ -397,6 +397,7 @@
       "notInstalled": "未安装",
       "binaryType": "程序包类型",
       "binaryAgent": "精简版 (agent)",
+      "binaryAgentLite": "极简版 (Lite)",
       "binaryFull": "全量版 (full)"
     },
     "visitors": {
@@ -1391,6 +1392,7 @@
     "binaryType": "安装包类型",
     "binaryTypeAuto": "按节点类型自动匹配（推荐）",
     "binaryTypeAgent": "精简版 (frp-panel-agent)",
+    "binaryTypeAgentLite": "极简版（Linux 路由器，无网关/gVisor/Worker）",
     "binaryTypeFull": "全量版 (frp-panel)",
     "binaryTypeHint": "精简版自动保持精简版，全量版自动保持全量版以防误删 master 命令；也可手动切换包类型。",
     "ignoreVersionAction": "忽略 {{version}} 升级提示",
@@ -1463,6 +1465,8 @@
     "installService": "安装为服务",
     "releaseVersion": "发布版本",
     "githubProxy": "GitHub 下载加速",
+    "binaryType": "安装版本",
+    "binaryTypeHint": "极简版裁剪了网关(frps)、gVisor 与 Worker，体积大幅缩小，适合 OpenWrt/MIPS 等空间受限的路由器。",
     "githubProxyDirect": "无（直连 GitHub）",
     "customDownloadUrl": "自定义下载地址（可选）",
     "customDownloadUrlPlaceholder": "留空自动识别系统与架构",

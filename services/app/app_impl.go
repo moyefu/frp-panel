@@ -8,7 +8,6 @@ import (
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/models"
 	"github.com/VaalaCat/frp-panel/utils/logger"
-	"github.com/casbin/casbin/v2"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc/credentials"
 )
@@ -38,7 +37,7 @@ type application struct {
 	runtimeConfig        atomic.Pointer[models.RuntimeConfig]
 	currentRole          string
 	permManager          PermissionManager
-	enforcer             *casbin.Enforcer
+	enforcer             Enforcer
 	workerExecManager    WorkerExecManager
 	workersManager       WorkersManager
 	wireGuardManager     WireGuardManager
@@ -92,12 +91,12 @@ func (a *application) SetWorkerExecManager(w WorkerExecManager) {
 }
 
 // GetEnforcer implements Application.
-func (a *application) GetEnforcer() *casbin.Enforcer {
+func (a *application) GetEnforcer() Enforcer {
 	return a.enforcer
 }
 
 // SetEnforcer implements Application.
-func (a *application) SetEnforcer(c *casbin.Enforcer) {
+func (a *application) SetEnforcer(c Enforcer) {
 	a.enforcer = c
 }
 

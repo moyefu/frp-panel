@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	BinaryTypeFull  = "full"
-	BinaryTypeAgent = "agent"
+	BinaryTypeFull      = "full"
+	BinaryTypeAgent     = "agent"
+	BinaryTypeAgentLite = "agent-lite"
 )
 
 var (
@@ -25,21 +26,28 @@ var (
 	ReleaseTag = "latest"
 )
 
-// SetBinaryType 记录当前二进制类型（full 或 agent）。
+// SetBinaryType 记录当前二进制类型（full、agent 或 agent-lite）。
 func SetBinaryType(t string) {
-	if strings.EqualFold(strings.TrimSpace(t), BinaryTypeAgent) {
+	switch strings.ToLower(strings.TrimSpace(t)) {
+	case BinaryTypeAgentLite:
+		binaryType = BinaryTypeAgentLite
+	case BinaryTypeAgent:
 		binaryType = BinaryTypeAgent
-		return
+	default:
+		binaryType = BinaryTypeFull
 	}
-	binaryType = BinaryTypeFull
 }
 
-// GetBinaryType 返回当前二进制类型（full 或 agent）。
+// GetBinaryType 返回当前二进制类型（full、agent 或 agent-lite）。
 func GetBinaryType() string {
-	if strings.EqualFold(strings.TrimSpace(binaryType), BinaryTypeAgent) {
+	switch strings.ToLower(strings.TrimSpace(binaryType)) {
+	case BinaryTypeAgentLite:
+		return BinaryTypeAgentLite
+	case BinaryTypeAgent:
 		return BinaryTypeAgent
+	default:
+		return BinaryTypeFull
 	}
-	return BinaryTypeFull
 }
 
 // GetReleaseTag 返回构建的下载标签。

@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,8 +13,8 @@ import (
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
+	"github.com/VaalaCat/frp-panel/utils"
 	"github.com/VaalaCat/frp-panel/utils/logger"
-	"github.com/imroc/req/v3"
 )
 
 func workerdInstallDir() (string, error) {
@@ -35,11 +34,7 @@ func reportRuntimeEnvAsync(cfg conf.Config) {
 	go func() {
 		reportCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		client := req.C().SetTimeout(5 * time.Second)
-		client.SetTLSClientConfig(&tls.Config{
-			InsecureSkipVerify: cfg.Agent.TLSInsecureSkipVerify,
-			MinVersion:         tls.VersionTLS12,
-		})
+		client := utils.NewHTTPClientWithTLS(5*time.Second, cfg.Agent.TLSInsecureSkipVerify)
 		payload := struct {
 			AgentID    string                `json:"agent_id"`
 			Secret     string                `json:"secret"`
@@ -49,7 +44,7 @@ func reportRuntimeEnvAsync(cfg conf.Config) {
 			Secret:     cfg.Agent.Secret,
 			RuntimeEnv: bizupgrade.DetectRuntimeEnv(),
 		}
-		if _, err := client.R().SetContext(reportCtx).SetBodyJsonMarshal(payload).Post(apiURL + "/api/v2/agent/runtime-env"); err != nil {
+		if err := utils.PostJSONWithTLS(reportCtx, client, apiURL+"/api/v2/agent/runtime-env", payload); err != nil {
 			logger.Logger(context.Background()).WithError(err).Debug("report agent runtime env after workerd install failed")
 		}
 	}()

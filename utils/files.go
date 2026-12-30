@@ -3,10 +3,13 @@ package utils
 import (
 	"compress/gzip"
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"math/rand"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,7 +22,6 @@ import (
 	"github.com/VaalaCat/frp-panel/utils/logger"
 	"github.com/failsafe-go/failsafe-go"
 	"github.com/failsafe-go/failsafe-go/retrypolicy"
-	"github.com/imroc/req/v3"
 	"github.com/mattn/go-isatty"
 	"github.com/schollz/progressbar/v3"
 	"go.uber.org/multierr"
@@ -111,22 +113,27 @@ func DownloadFile(ctx context.Context, url string, proxyUrl string) (string, err
 	return DownloadFileWithProgress(ctx, url, proxyUrl, nil)
 }
 
-func newDownloadClient(proxyUrl string, forceHTTP1 bool) *req.Client {
-	// 禁用 req/v3 默认的 2 分钟总请求超时，改用响应头超时 + 无数据卡死检测，
+func newDownloadClient(proxyUrl string, forceHTTP1 bool) (*http.Client, *http.Transport, error) {
+	// 禁用默认总请求超时，改用响应头超时 + 无数据卡死检测，
 	// 避免慢速网络下载几十 MB 安装包时被总超时强制掐断并反复重试。
-	cli := req.C().SetTimeout(0)
-	cli.GetTransport().SetResponseHeaderTimeout(downloadResponseHeaderTimeout)
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.ResponseHeaderTimeout = downloadResponseHeaderTimeout
 	if forceHTTP1 {
-		cli.EnableForceHTTP1()
+		tr.ForceAttemptHTTP2 = false
+		tr.TLSNextProto = make(map[string]func(authority string, c *tls.Conn) http.RoundTripper)
 	}
 	if len(proxyUrl) > 0 {
-		cli = cli.SetProxyURL(proxyUrl)
+		parsedProxy, err := url.Parse(proxyUrl)
+		if err != nil {
+			return nil, nil, fmt.Errorf("invalid proxy url %q: %w", proxyUrl, err)
+		}
+		tr.Proxy = http.ProxyURL(parsedProxy)
 	}
-	return cli
+	return &http.Client{Transport: tr, Timeout: 0}, tr, nil
 }
 
 // DownloadFileWithProgress 下载文件到一个临时文件，并通过 onProgress 回调上报已下载字节数与总字节数。
-func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, onProgress func(downloaded, total int64)) (string, error) {
+func DownloadFileWithProgress(ctx context.Context, downloadURL string, proxyUrl string, onProgress func(downloaded, total int64)) (string, error) {
 	os.MkdirAll(TmpFileDir, 0777)
 
 	tmpPath, err := os.MkdirTemp(TmpFileDir, "downloads")
@@ -137,7 +144,7 @@ func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, 
 	tmpFileName := generateRandomFileName("download", ".tmp")
 	fileFullPath := path.Join(tmpPath, tmpFileName)
 
-	logger.Logger(ctx).Infof("Downloading file from url: %s with proxy: %s", url, proxyUrl)
+	logger.Logger(ctx).Infof("Downloading file from url: %s with proxy: %s", downloadURL, proxyUrl)
 
 	// 进度条：仅在交互式终端展示，避免污染 service 日志
 	showProgress := isatty.IsTerminal(os.Stderr.Fd())
@@ -154,10 +161,13 @@ func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, 
 		attempt++
 		forceHTTP1 := attempt > 1
 		if forceHTTP1 {
-			logger.Logger(ctx).Warnf("retrying download (attempt %d) with fresh HTTP/1.1 connection: %s", attempt, url)
+			logger.Logger(ctx).Warnf("retrying download (attempt %d) with fresh HTTP/1.1 connection: %s", attempt, downloadURL)
 		}
-		cli := newDownloadClient(proxyUrl, forceHTTP1)
-		defer cli.GetTransport().CloseIdleConnections()
+		cli, tr, err := newDownloadClient(proxyUrl, forceHTTP1)
+		if err != nil {
+			return err
+		}
+		defer tr.CloseIdleConnections()
 
 		_ = os.Remove(fileFullPath)
 
@@ -171,6 +181,7 @@ func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, 
 			mu           sync.Mutex
 			bar          *progressbar.ProgressBar
 			lastBytes    int64
+			lastReport   time.Time
 		)
 		lastActivity.Store(time.Now().UnixNano())
 
@@ -209,23 +220,51 @@ func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, 
 			callbackInterval = 15 * time.Millisecond
 		}
 
-		callback := func(info req.DownloadInfo) {
-			if info.Response == nil || info.Response.Response == nil {
-				return
+		req, err := http.NewRequestWithContext(attemptCtx, http.MethodGet, downloadURL, nil)
+		if err != nil {
+			return err
+		}
+		resp, err := cli.Do(req)
+		if err != nil {
+			if stalled.Load() && ctx.Err() == nil {
+				return fmt.Errorf("download stalled: no data received for %s: %w", downloadIdleTimeout, err)
 			}
-			if info.DownloadedSize > lastSeen.Load() {
-				lastSeen.Store(info.DownloadedSize)
+			return err
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode >= 500 {
+			return fmt.Errorf("server error: %d", resp.StatusCode)
+		}
+		if resp.StatusCode >= 400 {
+			return fmt.Errorf("download HTTP %d", resp.StatusCode)
+		}
+
+		outFile, err := os.Create(fileFullPath)
+		if err != nil {
+			return err
+		}
+
+		reportProgress := func(downloaded int64, force bool) {
+			if downloaded > lastSeen.Load() {
+				lastSeen.Store(downloaded)
 				lastActivity.Store(time.Now().UnixNano())
 			}
 			if !showProgress && onProgress == nil {
 				return
 			}
+			now := time.Now()
+			if !force && !lastReport.IsZero() && now.Sub(lastReport) < callbackInterval {
+				return
+			}
+			lastReport = now
+
 			mu.Lock()
 			defer mu.Unlock()
 
 			if showProgress {
 				if bar == nil {
-					max := info.Response.ContentLength
+					max := resp.ContentLength
 					if max <= 0 {
 						max = -1
 					}
@@ -240,42 +279,67 @@ func DownloadFileWithProgress(ctx context.Context, url string, proxyUrl string, 
 					)
 				}
 
-				delta := info.DownloadedSize - lastBytes
+				delta := downloaded - lastBytes
 				if delta > 0 {
 					_ = bar.Add64(delta)
-					lastBytes = info.DownloadedSize
+					lastBytes = downloaded
 				}
 			}
 			if onProgress != nil {
-				onProgress(info.DownloadedSize, info.Response.ContentLength)
+				onProgress(downloaded, resp.ContentLength)
 			}
 		}
 
-		resp, err := cli.R().
-			SetContext(attemptCtx).
-			SetOutputFile(fileFullPath).
-			SetDownloadCallbackWithInterval(callback, callbackInterval).
-			SetRetryCount(0).
-			Get(url)
+		const maxExpectedSizeBytes = 1024 * 1024 * 1024 // 1 GiB
+		buf := make([]byte, 32*1024)
+		var downloaded int64
+		var copyErr error
+		for {
+			nr, readErr := resp.Body.Read(buf)
+			if nr > 0 {
+				nw, writeErr := outFile.Write(buf[:nr])
+				if nw > 0 {
+					downloaded += int64(nw)
+					reportProgress(downloaded, false)
+				}
+				if writeErr != nil {
+					copyErr = writeErr
+					break
+				}
+				if nr != nw {
+					copyErr = io.ErrShortWrite
+					break
+				}
+				if downloaded > maxExpectedSizeBytes {
+					copyErr = fmt.Errorf("downloaded file too large (%d bytes > %d bytes), refusing to proceed; please check DownloadURL/GithubProxy",
+						downloaded, int64(maxExpectedSizeBytes))
+					break
+				}
+			}
+			if readErr != nil {
+				if readErr != io.EOF {
+					copyErr = readErr
+				}
+				break
+			}
+		}
 
 		if bar != nil {
 			_ = bar.Finish()
 			_, _ = fmt.Fprintln(os.Stderr)
 		}
-		if err != nil {
+
+		closeErr := outFile.Close()
+		if copyErr != nil {
 			if stalled.Load() && ctx.Err() == nil {
-				return fmt.Errorf("download stalled: no data received for %s: %w", downloadIdleTimeout, err)
+				return fmt.Errorf("download stalled: no data received for %s: %w", downloadIdleTimeout, copyErr)
 			}
-			return err
+			return copyErr
 		}
-		if resp != nil && resp.StatusCode >= 500 {
-			return fmt.Errorf("server error: %d", resp.StatusCode)
-		}
-		if resp != nil && resp.StatusCode >= 400 {
-			return fmt.Errorf("download HTTP %d", resp.StatusCode)
+		if closeErr != nil {
+			return closeErr
 		}
 
-		const maxExpectedSizeBytes = 1024 * 1024 * 1024 // 1 GiB
 		if st, statErr := os.Stat(fileFullPath); statErr == nil {
 			if st.Size() > maxExpectedSizeBytes {
 				return fmt.Errorf("downloaded file too large (%d bytes > %d bytes), refusing to proceed; please check DownloadURL/GithubProxy",

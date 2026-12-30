@@ -30,10 +30,10 @@ func parseRequestedBinaryType(ctx *app.Context) (string, error) {
 	switch raw {
 	case "", "auto":
 		return "", nil
-	case conf.BinaryTypeAgent, conf.BinaryTypeFull:
+	case conf.BinaryTypeAgent, conf.BinaryTypeAgentLite, conf.BinaryTypeFull:
 		return raw, nil
 	default:
-		return "", fmt.Errorf("invalid binary_type: %q (expected auto, agent, or full)", raw)
+		return "", fmt.Errorf("invalid binary_type: %q (expected auto, agent, agent-lite, or full)", raw)
 	}
 }
 

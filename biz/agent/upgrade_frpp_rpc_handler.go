@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
 	"strings"
 	"sync"
@@ -13,8 +12,8 @@ import (
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
+	"github.com/VaalaCat/frp-panel/utils"
 	"github.com/VaalaCat/frp-panel/utils/logger"
-	"github.com/imroc/req/v3"
 )
 
 type upgradeProgressReportPayload struct {
@@ -30,11 +29,7 @@ func makeUpgradeProgressReporter(cfg conf.Config) func(bizupgrade.Progress) {
 	}
 	reportURL := apiURL + "/api/v2/agent/upgrade/report"
 	currentVersion := conf.GetVersion().GitVersion
-	client := req.C().SetTimeout(5 * time.Second)
-	client.SetTLSClientConfig(&tls.Config{
-		InsecureSkipVerify: cfg.Agent.TLSInsecureSkipVerify,
-		MinVersion:         tls.VersionTLS12,
-	})
+	client := utils.NewHTTPClientWithTLS(5*time.Second, cfg.Agent.TLSInsecureSkipVerify)
 	var (
 		mu             sync.Mutex
 		lastSentAt     time.Time
@@ -61,7 +56,7 @@ func makeUpgradeProgressReporter(cfg conf.Config) func(bizupgrade.Progress) {
 			Secret:   cfg.Agent.Secret,
 			Progress: p,
 		}
-		if _, err := client.R().SetBodyJsonMarshal(payload).Post(reportURL); err != nil {
+		if err := utils.PostJSONWithTLS(context.Background(), client, reportURL, payload); err != nil {
 			logger.Logger(context.Background()).WithError(err).Debug("report upgrade progress failed")
 		}
 	}

@@ -123,6 +123,11 @@ jobs:
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Install UPX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y upx-ucl
+
       - name: Compile binaries and frontend
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}

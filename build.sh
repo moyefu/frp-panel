@@ -5,7 +5,7 @@ set -e
 usage() {
     echo "Usage: $0 [--platform <platform>] [--bintype <bintype>] [--arch <arch>] [--skip-frontend] [--current]"
     echo "Platforms: windows, linux, darwin, all"
-    echo "Binary Types: full, agent, all"
+    echo "Binary Types: full, agent, agent-lite, all"
     echo "Architectures: amd64, arm64, arm, riscv64, mips, mipsle, mips64, mips64le, all"
     echo "Example: $0 --platform linux --bintype full --arch amd64"
     exit 1
@@ -75,6 +75,25 @@ else
     cd www && pnpm install --frozen-lockfile && pnpm build && cd ..
 fi
 
+# Compress router agent-lite binaries with UPX on supported architectures
+compress_upx() {
+    local file=$1
+    local arch=$2
+    case "$arch" in
+        amd64|arm64|arm|mips|mipsle) ;;
+        *)
+            echo "Skipping UPX for ${file} (unsupported arch: ${arch})"
+            return 0
+            ;;
+    esac
+    if ! command -v upx >/dev/null 2>&1; then
+        echo "Warning: upx not found; leaving ${file} uncompressed"
+        return 0
+    fi
+    echo "Compressing ${file} with UPX (--best --lzma)"
+    upx --best --lzma "$file"
+}
+
 # Build function
 build_binary() {
     local platform=$1
@@ -82,17 +101,28 @@ build_binary() {
     local bintype=$3
     local output_name=""
     local source_path=""
+    local build_tags=""
 
-    # Determine output name and source path
+    # Determine output name, source path, and build tags
     if [[ "$bintype" == "full" ]]; then
         source_path="cmd/frpp/*.go"
         output_name="frp-panel"
     elif [[ "$bintype" == "agent" || "$bintype" == "client" ]]; then
         source_path="cmd/frppc/*.go"
         output_name="frp-panel-agent"
+        build_tags="frpp_agent"
+    elif [[ "$bintype" == "agent-lite" ]]; then
+        source_path="cmd/frppc/*.go"
+        output_name="frp-panel-agent-lite"
+        build_tags="frpp_agent agent_lite"
     else
         echo "Invalid binary type"
         return 1
+    fi
+
+    local tag_args=()
+    if [[ -n "$build_tags" ]]; then
+        tag_args=(-tags "$build_tags")
     fi
 
     # Set executable extension for Windows
@@ -103,7 +133,6 @@ build_binary() {
 
     # Special handling for ARM architectures
     local goarch="$arch"
-    local goarm=""
     if [[ "$arch" == "arm" ]]; then
         goarch="arm"
         if [[ "$platform" == "linux" ]]; then
@@ -111,7 +140,10 @@ build_binary() {
             for arm_version in 7 6; do
                 local arm_output="${output_name}-${platform}-armv${arm_version}l${exe_ext}"
                 CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" GOARM="$arm_version" \
-                go build -trimpath -o "dist/${arm_output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+                go build -trimpath "${tag_args[@]}" -o "dist/${arm_output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+                if [[ "$bintype" == "agent-lite" ]]; then
+                    compress_upx "dist/${arm_output}" "$arch"
+                fi
             done
             return 0
         fi
@@ -127,10 +159,13 @@ build_binary() {
     local output="${output_name}-${platform}-${arch}${exe_ext}"
     if [[ -n "$gomips" ]]; then
         CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" GOMIPS="$gomips" \
-        go build -trimpath -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+        go build -trimpath "${tag_args[@]}" -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
     else
         CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" \
-        go build -trimpath -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+        go build -trimpath "${tag_args[@]}" -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+    fi
+    if [[ "$bintype" == "agent-lite" && "$platform" == "linux" ]]; then
+        compress_upx "dist/${output}" "$arch"
     fi
 }
 
@@ -145,7 +180,7 @@ fi
 # Binary types array
 BINTYPES=()
 if [[ "$BINTYPE" == "all" ]]; then
-    BINTYPES=("full" "agent")
+    BINTYPES=("full" "agent" "agent-lite")
 else
     BINTYPES=("$BINTYPE")
 fi
@@ -157,7 +192,9 @@ for platform in "${PLATFORMS[@]}"; do
             # 设置darwin和windows的白名单arch，只能是 arm64 amd64
             if [[ "$platform" == "darwin" && "$arch" != "arm64" && "$arch" != "amd64" ]]; then continue; fi
             if [[ "$platform" == "windows" && "$arch" != "arm64" && "$arch" != "amd64" ]]; then continue; fi
-            # MIPS builds only support linux slim agent (modernc.org/libc sqlite in full binary excludes mips)
+            # agent-lite is Linux-only (router/embedded)
+            if [[ "$bintype" == "agent-lite" && "$platform" != "linux" ]]; then continue; fi
+            # MIPS builds only support linux slim agent / agent-lite (modernc.org/libc sqlite in full binary excludes mips)
             if [[ "$arch" == "mips" || "$arch" == "mipsle" || "$arch" == "mips64" || "$arch" == "mips64le" ]]; then
                 if [[ "$platform" != "linux" || "$bintype" == "full" ]]; then continue; fi
             fi

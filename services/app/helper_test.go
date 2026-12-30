@@ -1,3 +1,5 @@
+//go:build !frpp_agent
+
 package app
 
 import (

@@ -49,19 +49,26 @@ export function resolveAgentReleaseTag(platformTag?: string, draft?: string) {
   return draft?.trim() || platformTag || "latest"
 }
 
+export type AgentBinaryType = "agent" | "agent-lite" | "full"
+
 export function agentReleaseURL(
   system: AgentDeploySettings["system"],
   architecture: AgentDeploySettings["architecture"],
   version = "latest",
   githubProxy = "",
-  binaryType: "agent" | "full" = "agent"
+  binaryType: AgentBinaryType = "agent"
 ) {
   version = version.trim() || "latest"
   const release =
     version === "latest"
       ? "latest/download"
       : `download/${encodeURIComponent(version)}`
-  const prefix = binaryType === "full" ? "frp-panel" : "frp-panel-agent"
+  const prefix =
+    binaryType === "full"
+      ? "frp-panel"
+      : binaryType === "agent-lite" && system === "linux"
+        ? "frp-panel-agent-lite"
+        : "frp-panel-agent"
   const url = `https://github.com/${GITHUB_REPO}/releases/${release}/${prefix}-${system}-${architecture}${system === "windows" ? ".exe" : ""}`
   const proxy = normalizeGithubProxyUrl(githubProxy)
   return proxy ? proxy + url : url
@@ -100,7 +107,7 @@ export type AgentScriptInput = {
   releaseTag?: string
   githubProxy?: string
   customDownloadUrl?: string
-  binaryType?: "agent" | "full"
+  binaryType?: AgentBinaryType
 } & (
   | {
       agentId: string
@@ -217,7 +224,9 @@ export function buildAgentScriptCommand(
         : [
             ...(tag ? ["--version", quote(tag)] : []),
             ...(proxy ? ["--github-proxy", quote(proxy)] : []),
-            ...(binaryType === "full" ? ["--binary-type", "'full'"] : []),
+            ...(binaryType !== "agent"
+              ? ["--binary-type", quote(binaryType)]
+              : []),
           ]),
       ...(settings.tlsSkipVerify ? ["--insecure"] : []),
       "--",

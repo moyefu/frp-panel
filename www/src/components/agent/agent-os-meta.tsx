@@ -125,11 +125,13 @@ export function AgentRuntimeMeta({
   const platformDetail = getOSPlatformDetail(runtimeEnv)
   const runtimeSummary = getRuntimeSummary(runtimeEnv, t)
   const binaryTypeLabel =
-    runtimeEnv.binary_type === "agent"
-      ? t("agent.runtime.binaryAgent")
-      : runtimeEnv.binary_type === "full"
-        ? t("agent.runtime.binaryFull")
-        : undefined
+    runtimeEnv.binary_type === "agent-lite"
+      ? t("agent.runtime.binaryAgentLite")
+      : runtimeEnv.binary_type === "agent"
+        ? t("agent.runtime.binaryAgent")
+        : runtimeEnv.binary_type === "full"
+          ? t("agent.runtime.binaryFull")
+          : undefined
 
   return (
     <Tooltip>

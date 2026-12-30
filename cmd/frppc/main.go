@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	conf.SetBinaryType(conf.BinaryTypeAgent)
+	conf.SetBinaryType(compiledBinaryType)
 	crypto.DefaultSalt = "frp"
 	logger.InitLogger()
 	cobra.MousetrapHelpText = ""

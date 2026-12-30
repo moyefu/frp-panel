@@ -11,7 +11,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
-	"golang.zx2c4.com/wireguard/tun/netstack"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
@@ -38,7 +37,7 @@ type wireGuard struct {
 	tunDevice tun.Device
 	multiBind *multibind.MultiBind
 	wsBind    *ws.WSBind
-	gvisorNet *netstack.Net
+	gvisorState
 	fwManager *firewallManager
 
 	relayCap     RelayCapability // Start 时检测；GetWGRuntimeInfo 上报

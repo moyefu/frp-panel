@@ -8,7 +8,6 @@ import (
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/utils"
 	"github.com/VaalaCat/frp-panel/utils/logger"
-	"github.com/casbin/casbin/v2"
 
 	"github.com/fatedier/frp/client/proxy"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
@@ -217,11 +216,17 @@ type MasterClient interface {
 	Call() pb.MasterClient
 }
 
+// Enforcer abstracts Casbin policy enforcement so agent builds do not pull in casbin.
+type Enforcer interface {
+	Enforce(rvals ...any) (bool, error)
+	AddPolicy(params ...any) (bool, error)
+}
+
 // services/rbac/perm_manager.go
 type PermissionManager interface {
 	AddUserToGroup(userID int, groupID string, tenantID int) (bool, error)
 	CheckPermission(userID int, objType defs.RBACObj, objID string, action defs.RBACAction, tenantID int) (bool, error)
-	Enforcer() *casbin.Enforcer
+	Enforcer() Enforcer
 	GrantGroupPermission(groupID string, objType defs.RBACObj, objID string, action defs.RBACAction, tenantID int) (bool, error)
 	GrantUserPermission(userID int, objType defs.RBACObj, objID string, action defs.RBACAction, tenantID int) (bool, error)
 	RemoveUserFromGroup(userID int, groupID string, tenantID int) (bool, error)

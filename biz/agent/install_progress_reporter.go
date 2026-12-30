@@ -2,15 +2,14 @@ package agent
 
 import (
 	"context"
-	"crypto/tls"
 	"strings"
 	"sync"
 	"time"
 
 	bizupgrade "github.com/VaalaCat/frp-panel/biz/common/upgrade"
 	"github.com/VaalaCat/frp-panel/conf"
+	"github.com/VaalaCat/frp-panel/utils"
 	"github.com/VaalaCat/frp-panel/utils/logger"
-	"github.com/imroc/req/v3"
 )
 
 type installProgressReportPayload struct {
@@ -26,11 +25,7 @@ func makeInstallProgressReporter(cfg conf.Config, component bizupgrade.InstallCo
 	}
 	reportURL := apiURL + "/api/v2/agent/install/report"
 	startedAt := time.Now().UnixMilli()
-	client := req.C().SetTimeout(5 * time.Second)
-	client.SetTLSClientConfig(&tls.Config{
-		InsecureSkipVerify: cfg.Agent.TLSInsecureSkipVerify,
-		MinVersion:         tls.VersionTLS12,
-	})
+	client := utils.NewHTTPClientWithTLS(5*time.Second, cfg.Agent.TLSInsecureSkipVerify)
 	var (
 		mu            sync.Mutex
 		lastSentAt    time.Time
@@ -61,7 +56,7 @@ func makeInstallProgressReporter(cfg conf.Config, component bizupgrade.InstallCo
 			Secret:   cfg.Agent.Secret,
 			Progress: p,
 		}
-		if _, err := client.R().SetBodyJsonMarshal(payload).Post(reportURL); err != nil {
+		if err := utils.PostJSONWithTLS(context.Background(), client, reportURL, payload); err != nil {
 			logger.Logger(context.Background()).WithError(err).Debug("report install progress failed")
 		}
 	}

@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !agent_lite
 
 package wg
 

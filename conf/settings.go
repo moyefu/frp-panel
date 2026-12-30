@@ -14,7 +14,6 @@ import (
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/utils"
 	"github.com/VaalaCat/frp-panel/utils/logger"
-	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 	"github.com/tidwall/pretty"
 )
@@ -133,11 +132,7 @@ func LoadConfig(envFile string) (Config, error) {
 
 // ReadProcessConfig 解码当前进程的配置并更新运行模式。
 func ReadProcessConfig() (Config, error) {
-	cfg, err := DecodeConfig(os.LookupEnv)
-	if err == nil && !cfg.IsDebug {
-		gin.SetMode(gin.ReleaseMode)
-	}
-	return cfg, err
+	return DecodeConfig(os.LookupEnv)
 }
 
 // DecodeConfig 从指定来源读取配置，使用与进程启动相同的配置字段和默认值。
@@ -199,7 +194,9 @@ func (cfg *Config) Complete() {
 		os.Exit(1)
 	}
 
-	completeWorkerdBinaryPath(&cfg.Agent.Worker.WorkerdBinaryPath, cwd)
+	if GetBinaryType() != BinaryTypeAgentLite {
+		completeWorkerdBinaryPath(&cfg.Agent.Worker.WorkerdBinaryPath, cwd)
+	}
 }
 
 func completeWorkerdBinaryPath(binaryPath *string, cwd string) {

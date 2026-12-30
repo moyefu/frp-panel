@@ -397,6 +397,7 @@
       "notInstalled": "Non installé",
       "binaryType": "Variante du binaire",
       "binaryAgent": "Allégée (agent)",
+      "binaryAgentLite": "Allégé (Lite)",
       "binaryFull": "Complète (full)"
     },
     "visitors": {
@@ -1401,6 +1402,7 @@
     "binaryType": "Type de paquet",
     "binaryTypeAuto": "Correspondance automatique (recommandé)",
     "binaryTypeAgent": "Agent allégé (frp-panel-agent)",
+    "binaryTypeAgentLite": "Allégé (routeur Linux, sans passerelle/gVisor/Worker)",
     "binaryTypeFull": "Binaire complet (frp-panel)",
     "binaryTypeHint": "Les nœuds allégés restent allégés et les complets restent complets. Vous pouvez aussi changer de variante.",
     "ignoreVersionAction": "Masquer l’alerte {{version}}",
@@ -1473,6 +1475,8 @@
     "installService": "Installer comme service",
     "releaseVersion": "Version publiée",
     "githubProxy": "Miroir de téléchargement GitHub",
+    "binaryType": "Variante du binaire",
+    "binaryTypeHint": "La variante allégée retire la passerelle (frps), gVisor et Worker pour un binaire bien plus compact adapté aux routeurs OpenWrt/MIPS.",
     "githubProxyDirect": "Aucun (GitHub direct)",
     "customDownloadUrl": "URL de téléchargement personnalisée (facultatif)",
     "customDownloadUrlPlaceholder": "Laisser vide pour détecter l’OS et l’architecture",

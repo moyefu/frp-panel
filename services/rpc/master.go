@@ -1,10 +1,11 @@
 package rpc
 
 import (
+	"bytes"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -13,8 +14,8 @@ import (
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
+	"github.com/VaalaCat/frp-panel/utils"
 	"github.com/VaalaCat/wsgrpc"
-	"github.com/imroc/req/v3"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
@@ -106,14 +107,23 @@ func GetAgentCert(ctx context.Context, cfg conf.Config) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	client := req.C().SetTimeout(30 * time.Second)
-	client.SetTLSClientConfig(&tls.Config{InsecureSkipVerify: cfg.Agent.TLSInsecureSkipVerify, MinVersion: tls.VersionTLS12})
-	result, err := client.R().SetContext(ctx).SetHeader("Content-Type", "application/x-protobuf").SetBodyBytes(data).Post(strings.TrimRight(cfg.Agent.APIURL, "/") + "/api/v2/agent/cert")
+	client := utils.NewHTTPClientWithTLS(30*time.Second, cfg.Agent.TLSInsecureSkipVerify)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(cfg.Agent.APIURL, "/")+"/api/v2/agent/cert", bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("fetch agent certificate: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-protobuf")
+	result, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetch agent certificate: %w", err)
+	}
+	defer result.Body.Close()
+	body, err := io.ReadAll(result.Body)
 	if err != nil {
 		return nil, fmt.Errorf("fetch agent certificate: %w", err)
 	}
 	response := &pb.GetAgentCertResponse{}
-	if result.StatusCode != http.StatusOK || proto.Unmarshal(result.Bytes(), response) != nil || response.GetStatus().GetCode() != pb.RespCode_RESP_CODE_SUCCESS || len(response.GetCert()) == 0 {
+	if result.StatusCode != http.StatusOK || proto.Unmarshal(body, response) != nil || response.GetStatus().GetCode() != pb.RespCode_RESP_CODE_SUCCESS || len(response.GetCert()) == 0 {
 		return nil, fmt.Errorf("master rejected agent certificate request")
 	}
 	return response.GetCert(), nil
@@ -130,11 +140,25 @@ func CreateAgent(ctx context.Context, cfg conf.AgentConfig, token, name string, 
 	if err != nil {
 		return nil, err
 	}
-	client := req.C().SetTimeout(30 * time.Second).SetRedirectPolicy(req.NoRedirectPolicy())
-	client.SetTLSClientConfig(&tls.Config{InsecureSkipVerify: cfg.TLSInsecureSkipVerify, MinVersion: tls.VersionTLS12})
-	result, err := client.R().SetContext(ctx).SetRetryCount(0).
-		SetHeader("Content-Type", "application/x-protobuf").SetHeader(defs.AuthorizationKey, token).
-		SetBodyBytes(raw).Post(strings.TrimRight(cfg.APIURL, "/") + "/api/v2/agent/create")
+	client := utils.NewHTTPClientWithTLS(30*time.Second, cfg.TLSInsecureSkipVerify)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(cfg.APIURL, "/")+"/api/v2/agent/create", bytes.NewReader(raw))
+	if err != nil {
+		return nil, errors.New("create agent request failed; result unknown")
+	}
+	req.Header.Set("Content-Type", "application/x-protobuf")
+	req.Header.Set(defs.AuthorizationKey, token)
+	result, err := client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("create agent request canceled; result unknown: %w", ctx.Err())
+		}
+		return nil, errors.New("create agent request failed; result unknown")
+	}
+	defer result.Body.Close()
+	body, err := io.ReadAll(result.Body)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("create agent request canceled; result unknown: %w", ctx.Err())
@@ -144,13 +168,13 @@ func CreateAgent(ctx context.Context, cfg conf.AgentConfig, token, name string, 
 	// 2. 校验响应并返回身份。
 	if result.StatusCode != http.StatusOK {
 		errorResponse := &pb.CommonResponse{}
-		if proto.Unmarshal(result.Bytes(), errorResponse) == nil && errorResponse.GetStatus().GetCode() == pb.RespCode_RESP_CODE_CONFLICT {
+		if proto.Unmarshal(body, errorResponse) == nil && errorResponse.GetStatus().GetCode() == pb.RespCode_RESP_CODE_CONFLICT {
 			return nil, errors.New("agent name is not unique; rename or delete the duplicate nodes")
 		}
 		return nil, fmt.Errorf("create agent rejected: HTTP %d", result.StatusCode)
 	}
 	response := &pb.CreateAgentResponse{}
-	if proto.Unmarshal(result.Bytes(), response) != nil || response.GetStatus() == nil ||
+	if proto.Unmarshal(body, response) != nil || response.GetStatus() == nil ||
 		response.GetStatus().GetCode() != pb.RespCode_RESP_CODE_SUCCESS || response.GetAgent().GetAgentId() == "" || response.GetSecret() == "" {
 		return nil, errors.New("invalid create agent response")
 	}

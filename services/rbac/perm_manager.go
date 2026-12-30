@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/VaalaCat/frp-panel/defs"
+	"github.com/VaalaCat/frp-panel/services/app"
 	"github.com/casbin/casbin/v2"
 )
 
@@ -11,7 +12,7 @@ type permManager struct {
 	enforcer *casbin.Enforcer
 }
 
-func (pm *permManager) Enforcer() *casbin.Enforcer {
+func (pm *permManager) Enforcer() app.Enforcer {
 	return pm.enforcer
 }
 

@@ -5,16 +5,14 @@ package wg
 
 import (
 	"net/http"
-
-	"github.com/gin-gonic/gin"
 )
 
-func newWSTransportGinHandler(
+func newWSTransportHTTPHandler(
 	handle func(http.ResponseWriter, *http.Request) error,
 	report func(error),
-) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if err := handle(c.Writer, c.Request); err != nil && report != nil {
+) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := handle(w, r); err != nil && report != nil {
 			report(err)
 		}
 	}

@@ -111,10 +111,12 @@ func DetectRuntimeEnv() RuntimeEnv {
 		}
 		env.ExecutablePath = resolved
 	}
-	workerdPath := FindWorkerdBinary()
-	hasWorkerd := workerdPath != ""
-	env.HasWorkerd = &hasWorkerd
-	env.WorkerdPath = workerdPath
+	if conf.GetBinaryType() != conf.BinaryTypeAgentLite {
+		workerdPath := FindWorkerdBinary()
+		hasWorkerd := workerdPath != ""
+		env.HasWorkerd = &hasWorkerd
+		env.WorkerdPath = workerdPath
+	}
 	detectPlatformRuntimeEnv(&env)
 	return env
 }

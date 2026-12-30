@@ -6,8 +6,6 @@ import (
 
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/VaalaCat/frp-panel/models"
-	"github.com/casbin/casbin/v2"
-	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc/credentials"
 )
@@ -57,8 +55,8 @@ type Application interface {
 	SetRPCCred(credentials.TransportCredentials)
 	GetCurrentRole() string
 	SetCurrentRole(string)
-	GetEnforcer() *casbin.Enforcer
-	SetEnforcer(*casbin.Enforcer)
+	GetEnforcer() Enforcer
+	SetEnforcer(Enforcer)
 	GetPermManager() PermissionManager
 	SetPermManager(PermissionManager)
 	GetWorkerExecManager() WorkerExecManager
@@ -83,10 +81,6 @@ type Context struct {
 
 func (c *Context) GetApp() Application {
 	return c.appInstance
-}
-
-func (c *Context) GetGinCtx() *gin.Context {
-	return c.Context.(*gin.Context)
 }
 
 func (c *Context) GetCtx() context.Context {

@@ -33,6 +33,27 @@ func TestAssetNameAndBuildReleaseDownloadURL(t *testing.T) {
 		arch string
 		want string
 	}{
+		{"amd64", "frp-panel-agent-lite-linux-amd64"},
+		{"arm64", "frp-panel-agent-lite-linux-arm64"},
+		{"armv7l", "frp-panel-agent-lite-linux-armv7l"},
+		{"mips", "frp-panel-agent-lite-linux-mips"},
+		{"mipsle", "frp-panel-agent-lite-linux-mipsle"},
+		{"riscv64", "frp-panel-agent-lite-linux-riscv64"},
+	} {
+		got, err := AssetNameForPlatform("linux", tc.arch, conf.BinaryTypeAgentLite)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, got)
+	}
+
+	_, err = AssetNameForPlatform("windows", "amd64", conf.BinaryTypeAgentLite)
+	require.Error(t, err)
+	_, err = AssetNameForPlatform("darwin", "arm64", conf.BinaryTypeAgentLite)
+	require.Error(t, err)
+
+	for _, tc := range []struct {
+		arch string
+		want string
+	}{
 		{"mips", "frp-panel-agent-linux-mips"},
 		{"mipsle", "frp-panel-agent-linux-mipsle"},
 		{"mipsel", "frp-panel-agent-linux-mipsle"},
@@ -126,5 +147,20 @@ func TestBuildDownloadURL(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.Equal(t, fmt.Sprintf("https://github.com/moyefu/frp-panel/releases/download/v0.2.5/%s", asset), got)
+	})
+
+	t.Run("auto mode preserves compiled agent-lite binary type", func(t *testing.T) {
+		conf.SetBinaryType(conf.BinaryTypeAgentLite)
+		got, err := buildDownloadURL(Options{
+			Version:        "v0.2.5",
+			UseGithubProxy: false,
+		})
+		liteAsset, liteErr := detectAssetName(conf.BinaryTypeAgentLite)
+		if liteErr != nil {
+			require.Error(t, err)
+			return
+		}
+		require.NoError(t, err)
+		require.Equal(t, fmt.Sprintf("https://github.com/moyefu/frp-panel/releases/download/v0.2.5/%s", liteAsset), got)
 	})
 }

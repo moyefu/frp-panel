@@ -7,7 +7,6 @@ import (
 	"github.com/fatedier/frp/pkg/config"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"github.com/samber/lo"
-	"k8s.io/apimachinery/pkg/util/sets"
 )
 
 func LoadContentWithTemplate(content []byte, values *config.Values) ([]byte, error) {
@@ -92,12 +91,17 @@ func LoadClientConfigWithOptions(content []byte, strict bool, preComplete func(*
 
 	// Filter by start
 	if len(cliCfg.Start) > 0 {
-		startSet := sets.New(cliCfg.Start...)
+		startSet := make(map[string]struct{}, len(cliCfg.Start))
+		for _, name := range cliCfg.Start {
+			startSet[name] = struct{}{}
+		}
 		proxyCfgs = lo.Filter(proxyCfgs, func(c v1.ProxyConfigurer, _ int) bool {
-			return startSet.Has(c.GetBaseConfig().Name)
+			_, ok := startSet[c.GetBaseConfig().Name]
+			return ok
 		})
 		visitorCfgs = lo.Filter(visitorCfgs, func(c v1.VisitorConfigurer, _ int) bool {
-			return startSet.Has(c.GetBaseConfig().Name)
+			_, ok := startSet[c.GetBaseConfig().Name]
+			return ok
 		})
 	}
 

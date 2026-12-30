@@ -397,6 +397,7 @@
       "notInstalled": "未安裝",
       "binaryType": "程式包類型",
       "binaryAgent": "精簡版 (agent)",
+      "binaryAgentLite": "極簡版 (Lite)",
       "binaryFull": "全量版 (full)"
     },
     "visitors": {
@@ -1391,6 +1392,7 @@
     "binaryType": "安裝包類型",
     "binaryTypeAuto": "依節點類型自動比對（建議）",
     "binaryTypeAgent": "精簡版 (frp-panel-agent)",
+    "binaryTypeAgentLite": "極簡版（Linux 路由器，無閘道/gVisor/Worker）",
     "binaryTypeFull": "全量版 (frp-panel)",
     "binaryTypeHint": "精簡版自動維持精簡版，全量版自動維持全量版以防誤刪 master 指令；也可手動切換包類型。",
     "ignoreVersionAction": "忽略 {{version}} 升級提示",
@@ -1463,6 +1465,8 @@
     "installService": "安裝為服務",
     "releaseVersion": "發布版本",
     "githubProxy": "GitHub 下載加速",
+    "binaryType": "安裝版本",
+    "binaryTypeHint": "極簡版裁剪了閘道(frps)、gVisor 與 Worker，體積大幅縮小，適合 OpenWrt/MIPS 等空間受限的路由器。",
     "githubProxyDirect": "無（直連 GitHub）",
     "customDownloadUrl": "自訂下載位址（選填）",
     "customDownloadUrlPlaceholder": "留空自動識別系統與架構",

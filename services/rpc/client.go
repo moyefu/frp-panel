@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/VaalaCat/frp-panel/common"
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
@@ -18,7 +17,7 @@ import (
 )
 
 // CallAgentTyped 调用指定 Agent，并将响应载荷解码到 response。
-func CallAgentTyped[R common.RespType](ctx *app.Context, agentID string, event pb.Event, request proto.Message, response *R) error {
+func CallAgentTyped[R any](ctx *app.Context, agentID string, event pb.Event, request proto.Message, response *R) error {
 	result, err := CallAgent(ctx, agentID, event, request)
 	if err != nil {
 		return err

@@ -11,12 +11,10 @@ import (
 
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/wg/transport/ws"
-	"github.com/gin-gonic/gin"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
-func TestWSTransportGinHandlerDoesNotOverwriteOwnedResponse(t *testing.T) {
-	gin.SetMode(gin.TestMode)
+func TestWSTransportHTTPHandlerDoesNotOverwriteOwnedResponse(t *testing.T) {
 	tests := []struct {
 		name       string
 		status     int
@@ -29,8 +27,8 @@ func TestWSTransportGinHandlerDoesNotOverwriteOwnedResponse(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			engine := gin.New()
-			engine.Any("/ws", newWSTransportGinHandler(func(writer http.ResponseWriter, _ *http.Request) error {
+			mux := http.NewServeMux()
+			mux.Handle("/ws", newWSTransportHTTPHandler(func(writer http.ResponseWriter, _ *http.Request) error {
 				writer.WriteHeader(test.status)
 				if test.body != "" {
 					_, _ = writer.Write([]byte(test.body))
@@ -39,7 +37,7 @@ func TestWSTransportGinHandlerDoesNotOverwriteOwnedResponse(t *testing.T) {
 			}, nil))
 			recorder := httptest.NewRecorder()
 			request := httptest.NewRequest(http.MethodGet, "/ws", nil)
-			engine.ServeHTTP(recorder, request)
+			mux.ServeHTTP(recorder, request)
 			if recorder.Code != test.wantStatus {
 				t.Fatalf("status = %d, want %d", recorder.Code, test.wantStatus)
 			}
@@ -50,7 +48,7 @@ func TestWSTransportGinHandlerDoesNotOverwriteOwnedResponse(t *testing.T) {
 	}
 }
 
-func TestWSTransportGinHandlerPreservesRealAdmissionStatus(t *testing.T) {
+func TestWSTransportHTTPHandlerPreservesRealAdmissionStatus(t *testing.T) {
 	serverPrivate, err := wgtypes.GeneratePrivateKey()
 	if err != nil {
 		t.Fatal(err)
@@ -73,8 +71,8 @@ func TestWSTransportGinHandlerPreservesRealAdmissionStatus(t *testing.T) {
 	}
 	defer bind.Close()
 	var reported int
-	engine := gin.New()
-	engine.Any("/ws", newWSTransportGinHandler(bind.HandleHTTP, func(error) { reported++ }))
+	mux := http.NewServeMux()
+	mux.Handle("/ws", newWSTransportHTTPHandler(bind.HandleHTTP, func(error) { reported++ }))
 
 	for _, test := range []struct {
 		name   string
@@ -91,7 +89,7 @@ func TestWSTransportGinHandlerPreservesRealAdmissionStatus(t *testing.T) {
 			if test.header != "" {
 				request.Header.Set(ws.WSTransAuthHeader, test.header)
 			}
-			engine.ServeHTTP(recorder, request)
+			mux.ServeHTTP(recorder, request)
 			if recorder.Code != test.status || recorder.Body.String() != test.body {
 				t.Fatalf("status=%d body=%q, want %d %q", recorder.Code, recorder.Body.String(), test.status, test.body)
 			}
@@ -106,7 +104,7 @@ func TestWSTransportGinHandlerPreservesRealAdmissionStatus(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/ws", nil)
 	request.Header.Set(ws.WSTransAuthHeader, header)
-	engine.ServeHTTP(recorder, request)
+	mux.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusBadRequest || strings.Contains(recorder.Body.String(), `"error"`) {
 		t.Fatalf("non-upgrade status=%d body=%q, want unmodified 400", recorder.Code, recorder.Body.String())
 	}

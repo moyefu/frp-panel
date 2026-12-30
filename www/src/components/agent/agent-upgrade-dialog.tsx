@@ -544,7 +544,9 @@ function AgentUpgradeForm({
         const currentBinaryType = runtimeEnvByAgent[id]?.binary_type
         if (
           binaryType !== "auto" &&
-          (currentBinaryType === "agent" || currentBinaryType === "full") &&
+          (currentBinaryType === "agent" ||
+            currentBinaryType === "agent-lite" ||
+            currentBinaryType === "full") &&
           currentBinaryType !== binaryType
         ) {
           return false
@@ -602,11 +604,9 @@ function AgentUpgradeForm({
     }
     setInvalid(issues)
     if (Object.keys(issues).length) return
+    const sameVersionSet = new Set(sameVersionTargetIds)
     const dispatchAgents = skipSameVersionActive
-      ? targetAgents.filter(
-          (_, index) =>
-            !isSameSemverVersion(knownVersionAt(index), trimmedVersion)
-        )
+      ? targetAgents.filter((agent) => !sameVersionSet.has(agent.agentId))
       : targetAgents
     if (dispatchAgents.length === 0) {
       setInvalid({
@@ -815,12 +815,15 @@ function AgentUpgradeForm({
                           </Badge>
                         )}
                         {(item.runtimeEnv?.binary_type === "agent" ||
+                          item.runtimeEnv?.binary_type === "agent-lite" ||
                           item.runtimeEnv?.binary_type === "full") && (
                           <Badge variant="secondary" className="text-ui">
                             {t(
-                              item.runtimeEnv.binary_type === "agent"
-                                ? "agent.runtime.binaryAgent"
-                                : "agent.runtime.binaryFull"
+                              item.runtimeEnv.binary_type === "agent-lite"
+                                ? "agent.runtime.binaryAgentLite"
+                                : item.runtimeEnv.binary_type === "agent"
+                                  ? "agent.runtime.binaryAgent"
+                                  : "agent.runtime.binaryFull"
                             )}
                           </Badge>
                         )}
@@ -914,12 +917,15 @@ function AgentUpgradeForm({
                             </span>
                           )}
                           {(item.runtimeEnv?.binary_type === "agent" ||
+                            item.runtimeEnv?.binary_type === "agent-lite" ||
                             item.runtimeEnv?.binary_type === "full") && (
                             <span className="shrink-0 rounded-full border border-border/70 bg-background px-1.5 py-0 text-[10px] text-muted-foreground">
                               {t(
-                                item.runtimeEnv.binary_type === "agent"
-                                  ? "agent.runtime.binaryAgent"
-                                  : "agent.runtime.binaryFull"
+                                item.runtimeEnv.binary_type === "agent-lite"
+                                  ? "agent.runtime.binaryAgentLite"
+                                  : item.runtimeEnv.binary_type === "agent"
+                                    ? "agent.runtime.binaryAgent"
+                                    : "agent.runtime.binaryFull"
                               )}
                             </span>
                           )}
@@ -1175,6 +1181,10 @@ function AgentUpgradeForm({
                 }> = [
                   { value: "auto", label: t("agentUpgrade.binaryTypeAuto") },
                   { value: "agent", label: t("agentUpgrade.binaryTypeAgent") },
+                  {
+                    value: "agent-lite",
+                    label: t("agentUpgrade.binaryTypeAgentLite"),
+                  },
                   { value: "full", label: t("agentUpgrade.binaryTypeFull") },
                 ]
                 return (
@@ -1191,6 +1201,7 @@ function AgentUpgradeForm({
                         if (
                           value === "auto" ||
                           value === "agent" ||
+                          value === "agent-lite" ||
                           value === "full"
                         ) {
                           setBinaryType(value)

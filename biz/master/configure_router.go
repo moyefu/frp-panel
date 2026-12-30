@@ -24,6 +24,9 @@ import (
 )
 
 func NewRouter(fs embed.FS, appInstance app.Application) *gin.Engine {
+	if !appInstance.GetConfig().IsDebug {
+		gin.SetMode(gin.ReleaseMode)
+	}
 	router := gin.Default()
 	HandleStaticFile(fs, router)
 	ConfigureRouter(appInstance, router)

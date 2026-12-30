@@ -43,6 +43,20 @@ func AssetNameForPlatform(goos, arch, binaryType string) (string, error) {
 			return prefix + "-linux-armv7l", nil
 		case "armv6l":
 			return prefix + "-linux-armv6l", nil
+		case "riscv64":
+			return prefix + "-linux-riscv64", nil
+		case "mips", "mipsle", "mipsel", "mips64", "mips64le", "mips64el":
+			normalized := machine
+			switch normalized {
+			case "mipsel":
+				normalized = "mipsle"
+			case "mips64el":
+				normalized = "mips64le"
+			}
+			if NormalizeBinaryType(binaryType) == conf.BinaryTypeFull {
+				return "", fmt.Errorf("暂不支持全量包 (%s %s)，请使用精简版 agent", goos, arch)
+			}
+			return "frp-panel-agent-linux-" + normalized, nil
 		}
 	case "darwin":
 		switch machine {

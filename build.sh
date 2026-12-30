@@ -6,7 +6,7 @@ usage() {
     echo "Usage: $0 [--platform <platform>] [--bintype <bintype>] [--arch <arch>] [--skip-frontend] [--current]"
     echo "Platforms: windows, linux, darwin, all"
     echo "Binary Types: full, agent, all"
-    echo "Architectures: amd64, arm64, arm, all"
+    echo "Architectures: amd64, arm64, arm, riscv64, mips, mipsle, mips64, mips64le, all"
     echo "Example: $0 --platform linux --bintype full --arch amd64"
     exit 1
 }
@@ -117,16 +117,27 @@ build_binary() {
         fi
     fi
 
+    # Special handling for MIPS32 architectures (softfloat for router CPUs)
+    local gomips=""
+    if [[ "$arch" == "mips" || "$arch" == "mipsle" ]]; then
+        gomips="softfloat"
+    fi
+
     # Standard build
     local output="${output_name}-${platform}-${arch}${exe_ext}"
-    CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" \
-    go build -trimpath -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+    if [[ -n "$gomips" ]]; then
+        CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" GOMIPS="$gomips" \
+        go build -trimpath -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+    else
+        CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" \
+        go build -trimpath -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+    fi
 }
 
 # Architectures array
 ARCHS=()
 if [[ "$ARCH" == "all" ]]; then
-    ARCHS=("amd64" "arm64" "arm" "riscv64")
+    ARCHS=("amd64" "arm64" "arm" "riscv64" "mips" "mipsle" "mips64" "mips64le")
 else
     ARCHS=("$ARCH")
 fi
@@ -146,6 +157,10 @@ for platform in "${PLATFORMS[@]}"; do
             # 设置darwin和windows的白名单arch，只能是 arm64 amd64
             if [[ "$platform" == "darwin" && "$arch" != "arm64" && "$arch" != "amd64" ]]; then continue; fi
             if [[ "$platform" == "windows" && "$arch" != "arm64" && "$arch" != "amd64" ]]; then continue; fi
+            # MIPS builds only support linux slim agent (modernc.org/libc sqlite in full binary excludes mips)
+            if [[ "$arch" == "mips" || "$arch" == "mipsle" || "$arch" == "mips64" || "$arch" == "mips64le" ]]; then
+                if [[ "$platform" != "linux" || "$bintype" == "full" ]]; then continue; fi
+            fi
             echo "Building $bintype binary for $platform-$arch"
             build_binary "$platform" "$arch" "$bintype"
         done

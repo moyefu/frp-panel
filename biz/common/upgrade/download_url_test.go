@@ -25,6 +25,29 @@ func TestAssetNameAndBuildReleaseDownloadURL(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "frp-panel-darwin-arm64", name)
 
+	name, err = AssetNameForPlatform("linux", "riscv64", conf.BinaryTypeAgent)
+	require.NoError(t, err)
+	require.Equal(t, "frp-panel-agent-linux-riscv64", name)
+
+	for _, tc := range []struct {
+		arch string
+		want string
+	}{
+		{"mips", "frp-panel-agent-linux-mips"},
+		{"mipsle", "frp-panel-agent-linux-mipsle"},
+		{"mipsel", "frp-panel-agent-linux-mipsle"},
+		{"mips64", "frp-panel-agent-linux-mips64"},
+		{"mips64le", "frp-panel-agent-linux-mips64le"},
+		{"mips64el", "frp-panel-agent-linux-mips64le"},
+	} {
+		got, err := AssetNameForPlatform("linux", tc.arch, conf.BinaryTypeAgent)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, got)
+
+		_, err = AssetNameForPlatform("linux", tc.arch, conf.BinaryTypeFull)
+		require.Error(t, err)
+	}
+
 	_, err = AssetNameForPlatform("freebsd", "amd64", conf.BinaryTypeAgent)
 	require.Error(t, err)
 

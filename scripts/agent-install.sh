@@ -107,6 +107,28 @@ detect_os() {
   esac
 }
 
+detect_mips_endian() {
+  for probe in /bin/sh /bin/busybox; do
+    [ -r "$probe" ] || continue
+    data=""
+    if command -v od >/dev/null 2>&1; then
+      data="$(od -An -tx1 -j5 -N1 "$probe" 2>/dev/null | tr -d ' \t\r\n' || true)"
+    elif command -v hexdump >/dev/null 2>&1; then
+      data="$(hexdump -s 5 -n 1 -e '1/1 "%02x"' "$probe" 2>/dev/null || true)"
+    fi
+    case "$data" in
+      01) echo "le"; return 0 ;;
+      02) echo "be"; return 0 ;;
+    esac
+  done
+  if [ -r /etc/openwrt_release ]; then
+    case "$(grep -E 'OPENWRT_ARCH|DISTRIB_ARCH' /etc/openwrt_release 2>/dev/null || true)" in
+      *mipsel*|*mips64el*) echo "le"; return 0 ;;
+    esac
+  fi
+  echo "be"
+}
+
 detect_arch() {
   raw_arch="$(uname -m)"
   case "$raw_arch" in
@@ -115,6 +137,22 @@ detect_arch() {
     armv7l|armv7) echo "armv7l" ;;
     armv6l|armv6) echo "armv6l" ;;
     riscv64) echo "riscv64" ;;
+    mipsel|mipsle) echo "mipsle" ;;
+    mips)
+      if [ "$(detect_mips_endian)" = "le" ]; then
+        echo "mipsle"
+      else
+        echo "mips"
+      fi
+      ;;
+    mips64el|mips64le) echo "mips64le" ;;
+    mips64)
+      if [ "$(detect_mips_endian)" = "le" ]; then
+        echo "mips64le"
+      else
+        echo "mips64"
+      fi
+      ;;
     *)
       echo "Unsupported CPU architecture: $raw_arch" >&2
       exit 1
@@ -177,6 +215,14 @@ setup_sudo() {
 
 OS="$(detect_os)"
 ARCH="$(detect_arch)"
+case "$ARCH" in
+  mips|mipsle|mips64|mips64le)
+    if [ "$BINARY_TYPE" = "full" ] && [ -z "$DOWNLOAD_URL" ]; then
+      echo "Warning: full binary is not published for linux/${ARCH}; falling back to slim frp-panel-agent binary." >&2
+      PREFIX="frp-panel-agent"
+    fi
+    ;;
+esac
 if [ -n "$DOWNLOAD_URL" ]; then
   URL="$DOWNLOAD_URL"
 else

@@ -30,3 +30,6 @@ TODOs.md
 *.timestamp-*.mjs
 .zed
 docs/superpowers
+/frpp
+/frppc
+*.test

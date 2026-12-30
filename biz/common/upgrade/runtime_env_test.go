@@ -142,6 +142,47 @@ func TestResolveRestartMode(t *testing.T) {
 	require.Equal(t, restartModeDirect, mode)
 }
 
+func TestPIDFileMatches(t *testing.T) {
+	require.True(t, pidFileMatches("15989\n", 15989))
+	require.True(t, pidFileMatches("  15989  ", 15989))
+	require.False(t, pidFileMatches("15990\n", 15989))
+	require.False(t, pidFileMatches("", 15989))
+	require.False(t, pidFileMatches("not-a-pid", 15989))
+	require.False(t, pidFileMatches("0", 0))
+}
+
+func TestDetectLinuxManagedByService(t *testing.T) {
+	// iStoreOS / OpenWrt SysVinit service with matching pidfile -> service
+	managed := detectLinuxManagedByService(false, 15989, 1, "", "", "0::/services/dropbear/instance1", "procd", true)
+	require.True(t, managed)
+	require.Equal(t, "service", detectLinuxLaunchMode(false, 15989, managed))
+
+	// Same host without matching pidfile -> direct
+	managed = detectLinuxManagedByService(false, 15989, 1, "", "", "0::/services/dropbear/instance1", "procd", false)
+	require.False(t, managed)
+	require.Equal(t, "direct", detectLinuxLaunchMode(false, 15989, managed))
+
+	// procd / cgroup service path
+	require.True(t, detectLinuxManagedByService(false, 123, 1, "", "", "0::/services/frpp-agent-v02", "procd", false))
+
+	// systemd via INVOCATION_ID or cgroup .service
+	require.True(t, detectLinuxManagedByService(false, 200, 1, "abc123", "", "0::/", "systemd", false))
+	require.True(t, detectLinuxManagedByService(false, 200, 1, "", "", "0::/system.slice/frpp-agent-v02.service", "systemd", false))
+
+	// OpenRC via RC_SVCNAME
+	require.True(t, detectLinuxManagedByService(false, 300, 1, "", "frpp-agent-v02", "0::/", "init", false))
+
+	// Container background process (PID > 1) -> direct
+	managed = detectLinuxManagedByService(true, 662, 1, "", "", "0::/kubepods/pod-1", "s6-svscan", false)
+	require.False(t, managed)
+	require.Equal(t, "direct", detectLinuxLaunchMode(true, 662, managed))
+
+	// Container PID 1 -> container
+	managed = detectLinuxManagedByService(true, 1, 0, "", "", "0::/docker/abc", "", false)
+	require.False(t, managed)
+	require.Equal(t, "container", detectLinuxLaunchMode(true, 1, managed))
+}
+
 func TestExtractPID1Name(t *testing.T) {
 	require.Equal(t, "procd", extractPID1Name("procd\n", "/sbin/procd\x00"))
 	require.Equal(t, "procd", extractPID1Name("", "/sbin/procd\x00"))

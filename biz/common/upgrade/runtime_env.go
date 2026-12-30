@@ -215,6 +215,43 @@ func isRealInitPID1(name string) bool {
 	}
 }
 
+func pidFileMatches(content string, pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	parsed, err := strconv.Atoi(strings.TrimSpace(content))
+	return err == nil && parsed == pid
+}
+
+func detectLinuxManagedByService(isContainer bool, pid, ppid int, invocationID, rcSvcName, selfCgroup, ppidComm string, pidFileMatched bool) bool {
+	if pidFileMatched {
+		return true
+	}
+	if strings.TrimSpace(invocationID) != "" || strings.TrimSpace(rcSvcName) != "" {
+		return true
+	}
+	if strings.Contains(selfCgroup, ".service") || strings.Contains(selfCgroup, "/services/frpp-") {
+		return true
+	}
+	if !isContainer && ppid > 0 && pid != 1 {
+		switch strings.ToLower(strings.TrimSpace(ppidComm)) {
+		case "runsv", "s6-supervise", "supervisord":
+			return true
+		}
+	}
+	return false
+}
+
+func detectLinuxLaunchMode(isContainer bool, pid int, managedByService bool) string {
+	if managedByService {
+		return "service"
+	}
+	if isContainer && pid == 1 {
+		return "container"
+	}
+	return "direct"
+}
+
 func detectLinuxServiceManagerFromProbes(p linuxServiceManagerProbes) (bool, string) {
 	realInit := isRealInitPID1(p.PID1Name)
 	if p.HasSystemdRunDir && p.HasSystemctl {

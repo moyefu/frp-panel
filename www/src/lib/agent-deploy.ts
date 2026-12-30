@@ -241,7 +241,7 @@ export function buildAgentPlatformCheck(
     ].join("\n")
   }
   const expected = `${system}/${architecture}`
-  return `sh -c 'os=$(uname -s | tr A-Z a-z); case "$(uname -m)" in x86_64|amd64) arch=amd64;; aarch64|arm64) arch=arm64;; *) arch=$(uname -m);; esac; [ "$os/$arch" = "${expected}" ] || { echo "Platform mismatch: current host is $os/$arch, but this command is for ${expected}. Switch OS/architecture in the panel and copy again." >&2; exit 1; }'`
+  return `sh -c 'os=$(uname -s | tr A-Z a-z); case "$(uname -m)" in x86_64|amd64) arch=amd64;; aarch64|arm64) arch=arm64;; riscv64) arch=riscv64;; *) arch=$(uname -m);; esac; [ "$os/$arch" = "${expected}" ] || { echo "Platform mismatch: current host is $os/$arch, but this command is for ${expected}. Switch OS/architecture in the panel and copy again." >&2; exit 1; }'`
 }
 
 // buildAgentDeployCommand 生成启动命令和遮罩版本。

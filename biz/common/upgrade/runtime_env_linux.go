@@ -6,36 +6,45 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/shirou/gopsutil/v4/host"
 )
 
-func detectLinuxManagedByService(isContainer bool, pid, ppid int, invocationID, rcSvcName, selfCgroup, ppidComm string) bool {
-	if strings.TrimSpace(invocationID) != "" || strings.TrimSpace(rcSvcName) != "" {
-		return true
+func matchesFrppServicePIDFile(pid int) bool {
+	if pid <= 0 {
+		return false
 	}
-	if strings.Contains(selfCgroup, ".service") {
-		return true
+	candidates := []string{
+		"/var/run/frpp-agent-v02.pid",
+		"/run/frpp-agent-v02.pid",
+		"/var/run/frpp-master-v02.pid",
+		"/run/frpp-master-v02.pid",
 	}
-	if !isContainer && ppid > 0 && pid != 1 {
-		switch strings.ToLower(strings.TrimSpace(ppidComm)) {
-		case "runsv", "s6-supervise", "supervisord":
+	seen := make(map[string]struct{}, len(candidates))
+	for _, p := range candidates {
+		seen[p] = struct{}{}
+		if pidFileMatches(readSmallFile(p), pid) {
 			return true
 		}
 	}
+	for _, pattern := range []string{"/var/run/frpp*.pid", "/run/frpp*.pid"} {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			continue
+		}
+		for _, p := range matches {
+			if _, ok := seen[p]; ok {
+				continue
+			}
+			seen[p] = struct{}{}
+			if pidFileMatches(readSmallFile(p), pid) {
+				return true
+			}
+		}
+	}
 	return false
-}
-
-func detectLinuxLaunchMode(isContainer bool, pid int, managedByService bool) string {
-	if managedByService {
-		return "service"
-	}
-	if isContainer && pid == 1 {
-		return "container"
-	}
-	return "direct"
 }
 
 const maxProbeReadBytes = 32 * 1024
@@ -137,6 +146,7 @@ func detectPlatformRuntimeEnv(env *RuntimeEnv) {
 		os.Getenv("RC_SVCNAME"),
 		selfCgroup,
 		ppidComm,
+		matchesFrppServicePIDFile(env.PID),
 	)
 	env.LaunchMode = detectLinuxLaunchMode(env.IsContainer, env.PID, env.ManagedByService)
 }

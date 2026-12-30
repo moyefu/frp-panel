@@ -21,6 +21,7 @@ import (
 type firewallManager struct {
 	mu                sync.Mutex
 	logger            *logrus.Entry
+	useNFT            bool
 	tracked           map[string]string           // iface -> cidr
 	trackedAdvertised map[string][]advertisedRule // iface -> 宣告子网规则集合
 }
@@ -98,7 +99,12 @@ func (f *firewallManager) Cleanup(iface string) error {
 		delete(f.tracked, iface)
 	}
 
-	if rules, ok := f.trackedAdvertised[iface]; ok {
+	if f.useNFT {
+		if err := deleteNFTAdvertisedRules(iface); err != nil {
+			errs = errors.Join(errs, err)
+		}
+		delete(f.trackedAdvertised, iface)
+	} else if rules, ok := f.trackedAdvertised[iface]; ok {
 		if err := f.deleteAdvertisedRules(rules); err != nil {
 			errs = errors.Join(errs, err)
 		}
@@ -109,6 +115,10 @@ func (f *firewallManager) Cleanup(iface string) error {
 }
 
 func (f *firewallManager) ensureRelayRules(iface, cidr string) error {
+	if f.useNFT {
+		return applyNFTRelayRules(iface, cidr)
+	}
+
 	prefix, prefixErr := netip.ParsePrefix(cidr)
 	if prefixErr != nil {
 		return errors.Join(fmt.Errorf("parse cidr '%s' failed", cidr), prefixErr)
@@ -116,6 +126,10 @@ func (f *firewallManager) ensureRelayRules(iface, cidr string) error {
 
 	ipt, err := newIPT(prefix.Addr().Is6())
 	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) && nftAvailable() {
+			f.useNFT = true
+			return applyNFTRelayRules(iface, cidr)
+		}
 		return err
 	}
 
@@ -131,6 +145,10 @@ func (f *firewallManager) ensureRelayRules(iface, cidr string) error {
 }
 
 func (f *firewallManager) deleteRelayRules(iface, cidr string) error {
+	if f.useNFT {
+		return deleteNFTRelayRules(iface)
+	}
+
 	prefix, prefixErr := netip.ParsePrefix(cidr)
 	if prefixErr != nil {
 		return errors.Join(fmt.Errorf("parse cidr '%s' failed", cidr), prefixErr)
@@ -138,6 +156,10 @@ func (f *firewallManager) deleteRelayRules(iface, cidr string) error {
 
 	ipt, err := newIPT(prefix.Addr().Is6())
 	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) && nftAvailable() {
+			f.useNFT = true
+			return deleteNFTRelayRules(iface)
+		}
 		return err
 	}
 
@@ -193,8 +215,31 @@ func (f *firewallManager) ApplyAdvertisedRoutes(iface, networkCIDR string, route
 	if reflect.DeepEqual(f.trackedAdvertised[iface], newRules) {
 		return nil
 	}
+	if f.useNFT {
+		if err := applyNFTAdvertisedRules(iface, networkCIDR, routes, masquerade); err != nil {
+			return err
+		}
+		if len(newRules) == 0 {
+			delete(f.trackedAdvertised, iface)
+		} else {
+			f.trackedAdvertised[iface] = newRules
+		}
+		return nil
+	}
 	ipt, err := newIPT(false) // ValidateAdvertisedRoutes 已限定 IPv4(Task 5)
 	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) && nftAvailable() {
+			f.useNFT = true
+			if err := applyNFTAdvertisedRules(iface, networkCIDR, routes, masquerade); err != nil {
+				return err
+			}
+			if len(newRules) == 0 {
+				delete(f.trackedAdvertised, iface)
+			} else {
+				f.trackedAdvertised[iface] = newRules
+			}
+			return nil
+		}
 		return err
 	}
 	for _, r := range f.trackedAdvertised[iface] {

@@ -96,10 +96,60 @@ func ControlSystemServiceWithOptions(svcName string, args []string, action strin
 	return nil
 }
 
+var (
+	isOpenWrtEnv    = detectOpenWrtEnv
+	openWrtInitDDir = "/etc/init.d"
+	openWrtRCDDir   = "/etc/rc.d"
+)
+
+func detectOpenWrtEnv() bool {
+	if _, err := os.Stat("/etc/rc.common"); err != nil {
+		return false
+	}
+	if _, err := os.Stat("/sbin/procd"); err == nil {
+		return true
+	}
+	if _, err := os.Stat("/etc/rc.d"); err == nil {
+		return true
+	}
+	return false
+}
+
+func syncOpenWrtBootLinks(name string, enable bool) error {
+	if strings.TrimSpace(name) == "" {
+		return nil
+	}
+	for _, prefix := range []string{"S*", "K*"} {
+		matches, err := filepath.Glob(filepath.Join(openWrtRCDDir, prefix+name))
+		if err != nil {
+			continue
+		}
+		for _, m := range matches {
+			_ = os.Remove(m)
+		}
+	}
+	if !enable {
+		return nil
+	}
+	if err := os.MkdirAll(openWrtRCDDir, 0755); err != nil {
+		return err
+	}
+	target := filepath.Join(openWrtInitDDir, name)
+	for _, linkName := range []string{"S99" + name, "K10" + name} {
+		if err := os.Symlink(target, filepath.Join(openWrtRCDDir, linkName)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ManageSystemService 管理长期运行的 Master 和 Agent 服务。
 func ManageSystemService(name string, args []string, action string) error {
-	// 1. 系统服务使用项目的 systemd 模板，其他平台使用依赖库默认配置。
+	// 1. 系统服务使用项目的 systemd 模板；OpenWrt/iStoreOS 使用兼容 boot/enable/rc.d 的脚本。
 	options := service.KeyValue{"SystemdScript": managedSystemdScript}
+	if isOpenWrtEnv() {
+		options["SysvScript"] = managedOpenWrtSysvScript
+	}
 	s, err := CreateSystemServiceWithOptions(name, args, func() {}, options)
 	if err != nil {
 		return err
@@ -130,6 +180,9 @@ func manageSystemService(s service.Service, name, action string, wait func(time.
 			if err := service.Control(s, "uninstall"); err != nil {
 				return err
 			}
+			if s.Platform() == "unix-systemv" && isOpenWrtEnv() {
+				_ = syncOpenWrtBootLinks(name, false)
+			}
 			if s.Platform() == "linux-systemd" {
 				if out, err := exec.Command("systemctl", "daemon-reload").CombinedOutput(); err != nil {
 					return fmt.Errorf("reload systemd: %w: %s", err, strings.TrimSpace(string(out)))
@@ -138,7 +191,13 @@ func manageSystemService(s service.Service, name, action string, wait func(time.
 		}
 		if action == "install" {
 			// kardianos 的 systemd Install 会启用 unit 并执行 daemon-reload。
-			return service.Control(s, "install")
+			if err := service.Control(s, "install"); err != nil {
+				return err
+			}
+			if s.Platform() == "unix-systemv" && isOpenWrtEnv() {
+				return syncOpenWrtBootLinks(name, true)
+			}
+			return nil
 		}
 		return nil
 	case "start":
@@ -175,7 +234,7 @@ func IsSystemServiceInstalled(name string) bool {
 func systemServiceInstalled(s service.Service, name string) (bool, error) {
 	switch s.Platform() {
 	case "unix-systemv":
-		_, err := os.Stat(filepath.Join("/etc/init.d", name))
+		_, err := os.Stat(filepath.Join(openWrtInitDDir, name))
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil
 		}
@@ -237,6 +296,127 @@ func systemServiceStartError(s service.Service, name string, cause error) error 
 	}
 	return err
 }
+
+// managedOpenWrtSysvScript 兼容 OpenWrt/iStoreOS (boot/shutdown/enable/disable/enabled) 与 kardianos service status。
+const managedOpenWrtSysvScript = `#!/bin/sh
+START=99
+STOP=10
+
+cmd="{{.Path}}{{range .Arguments}} {{.|cmd}}{{end}}"
+
+name=$(basename "$(readlink -f "$0")")
+pid_file="/var/run/$name.pid"
+stdout_log="{{.LogDirectory}}/$name.log"
+stderr_log="{{.LogDirectory}}/$name.err"
+
+{{range $k, $v := .EnvVars -}}
+export {{$k}}={{$v}}
+{{end -}}
+
+[ -e /etc/sysconfig/$name ] && . /etc/sysconfig/$name
+
+get_pid() {
+    cat "$pid_file" 2>/dev/null
+}
+
+is_running() {
+    [ -f "$pid_file" ] && pid=$(get_pid) && [ -n "$pid" ] && [ -r "/proc/$pid/stat" ]
+}
+
+do_start() {
+    if is_running; then
+        echo "Already started"
+        return 0
+    fi
+    echo "Starting $name"
+    {{if .WorkingDirectory}}cd '{{.WorkingDirectory}}' || exit 1{{end}}
+    $cmd >> "$stdout_log" 2>> "$stderr_log" < /dev/null &
+    echo $! > "$pid_file"
+    if ! is_running; then
+        echo "Unable to start, see $stdout_log and $stderr_log"
+        return 1
+    fi
+}
+
+do_stop() {
+    if is_running; then
+        echo -n "Stopping $name.."
+        kill "$(get_pid)" 2>/dev/null || true
+        i=0
+        while [ "$i" -lt 10 ]; do
+            if ! is_running; then
+                break
+            fi
+            echo -n "."
+            sleep 1
+            i=$((i + 1))
+        done
+        echo
+        if is_running; then
+            echo "Not stopped; may still be shutting down or shutdown may have failed"
+            return 1
+        fi
+        echo "Stopped"
+        rm -f "$pid_file"
+    else
+        rm -f "$pid_file"
+        echo "Not running"
+    fi
+}
+
+do_enable() {
+    mkdir -p /etc/rc.d
+    rm -f /etc/rc.d/S*"$name" /etc/rc.d/K*"$name"
+    ln -sf "/etc/init.d/$name" "/etc/rc.d/S${START}${name}"
+    ln -sf "/etc/init.d/$name" "/etc/rc.d/K${STOP}${name}"
+}
+
+do_disable() {
+    rm -f /etc/rc.d/S*"$name" /etc/rc.d/K*"$name"
+}
+
+do_enabled() {
+    for f in /etc/rc.d/S*"$name"; do
+        [ -e "$f" ] && return 0
+    done
+    return 1
+}
+
+case "$1" in
+    start|boot)
+        do_start || exit 1
+    ;;
+    stop|shutdown)
+        do_stop || exit 1
+    ;;
+    restart)
+        do_stop || exit 1
+        do_start || exit 1
+    ;;
+    status)
+        if is_running; then
+            echo "Running"
+        else
+            echo "Stopped"
+            exit 1
+        fi
+    ;;
+    enable)
+        do_enable
+    ;;
+    disable)
+        do_disable
+    ;;
+    enabled)
+        do_enabled
+    ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|status|boot|shutdown|enable|disable|enabled}"
+        exit 1
+    ;;
+esac
+exit 0
+`
 
 // managedSystemdScript 沿用 kardianos v1.2.2 的默认模板，只缩短重启间隔。
 const managedSystemdScript = `[Unit]

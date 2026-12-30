@@ -191,21 +191,29 @@ func StartWithResult(ctx context.Context, opt Options) (res StartResult, retErr 
 		return StartResult{}, err
 	}
 
-	// Linux 服务托管场景：避免“远程升级递归依赖”（stop/restart frpp 会杀掉同 unit/cgroup 下的升级进程）
-	// 做法：写入固定 plan.json，然后启动独立的 upgrader service 去 stop→替换→start。
+	// Linux 服务托管场景：
+	// - systemd：必须通过独立 oneshot upgrader service 避开 cgroup KillMode=control-group 杀子进程。
+	// - 非 systemd（OpenWrt procd / SysVinit / OpenRC / runit / s6）：直接 setsid 拉起脱离进程，避免在 /etc/init.d 残留临时服务。
 	if runtime.GOOS == "linux" && mode == restartModeService {
 		planPath, err := writePlan(opt.WorkDir, opt)
 		if err != nil {
 			return StartResult{}, err
 		}
-		logger.Logger(ctx).Infof("upgrade: plan created at %s, dispatching upgrader service: %s", planPath, upgraderServiceName)
 		emit(Progress{Phase: PhaseRestarting, Percent: 100})
-
-		if err := ensureUpgraderService(ctx, planPath); err != nil {
-			return StartResult{}, err
+		if shouldUseUpgraderService(runtime.GOOS, mode, runtimeEnv) {
+			logger.Logger(ctx).Infof("upgrade: plan created at %s, dispatching upgrader service: %s", planPath, upgraderServiceName)
+			if err := ensureUpgraderService(ctx, planPath); err != nil {
+				return StartResult{}, err
+			}
+			// 异步：此处返回后 remoteshell 可以立刻得到响应；真正 stop/restart 将由 upgrader 完成
+			return StartResult{Dispatched: true, PlanPath: planPath, UpgraderService: upgraderServiceName}, nil
 		}
-		// 异步：此处返回后 remoteshell 可以立刻得到响应；真正 stop/restart 将由 upgrader 完成
-		return StartResult{Dispatched: true, PlanPath: planPath, UpgraderService: upgraderServiceName}, nil
+		logger.Logger(ctx).Infof("upgrade: plan created at %s, spawning detached worker for non-systemd service %s", planPath, opt.ServiceName)
+		if err := spawnWorker(staged, planPath); err != nil {
+			_ = os.Remove(planPath)
+			return StartResult{}, fmt.Errorf("start upgrade worker failed: %w", err)
+		}
+		return StartResult{Dispatched: true, PlanPath: planPath}, nil
 	}
 
 	// 直接进程自升级（Windows：由独立拷贝出的 worker 停旧进程→替换→用原参数重启）
@@ -374,6 +382,27 @@ func launchctlServiceTarget(name string, euid, uid int) string {
 	return domain + "/" + strings.TrimSpace(name)
 }
 
+func shouldUseUpgraderService(goos string, mode restartMode, env RuntimeEnv) bool {
+	return goos == "linux" && mode == restartModeService && env.ServiceManager == "systemd"
+}
+
+func cleanupLegacyUpgraderInitScript() {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	_ = os.Remove(filepath.Join("/etc/init.d", upgraderServiceName))
+	for _, pattern := range []string{
+		filepath.Join("/etc/rc.d", "*"+upgraderServiceName),
+		filepath.Join("/etc/rc*.d", "*"+upgraderServiceName),
+	} {
+		if matches, err := filepath.Glob(pattern); err == nil {
+			for _, m := range matches {
+				_ = os.Remove(m)
+			}
+		}
+	}
+}
+
 func ensureUpgraderService(ctx context.Context, planPath string) error {
 	// 统一使用 kardianos/service：兼容非 systemd 的 Linux（upstart/sysv/openrc）
 	// 对 systemd：通过 SystemdScript/Restart 选项，避免 Restart=always 导致无限重启，
@@ -468,7 +497,10 @@ func RunWorker(ctx context.Context, planPath string) error {
 	}
 
 	if opt.RestartService && len(strings.TrimSpace(opt.ServiceName)) > 0 {
-		// stop（这一步会导致 remoteshell 断开，但 worker 在独立 service 里执行，不会被一起杀掉）
+		if runtime.GOOS == "linux" {
+			time.Sleep(400 * time.Millisecond)
+		}
+		// stop（这一步会导致 remoteshell 断开，但 worker 在独立 service/session 里执行，不会被一起杀掉）
 		if err := utils.ControlSystemService(opt.ServiceName, opt.ServiceArgs, "stop", func() {}); err != nil {
 			_ = writeStatus(opt.WorkDir, false, err.Error())
 			return err
@@ -486,6 +518,7 @@ func RunWorker(ctx context.Context, planPath string) error {
 			_ = writeStatus(opt.WorkDir, false, err.Error())
 			return err
 		}
+		cleanupLegacyUpgraderInitScript()
 	}
 
 	_ = os.Remove(planPath) // 完成后清理 plan，避免开机自启误触发

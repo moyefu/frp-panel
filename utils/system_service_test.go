@@ -127,3 +127,77 @@ func TestManagedSysVFirstInstallDoesNotQueryServiceStatus(t *testing.T) {
 	require.NoError(t, manageSystemService(s, name, "install", func(time.Duration) {}))
 	require.Equal(t, []string{"install"}, s.calls)
 }
+
+func TestManagedOpenWrtSysvTemplateRendersAndSupportsBoot(t *testing.T) {
+	identity := func(s string) string { return s }
+	tmpl, err := template.New("openwrt-service").Funcs(template.FuncMap{"cmd": identity, "cmdEscape": identity}).Parse(managedOpenWrtSysvScript)
+	require.NoError(t, err)
+	var out bytes.Buffer
+	require.NoError(t, tmpl.Execute(&out, map[string]interface{}{
+		"Path":             "/usr/bin/frp-panel",
+		"Arguments":        []string{"agent", "--env-file", "/etc/frpp-v02/agent.env"},
+		"WorkingDirectory": "/root/frpp",
+		"LogDirectory":     "/var/log",
+	}))
+	rendered := out.String()
+	for _, snippet := range []string{
+		"START=99",
+		"STOP=10",
+		"/var/run/$name.pid",
+		"start|boot)",
+		"stop|shutdown)",
+		"enable)",
+		"disable)",
+		"enabled)",
+		`echo "Running"`,
+		`echo "Stopped"`,
+		"/usr/bin/frp-panel agent --env-file /etc/frpp-v02/agent.env",
+	} {
+		require.Contains(t, rendered, snippet)
+	}
+}
+
+func TestManagedOpenWrtInstallAndUninstallBootLinks(t *testing.T) {
+	tmp := t.TempDir()
+	initDir := filepath.Join(tmp, "init.d")
+	rcDir := filepath.Join(tmp, "rc.d")
+	require.NoError(t, os.MkdirAll(initDir, 0755))
+
+	origDetect, origInit, origRC := isOpenWrtEnv, openWrtInitDDir, openWrtRCDDir
+	isOpenWrtEnv = func() bool { return true }
+	openWrtInitDDir = initDir
+	openWrtRCDDir = rcDir
+	t.Cleanup(func() {
+		isOpenWrtEnv = origDetect
+		openWrtInitDDir = origInit
+		openWrtRCDDir = origRC
+	})
+
+	name := "frpp-test-openwrt"
+	initFile := filepath.Join(initDir, name)
+	s := &managedServiceFixture{
+		platform:  "unix-systemv",
+		status:    service.StatusUnknown,
+		statusErr: service.ErrNotInstalled,
+	}
+	wait := func(time.Duration) {}
+
+	// Install creates S99 and K10 symlinks pointing into init.d.
+	require.NoError(t, manageSystemService(s, name, "install", wait))
+	sLink := filepath.Join(rcDir, "S99"+name)
+	kLink := filepath.Join(rcDir, "K10"+name)
+	targetS, err := os.Readlink(sLink)
+	require.NoError(t, err)
+	require.Equal(t, initFile, targetS)
+	targetK, err := os.Readlink(kLink)
+	require.NoError(t, err)
+	require.Equal(t, initFile, targetK)
+
+	// Uninstall cleans up OpenWrt rc.d symlinks.
+	require.NoError(t, os.WriteFile(initFile, []byte("#!/bin/sh\n"), 0755))
+	require.NoError(t, manageSystemService(s, name, "uninstall", wait))
+	_, errS := os.Lstat(sLink)
+	_, errK := os.Lstat(kLink)
+	require.True(t, os.IsNotExist(errS))
+	require.True(t, os.IsNotExist(errK))
+}

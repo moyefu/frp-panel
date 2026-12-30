@@ -626,6 +626,7 @@ require('fs').appendFileSync(process.env.CAPTURE,JSON.stringify(process.argv.sli
       ])
     }
     assert.doesNotMatch(result.command, /printf|\btee\b|chmod 600|\(cd/)
+    assert.match(result.command, /id -u/)
     assert.ok(!result.maskedCommand.includes("literal"))
   } finally {
     rmSync(dir, { recursive: true, force: true })

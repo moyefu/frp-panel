@@ -121,3 +121,48 @@ func TestApplyInterfaceRules_MissingIPTablesDegrades(t *testing.T) {
 		}
 	})
 }
+
+func TestApplyInterfaceRules_NFTablesFallback(t *testing.T) {
+	dir := t.TempDir()
+	logFile := filepath.Join(dir, "nft.log")
+	script := `#!/bin/sh
+echo "ARGS:$*" >> "$FRPP_NFT_LOG"
+if [ "$1" = "-f" ]; then
+  cat >> "$FRPP_NFT_LOG"
+fi
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(dir, "nft"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir) // Only nft is present; no iptables.
+	t.Setenv("FRPP_NFT_LOG", logFile)
+
+	logger := logrus.New()
+	logger.SetOutput(io.Discard)
+	manager := newFirewallManager(logrus.NewEntry(logger))
+
+	if err := manager.ApplyInterfaceRules("wg0", "10.10.0.0/24", []string{"192.168.1.0/24"}, true); err != nil {
+		t.Fatalf("expected nftables fallback to succeed, got: %v", err)
+	}
+	if err := manager.Cleanup("wg0"); err != nil {
+		t.Fatalf("expected nftables cleanup to succeed, got: %v", err)
+	}
+	raw, err := os.ReadFile(logFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(raw)
+	for _, want := range []string{
+		"add table inet frpp_wg",
+		`iifname "wg0" ip daddr 10.10.0.0/24 accept comment "frpp:wg0:relay"`,
+		"add table ip frpp_wg_nat",
+		`masquerade comment "frpp:wg0:adv"`,
+		"ARGS:-a list chain inet frpp_wg forward",
+		"ARGS:-a list chain ip frpp_wg_nat postrouting",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in nft log:\n%s", want, out)
+		}
+	}
+}

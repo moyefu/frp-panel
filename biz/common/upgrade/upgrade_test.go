@@ -170,3 +170,12 @@ func TestRunDirectRestartWorker(t *testing.T) {
 	require.Equal(t, launchDir, rec.WorkDir)
 	require.Equal(t, "preserved-secret-123", rec.EnvVal)
 }
+
+func TestShouldUseUpgraderService(t *testing.T) {
+	require.True(t, shouldUseUpgraderService("linux", restartModeService, RuntimeEnv{ServiceManager: "systemd"}))
+	require.False(t, shouldUseUpgraderService("linux", restartModeService, RuntimeEnv{ServiceManager: "procd"}))
+	require.False(t, shouldUseUpgraderService("linux", restartModeService, RuntimeEnv{ServiceManager: "sysvinit"}))
+	require.False(t, shouldUseUpgraderService("linux", restartModeService, RuntimeEnv{ServiceManager: "openrc"}))
+	require.False(t, shouldUseUpgraderService("linux", restartModeDirect, RuntimeEnv{ServiceManager: "systemd"}))
+	require.False(t, shouldUseUpgraderService("darwin", restartModeService, RuntimeEnv{ServiceManager: "launchd"}))
+}

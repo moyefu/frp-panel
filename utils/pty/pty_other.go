@@ -17,7 +17,7 @@ import (
 
 var _ PTYInterface = (*Pty)(nil)
 
-var defaultShells = []string{"fish", "zsh", "bash", "sh", "mksh"}
+var defaultShells = []string{"fish", "zsh", "bash", "ash", "sh", "mksh"}
 
 type Pty struct {
 	tty    *os.File

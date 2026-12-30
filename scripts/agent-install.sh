@@ -114,6 +114,7 @@ detect_arch() {
     aarch64|arm64) echo "arm64" ;;
     armv7l|armv7) echo "armv7l" ;;
     armv6l|armv6) echo "armv6l" ;;
+    riscv64) echo "riscv64" ;;
     *)
       echo "Unsupported CPU architecture: $raw_arch" >&2
       exit 1
@@ -146,13 +147,19 @@ download_file() {
       curl -fSL "$url" -o "$dest"
     fi
   elif command -v wget >/dev/null 2>&1; then
-    if [ "$INSECURE" = "1" ]; then
+    if [ "$INSECURE" = "1" ] && wget --help 2>&1 | grep -q -- --no-check-certificate; then
       wget --no-check-certificate -O "$dest" "$url"
     else
       wget -O "$dest" "$url"
     fi
+  elif command -v uclient-fetch >/dev/null 2>&1; then
+    if [ "$INSECURE" = "1" ]; then
+      uclient-fetch --no-check-certificate -O "$dest" "$url"
+    else
+      uclient-fetch -O "$dest" "$url"
+    fi
   else
-    echo "Error: neither curl nor wget is installed." >&2
+    echo "Error: neither curl, wget, nor uclient-fetch is installed." >&2
     exit 1
   fi
 }
@@ -198,7 +205,13 @@ if [ "$MODE" = "run" ]; then
 fi
 
 setup_sudo
-TARGET_DIR="${INSTALL_DIR:-/usr/local/bin}"
+if [ -n "$INSTALL_DIR" ]; then
+  TARGET_DIR="$INSTALL_DIR"
+elif case ":${PATH:-}:" in *":/usr/local/bin:"*) false ;; *) [ -e /etc/openwrt_release ] || [ -x /sbin/procd ] ;; esac; then
+  TARGET_DIR="/usr/bin"
+else
+  TARGET_DIR="/usr/local/bin"
+fi
 $SUDO mkdir -p "$TARGET_DIR"
 BIN="${TARGET_DIR%/}/frp-panel"
 TMP="${BIN}.new"

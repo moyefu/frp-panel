@@ -278,15 +278,20 @@ export function buildAgentInstallCommand(
       ].join("\n")
     }
 
-    // 2. Unix 安装到固定路径，凭据由 CLI 写入服务配置。
+    // 2. Unix 安装到固定路径，root 环境免 sudo（兼容 iStoreOS/OpenWrt），凭据由 CLI 写入服务配置。
+    const installBody = [
+      'if [ "$(id -u)" -eq 0 ]; then S=""; else S="sudo"; fi',
+      "$S mkdir -p /usr/local/bin",
+      '$S curl -fSL "$1" -o /usr/local/bin/frp-panel.new',
+      "$S chmod 755 /usr/local/bin/frp-panel.new",
+      "$S mv -f /usr/local/bin/frp-panel.new /usr/local/bin/frp-panel",
+      "shift",
+      '$S /usr/local/bin/frp-panel install "$@"',
+      "$S /usr/local/bin/frp-panel start agent",
+    ].join(" && ")
     return [
       platformCheck,
-      "sudo mkdir -p /usr/local/bin",
-      `sudo curl -fSL ${quote(settings.binaryUrl)} -o /usr/local/bin/frp-panel.new`,
-      "sudo chmod 755 /usr/local/bin/frp-panel.new",
-      "sudo mv -f /usr/local/bin/frp-panel.new /usr/local/bin/frp-panel",
-      `sudo /usr/local/bin/frp-panel install ${args}`,
-      "sudo /usr/local/bin/frp-panel start agent",
+      `sh -c '${installBody}' _ ${quote(settings.binaryUrl)} ${args}`,
     ].join(" && \\\n")
   }
   return {

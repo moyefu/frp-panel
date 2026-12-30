@@ -59,6 +59,7 @@ func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 	agentRouter.POST("/start", app.Wrapper(appInstance, agent.StartAgent))
 	agentRouter.POST("/upgrade", app.Wrapper(appInstance, agent.UpgradeAgent))
 	agentRouter.POST("/upgrade/status", agent.GetAgentUpgradeStatus(appInstance))
+	agentRouter.POST("/upgrade/ignore", agent.SetAgentUpgradeIgnore(appInstance))
 	agentRouter.GET("/releases", agent.GetAgentReleases(appInstance))
 	agentRouter.POST("/install_workerd", app.Wrapper(appInstance, agent.InstallAgentWorkerd))
 	agentRouter.POST("/install_wireguard", agent.InstallAgentWireGuard(appInstance))

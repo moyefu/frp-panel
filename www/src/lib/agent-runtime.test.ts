@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { getOSIconKind, getOSLabel, getOSPlatformDetail } from "./agent-runtime"
+import {
+  getOSIconKind,
+  getOSLabel,
+  getOSPlatformDetail,
+  getRuntimeSummary,
+} from "./agent-runtime"
 import type { AgentRuntimeEnv } from "./api/agent"
 
 function env(overrides: Partial<AgentRuntimeEnv>): AgentRuntimeEnv {
@@ -87,4 +92,27 @@ test("getOSIconKind classifies OS and common Linux distros", () => {
   )
   assert.equal(getOSIconKind(env({ os: "linux" })), "linux")
   assert.equal(getOSIconKind(env({ os: "freebsd" })), "unknown")
+})
+
+test("getRuntimeSummary describes direct-process nodes", () => {
+  const t = ((key: string, opts?: Record<string, string>) =>
+    opts ? `${key}:${JSON.stringify(opts)}` : key) as unknown as Parameters<
+    typeof getRuntimeSummary
+  >[1]
+  assert.equal(
+    getRuntimeSummary(env({ launch_mode: "direct" }), t),
+    "agent.runtime.directProcess"
+  )
+  assert.equal(
+    getRuntimeSummary(
+      env({
+        is_container: true,
+        container_runtime: "kubernetes",
+        has_service_manager: false,
+        launch_mode: "direct",
+      }),
+      t
+    ),
+    "agent.runtime.kubernetes · agent.runtime.directProcess"
+  )
 })

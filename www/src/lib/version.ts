@@ -169,6 +169,18 @@ export function isAgentUpgradeAvailable(
   return cmp !== null && cmp < 0
 }
 
+export function isAgentUpgradeIgnored(
+  ignoredVersion?: string,
+  latestVersion?: string
+): boolean {
+  const ignored = ignoredVersion?.trim()
+  const latest = latestVersion?.trim()
+  if (!ignored || !latest) return false
+  if (ignored === latest) return true
+  const cmp = compareSemver(latest, ignored)
+  return cmp !== null && cmp <= 0
+}
+
 export function resolveUpgradeTargetVersion(
   selectedVersion?: string,
   latestReleaseTag?: string,

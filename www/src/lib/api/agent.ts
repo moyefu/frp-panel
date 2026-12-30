@@ -202,6 +202,9 @@ export type AgentRuntimeEnv = {
   has_workerd?: boolean
   workerd_path?: string
   executable_path?: string
+  pid?: number
+  managed_by_service?: boolean
+  launch_mode?: "service" | "direct" | "container" | string
 }
 
 export type InstallAgentWireGuardResult = {
@@ -259,6 +262,7 @@ export type AgentUpgradeStatusPayload = {
     string,
     Partial<Record<AgentInstallComponent, AgentInstallProgress>>
   >
+  ignoredVersions: Record<string, string>
 }
 
 export type GithubReleaseInfo = {
@@ -283,7 +287,8 @@ export async function getAgentUpgradeStatus(
   options?: RequestOptions
 ): Promise<AgentUpgradeStatusPayload> {
   const unique = [...new Set(agentIds.filter(Boolean))].slice(0, 100)
-  if (!unique.length) return { items: {}, runtimeEnvs: {}, installs: {} }
+  if (!unique.length)
+    return { items: {}, runtimeEnvs: {}, installs: {}, ignoredVersions: {} }
   const body = await requestJSON<{
     items?: Record<string, AgentUpgradeProgress>
     runtime_envs?: Record<string, AgentRuntimeEnv>
@@ -291,12 +296,27 @@ export async function getAgentUpgradeStatus(
       string,
       Partial<Record<AgentInstallComponent, AgentInstallProgress>>
     >
+    ignored_versions?: Record<string, string>
   }>("/api/v2/agent/upgrade/status", "POST", { agent_ids: unique }, options)
   return {
     items: body.items ?? {},
     runtimeEnvs: body.runtime_envs ?? {},
     installs: body.installs ?? {},
+    ignoredVersions: body.ignored_versions ?? {},
   }
+}
+
+export function setAgentUpgradeIgnore(
+  agentId: string,
+  version: string,
+  options?: RequestOptions
+): Promise<{ agent_id: string; ignored_version: string }> {
+  return requestJSON<{ agent_id: string; ignored_version: string }>(
+    "/api/v2/agent/upgrade/ignore",
+    "POST",
+    { agent_id: agentId, version },
+    options
+  )
 }
 
 export function getAgentReleases(

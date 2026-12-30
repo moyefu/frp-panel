@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 
 	"github.com/shirou/gopsutil/v4/host"
 )
@@ -25,6 +26,13 @@ func detectPlatformRuntimeEnv(env *RuntimeEnv) {
 			env.HasServiceManager = true
 			env.ServiceManager = "launchd"
 		}
+		xpc := strings.TrimSpace(os.Getenv("XPC_SERVICE_NAME"))
+		env.ManagedByService = xpc != "" && xpc != "0" && !strings.HasPrefix(xpc, "application.")
+		if env.ManagedByService {
+			env.LaunchMode = "service"
+		} else {
+			env.LaunchMode = "direct"
+		}
 	default:
 		if p, _, v, err := host.PlatformInformation(); err == nil && p != "" {
 			env.OSName = p
@@ -35,5 +43,7 @@ func detectPlatformRuntimeEnv(env *RuntimeEnv) {
 			env.OSPretty = runtime.GOOS
 		}
 		env.HasServiceManager = false
+		env.ManagedByService = false
+		env.LaunchMode = "direct"
 	}
 }

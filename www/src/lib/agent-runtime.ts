@@ -94,6 +94,13 @@ export function getRuntimeSummary(
   env: AgentRuntimeEnv,
   t: TFunction
 ): string {
+  if (env.launch_mode === "direct") {
+    if (env.is_container) {
+      const label = getContainerLabel(env, t) ?? t("agent.runtime.container")
+      return `${label} · ${t("agent.runtime.directProcess")}`
+    }
+    return t("agent.runtime.directProcess")
+  }
   if (env.is_container) {
     const label = getContainerLabel(env, t) ?? t("agent.runtime.container")
     if (env.has_service_manager && env.service_manager) {

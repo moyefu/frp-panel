@@ -29,6 +29,9 @@ type RuntimeEnv struct {
 	HasWorkerd        *bool  `json:"has_workerd,omitempty"`
 	WorkerdPath       string `json:"workerd_path,omitempty"`
 	ExecutablePath    string `json:"executable_path,omitempty"`
+	PID               int    `json:"pid,omitempty"`
+	ManagedByService  bool   `json:"managed_by_service,omitempty"`
+	LaunchMode        string `json:"launch_mode,omitempty"`
 }
 
 func isExecutableFile(goos, p string) bool {
@@ -96,6 +99,7 @@ func DetectRuntimeEnv() RuntimeEnv {
 		OS:         runtime.GOOS,
 		Arch:       runtime.GOARCH,
 		BinaryType: conf.GetBinaryType(),
+		PID:        os.Getpid(),
 	}
 	if exe, err := os.Executable(); err == nil && exe != "" {
 		resolved := exe

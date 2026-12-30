@@ -76,27 +76,70 @@ func TestDetectContainerFromProbes(t *testing.T) {
 	}
 }
 
-func TestCheckServiceManagerSupport(t *testing.T) {
-	dockerNoSvc := RuntimeEnv{OS: "linux", IsContainer: true, ContainerRuntime: "docker", HasServiceManager: false}
-	hostNoSvc := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: false}
-	hostSystemd := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: true, ServiceManager: "systemd"}
-	hostProcd := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: true, ServiceManager: "procd"}
-	hostSysV := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: true, ServiceManager: "sysvinit"}
+func TestResolveRestartMode(t *testing.T) {
+	containerNoSvc := RuntimeEnv{OS: "linux", IsContainer: true, ContainerRuntime: "docker", HasServiceManager: false, LaunchMode: "container"}
+	containerBg := RuntimeEnv{OS: "linux", IsContainer: true, ContainerRuntime: "kubernetes", HasServiceManager: false, LaunchMode: "direct"}
+	hostNoSvc := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: false, LaunchMode: "direct"}
+	hostDirectWithSvcMgr := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: true, ServiceManager: "systemd", LaunchMode: "direct"}
+	hostSystemd := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: true, ServiceManager: "systemd", LaunchMode: "service"}
+	hostProcd := RuntimeEnv{OS: "linux", IsContainer: false, HasServiceManager: true, ServiceManager: "procd", LaunchMode: "service"}
+	winDirect := RuntimeEnv{OS: "windows", HasServiceManager: true, ServiceManager: "windows-service", LaunchMode: "direct"}
+	winSvc := RuntimeEnv{OS: "windows", HasServiceManager: true, ServiceManager: "windows-service", LaunchMode: "service"}
 
-	err := checkServiceManagerSupport("linux", true, "frpp-agent-v02", dockerNoSvc)
+	installed := func(string) bool { return true }
+	notInstalled := func(string) bool { return false }
+
+	// Disabled restart -> none
+	mode, err := resolveRestartMode("linux", Options{RestartService: false, ServiceName: "frpp-agent-v02"}, containerNoSvc, 1, installed)
+	require.NoError(t, err)
+	require.Equal(t, restartModeNone, mode)
+
+	// Container PID 1 without service manager -> error
+	_, err = resolveRestartMode("linux", Options{RestartService: true, ServiceName: "frpp-agent-v02"}, containerNoSvc, 1, notInstalled)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "docker container")
+	require.Contains(t, err.Error(), "PID 1")
 
-	err = checkServiceManagerSupport("linux", true, "frpp-agent-v02", hostNoSvc)
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "systemd/openrc")
+	// Container background process (PID > 1) -> direct restart
+	mode, err = resolveRestartMode("linux", Options{RestartService: true, ServiceName: "frpp-agent-v02"}, containerBg, 42, notInstalled)
+	require.NoError(t, err)
+	require.Equal(t, restartModeDirect, mode)
 
-	require.NoError(t, checkServiceManagerSupport("linux", false, "frpp-agent-v02", dockerNoSvc))
-	require.NoError(t, checkServiceManagerSupport("linux", true, "", dockerNoSvc))
-	require.NoError(t, checkServiceManagerSupport("linux", true, "frpp-agent-v02", hostSystemd))
-	require.NoError(t, checkServiceManagerSupport("linux", true, "frpp-agent-v02", hostProcd))
-	require.NoError(t, checkServiceManagerSupport("linux", true, "frpp-agent-v02", hostSysV))
-	require.NoError(t, checkServiceManagerSupport("windows", true, "frpp-agent-v02", hostNoSvc))
+	// Host without service manager -> direct restart
+	mode, err = resolveRestartMode("linux", Options{RestartService: true, ServiceName: "frpp-agent-v02"}, hostNoSvc, 100, notInstalled)
+	require.NoError(t, err)
+	require.Equal(t, restartModeDirect, mode)
+
+	// Host with service manager, but launched directly via CLI -> direct restart
+	mode, err = resolveRestartMode("linux", Options{RestartService: true, ServiceName: "frpp-agent-v02"}, hostDirectWithSvcMgr, 100, installed)
+	require.NoError(t, err)
+	require.Equal(t, restartModeDirect, mode)
+
+	// Host managed by systemd/procd with service installed -> service restart
+	mode, err = resolveRestartMode("linux", Options{RestartService: true, ServiceName: "frpp-agent-v02"}, hostSystemd, 100, installed)
+	require.NoError(t, err)
+	require.Equal(t, restartModeService, mode)
+
+	mode, err = resolveRestartMode("linux", Options{RestartService: true, ServiceName: "frpp-agent-v02"}, hostProcd, 100, installed)
+	require.NoError(t, err)
+	require.Equal(t, restartModeService, mode)
+
+	// Windows direct vs service
+	mode, err = resolveRestartMode("windows", Options{RestartService: true, ServiceName: "frpp-agent-v02"}, winDirect, 100, installed)
+	require.NoError(t, err)
+	require.Equal(t, restartModeDirect, mode)
+
+	mode, err = resolveRestartMode("windows", Options{RestartService: true, ServiceName: "frpp-agent-v02"}, winSvc, 100, installed)
+	require.NoError(t, err)
+	require.Equal(t, restartModeService, mode)
+
+	// Service name empty or service not installed -> direct restart
+	mode, err = resolveRestartMode("linux", Options{RestartService: true, ServiceName: ""}, hostSystemd, 100, installed)
+	require.NoError(t, err)
+	require.Equal(t, restartModeDirect, mode)
+
+	mode, err = resolveRestartMode("linux", Options{RestartService: true, ServiceName: "frpp-agent-v02"}, hostSystemd, 100, notInstalled)
+	require.NoError(t, err)
+	require.Equal(t, restartModeDirect, mode)
 }
 
 func TestExtractPID1Name(t *testing.T) {

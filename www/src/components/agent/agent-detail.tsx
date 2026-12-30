@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { useStore } from "@nanostores/react"
 import { Link, useSearchParams, useNavigate } from "react-router"
 import { useTranslation } from "react-i18next"
-import { RefreshCwIcon, UploadIcon } from "lucide-react"
+import { BellOffIcon, RefreshCwIcon, UploadIcon } from "lucide-react"
 import {
   useQuery,
   useMutation,
@@ -16,12 +16,13 @@ import {
   agentStatusOptions,
   agentMutationOptions,
   agentMutationKey,
+  agentUpgradeIgnoreMutationOptions,
   agentUpgradeMutationKey,
   agentUpgradeStatusOptions,
 } from "@/lib/query/agent"
 import { getAgentConnectionStatus } from "@/lib/agent-connection"
 import { getContainerLabel, getOSLabel } from "@/lib/agent-runtime"
-import { isAgentUpgradeAvailable } from "@/lib/version"
+import { isAgentUpgradeAvailable, isAgentUpgradeIgnored } from "@/lib/version"
 import { Badge } from "@/components/ui/badge"
 import { $session, isSessionCurrent } from "@/lib/api/session"
 import { installAgentWorkerd } from "@/lib/api/agent"
@@ -31,7 +32,7 @@ import {
 } from "@/lib/pb/api_agent"
 import { getReturnTarget } from "@/lib/return-path"
 import type { ReturnTarget } from "@/lib/return-path"
-import { notifySuccess } from "@/lib/notify"
+import { notifyFailure, notifySuccess } from "@/lib/notify"
 import { usePageVisible } from "@/lib/query/visibility"
 import { refreshResourceQueries } from "@/lib/query/resource-refresh"
 import { DetailPageState } from "@/components/base/detail-page-state"
@@ -146,15 +147,36 @@ function AgentDetailEditor({
   const upgradeStatus = useQuery(
     agentUpgradeStatusOptions([agentId], visible && !!agentId)
   )
+  const ignoreUpgrade = useMutation(agentUpgradeIgnoreMutationOptions(client))
   const releases = useQuery(agentReleasesOptions(visible))
   const runtimeEnv = upgradeStatus.data?.runtimeEnvs?.[agentId]
+  const ignoredVersion = upgradeStatus.data?.ignoredVersions?.[agentId]
   const osLabel = getOSLabel(runtimeEnv)
   const containerLabel = getContainerLabel(runtimeEnv, t)
   const latestVersion = releases.data?.latest_version
+  const isContainerPID1 =
+    !!runtimeEnv?.is_container && runtimeEnv.launch_mode !== "direct"
+  const upgradeIgnored = isAgentUpgradeIgnored(ignoredVersion, latestVersion)
   const canUpgradeNow =
     !!agent.connection?.online &&
     !!agent.connection.sessionId &&
     isAgentUpgradeAvailable(agent.connection.programVersion, latestVersion)
+  async function toggleIgnoreUpgrade(version: string) {
+    try {
+      await ignoreUpgrade.mutateAsync({ agentId, version })
+      notifySuccess(
+        t(
+          version ? "agentUpgrade.ignoredToast" : "agentUpgrade.restoredToast",
+          {
+            name: agent.name,
+            version: version || latestVersion || "",
+          }
+        )
+      )
+    } catch (failure) {
+      notifyFailure(failure, t)
+    }
+  }
   const probe = node.isError || status.isError ? undefined : status.data
   const refresh = () => {
     void refreshResourceQueries(client)
@@ -215,35 +237,72 @@ function AgentDetailEditor({
               {containerLabel}
             </Badge>
           )}
-          {canUpgradeNow && latestVersion && (
+          {canUpgradeNow && latestVersion && !upgradeIgnored && (
+            <>
+              <button
+                type="button"
+                className="cursor-pointer"
+                title={t(
+                  isContainerPID1
+                    ? "agentUpgrade.imageUpdateTooltip"
+                    : "agentUpgrade.updateTooltip",
+                  { version: latestVersion }
+                )}
+                onClick={() => {
+                  setUpgradeInitialVersion(latestVersion)
+                  setUpgradeOpen(true)
+                }}
+              >
+                <Badge
+                  variant="outline"
+                  className={
+                    isContainerPID1
+                      ? "border-warning/40 bg-warning/10 text-warning text-ui"
+                      : "border-primary/40 bg-primary/10 text-primary text-ui"
+                  }
+                >
+                  {t(
+                    isContainerPID1
+                      ? "agentUpgrade.imageUpdateAvailable"
+                      : "agentUpgrade.updateAvailable",
+                    { version: latestVersion }
+                  )}
+                </Badge>
+              </button>
+              <button
+                type="button"
+                disabled={ignoreUpgrade.isPending}
+                className="cursor-pointer disabled:opacity-50"
+                title={t("agentUpgrade.ignoreVersionAction", {
+                  version: latestVersion,
+                })}
+                onClick={() => void toggleIgnoreUpgrade(latestVersion)}
+              >
+                <Badge
+                  variant="outline"
+                  className="text-muted-foreground hover:text-foreground text-ui"
+                >
+                  <BellOffIcon data-icon="inline-start" />
+                  {t("agentUpgrade.ignoreShort")}
+                </Badge>
+              </button>
+            </>
+          )}
+          {canUpgradeNow && latestVersion && upgradeIgnored && (
             <button
               type="button"
-              className="cursor-pointer"
-              title={t(
-                runtimeEnv?.is_container
-                  ? "agentUpgrade.imageUpdateTooltip"
-                  : "agentUpgrade.updateTooltip",
-                { version: latestVersion }
-              )}
-              onClick={() => {
-                setUpgradeInitialVersion(latestVersion)
-                setUpgradeOpen(true)
-              }}
+              disabled={ignoreUpgrade.isPending}
+              className="cursor-pointer disabled:opacity-50"
+              title={t("agentUpgrade.ignoredTooltip", {
+                version: latestVersion,
+              })}
+              onClick={() => void toggleIgnoreUpgrade("")}
             >
               <Badge
                 variant="outline"
-                className={
-                  runtimeEnv?.is_container
-                    ? "border-warning/40 bg-warning/10 text-warning text-ui"
-                    : "border-primary/40 bg-primary/10 text-primary text-ui"
-                }
+                className="text-muted-foreground hover:text-foreground text-ui"
               >
-                {t(
-                  runtimeEnv?.is_container
-                    ? "agentUpgrade.imageUpdateAvailable"
-                    : "agentUpgrade.updateAvailable",
-                  { version: latestVersion }
-                )}
+                {t("agentUpgrade.ignoredBadge", { version: latestVersion })}
               </Badge>
             </button>
           )}

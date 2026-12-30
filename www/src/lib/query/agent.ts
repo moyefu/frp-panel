@@ -9,6 +9,7 @@ import {
   getAgentStatus,
   getAgentUpgradeStatus,
   listAgents,
+  setAgentUpgradeIgnore,
   startAgent,
   stopAgent,
   updateAgent,
@@ -121,6 +122,15 @@ export function agentStatusOptions(agentId: string, sessionId: string) {
 }
 
 export const agentUpgradeMutationKey = ["agents", "upgrade"] as const
+
+export function agentUpgradeIgnoreMutationOptions(client: QueryClient) {
+  return mutationOptions({
+    mutationFn: ({ agentId, version }: { agentId: string; version: string }) =>
+      setAgentUpgradeIgnore(agentId, version),
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: ["agents", "upgradeStatus"] }),
+  })
+}
 
 export function agentUpgradeStatusOptions(
   agentIds: string[],

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/kardianos/service"
 	"github.com/shirou/gopsutil/v4/host"
 	"golang.org/x/sys/windows/registry"
 )
@@ -55,6 +56,12 @@ func readWindowsRegistryVersion() (productName, displayInfo string) {
 func detectPlatformRuntimeEnv(env *RuntimeEnv) {
 	env.HasServiceManager = true
 	env.ServiceManager = "windows-service"
+	env.ManagedByService = !service.Interactive()
+	if env.ManagedByService {
+		env.LaunchMode = "service"
+	} else {
+		env.LaunchMode = "direct"
+	}
 
 	wgPath := FindWindowsWireGuardExe()
 	hasWG := wgPath != ""

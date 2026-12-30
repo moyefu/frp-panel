@@ -8,12 +8,23 @@ import (
 	"time"
 )
 
+// DirectRestartPlan describes how an upgrade worker restarts a directly launched agent process.
+type DirectRestartPlan struct {
+	OldPID             int      `json:"old_pid"`
+	Executable         string   `json:"executable"`
+	Args               []string `json:"args,omitempty"`
+	WorkDir            string   `json:"work_dir,omitempty"`
+	Env                []string `json:"env,omitempty"`
+	ReplaceBeforeStart bool     `json:"replace_before_start,omitempty"`
+}
+
 type plan struct {
 	PlanVersion int       `json:"plan_version"`
 	CreatedAt   time.Time `json:"created_at"`
 	RequestPID  int       `json:"request_pid"`
 
-	Options Options `json:"options"`
+	Options       Options            `json:"options"`
+	DirectRestart *DirectRestartPlan `json:"direct_restart,omitempty"`
 }
 
 func planPath(workDir string) string {
@@ -38,6 +49,10 @@ type status struct {
 }
 
 func writePlan(workDir string, opt Options) (string, error) {
+	return writePlanWithDirectRestart(workDir, opt, nil)
+}
+
+func writePlanWithDirectRestart(workDir string, opt Options, dr *DirectRestartPlan) (string, error) {
 	if len(workDir) == 0 {
 		workDir = defaultWorkDir()
 	}
@@ -46,10 +61,11 @@ func writePlan(workDir string, opt Options) (string, error) {
 	}
 
 	p := plan{
-		PlanVersion: 1,
-		CreatedAt:   time.Now(),
-		RequestPID:  os.Getpid(),
-		Options:     opt,
+		PlanVersion:   1,
+		CreatedAt:     time.Now(),
+		RequestPID:    os.Getpid(),
+		Options:       opt,
+		DirectRestart: dr,
 	}
 	b, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {

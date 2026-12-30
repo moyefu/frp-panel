@@ -5,6 +5,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/VaalaCat/frp-panel/biz/common/upgrade"
 	"github.com/VaalaCat/frp-panel/conf"
 	"github.com/spf13/cobra"
 )
@@ -19,6 +20,8 @@ func NewAgentCmd(cfg conf.Config) *cobra.Command {
 			}
 			ctx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
+			upgrade.SetGracefulShutdownFunc(cancel)
+			defer upgrade.SetGracefulShutdownFunc(nil)
 			config, err := prepareAgentConfig(ctx, CommandConfig(cmd, cfg), commonArgs)
 			if err != nil {
 				return err

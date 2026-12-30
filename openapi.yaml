@@ -7325,6 +7325,44 @@ paths:
                   items: {}
                   runtime_envs: {}
                   installs: {}
+                  ignored_versions: {}
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/v2/agent/upgrade/ignore:
+    post:
+      tags:
+        - 节点管理 (Agent)
+      summary: 忽略或恢复单个节点的升级提示
+      description: 设置或清除指定节点被忽略的目标升级版本（`version` 留空表示恢复提示）。当后续出现更高版本时提示会自动恢复。需要 `agent:write` 权限。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - agent_id
+              properties:
+                agent_id:
+                  type: string
+                  description: 目标节点 ID
+                version:
+                  type: string
+                  maxLength: 64
+                  description: 要忽略的目标版本号（如 `v0.2.6`），空字符串表示清除忽略并恢复提示
+      responses:
+        '200':
+          description: 成功响应
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                code: 200
+                msg: success
+                body:
+                  agent_id: agent-sh-01
+                  ignored_version: v0.2.6
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/v2/agent/releases:

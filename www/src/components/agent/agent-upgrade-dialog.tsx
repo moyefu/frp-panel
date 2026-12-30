@@ -19,6 +19,7 @@ import {
 import {
   getAgent,
   getAgentReleases,
+  getAgentUpgradeStatus,
   listAgents,
   upgradeAgent,
 } from "@/lib/api/agent"
@@ -39,6 +40,7 @@ import { getContainerLabel } from "@/lib/agent-runtime"
 import {
   MIN_SELF_REPO_UPGRADE_VERSION,
   formatUpgradePhaseLabel,
+  isAgentUpgradeIgnored,
   isBatchUpgradeCandidate,
   isLegacyRepoVersion,
   isPrereleaseTagName,
@@ -284,12 +286,28 @@ function AgentUpgradeForm({
       const onlineNodes = collected.filter(
         (agent) => !!agent.connection?.online && !!agent.connection.sessionId
       )
+      const ignoredVersions: Record<string, string> = {}
+      const onlineIds = onlineNodes.map((agent) => agent.agentId)
+      for (let i = 0; i < onlineIds.length; i += 100) {
+        try {
+          const st = await getAgentUpgradeStatus(onlineIds.slice(i, i + 100))
+          if (!isSessionCurrent(sessionOrigin)) return
+          Object.assign(ignoredVersions, st.ignoredVersions)
+        } catch {
+          // Ignore status lookup failures so batch selection remains usable.
+        }
+      }
       const matched = onlineNodes
-        .filter((agent) =>
-          isBatchUpgradeCandidate(
-            agent.connection?.programVersion,
-            comparisonTargetVersion
-          )
+        .filter(
+          (agent) =>
+            isBatchUpgradeCandidate(
+              agent.connection?.programVersion,
+              comparisonTargetVersion
+            ) &&
+            !isAgentUpgradeIgnored(
+              ignoredVersions[agent.agentId],
+              comparisonTargetVersion
+            )
         )
         .slice(0, 100)
       const skipped = onlineNodes.filter((agent) =>
@@ -419,17 +437,27 @@ function AgentUpgradeForm({
       ? CUSTOM_VERSION_VALUE
       : version
   const containerTargets = useMemo(
-    () => targets.filter((target) => runtimeEnvByAgent[target]?.is_container),
+    () =>
+      targets.filter((target) => {
+        const env = runtimeEnvByAgent[target]
+        return (
+          !!env?.is_container &&
+          !env.has_service_manager &&
+          env.launch_mode !== "direct"
+        )
+      }),
     [runtimeEnvByAgent, targets]
   )
-  const allLackServiceManager =
-    targets.length > 0 &&
-    targets.every(
-      (target) =>
-        runtimeEnvByAgent[target] &&
-        !runtimeEnvByAgent[target].has_service_manager
-    )
-  const restartService = restartServiceDraft ?? !allLackServiceManager
+  const directTargets = useMemo(
+    () =>
+      targets.filter(
+        (target) => runtimeEnvByAgent[target]?.launch_mode === "direct"
+      ),
+    [runtimeEnvByAgent, targets]
+  )
+  const allContainerPID1 =
+    targets.length > 0 && containerTargets.length === targets.length
+  const restartService = restartServiceDraft ?? !allContainerPID1
   async function refreshReleases() {
     if (refreshingReleases || !sessionCurrent) return
     setRefreshingReleases(true)
@@ -796,9 +824,15 @@ function AgentUpgradeForm({
                             )}
                           </Badge>
                         )}
+                        {item.runtimeEnv?.launch_mode === "direct" && (
+                          <Badge variant="outline" className="text-ui">
+                            {t("agent.runtime.directProcess")}
+                          </Badge>
+                        )}
                         {!item.runtimeEnv?.is_container &&
                           item.runtimeEnv &&
-                          !item.runtimeEnv.has_service_manager && (
+                          !item.runtimeEnv.has_service_manager &&
+                          item.runtimeEnv.launch_mode !== "direct" && (
                             <Badge
                               variant="outline"
                               className="border-warning/40 bg-warning/10 text-warning text-ui"
@@ -889,9 +923,15 @@ function AgentUpgradeForm({
                               )}
                             </span>
                           )}
+                          {item.runtimeEnv?.launch_mode === "direct" && (
+                            <span className="shrink-0 rounded-full border border-border/70 bg-background px-1.5 py-0 text-[10px] text-muted-foreground">
+                              {t("agent.runtime.directProcess")}
+                            </span>
+                          )}
                           {!item.runtimeEnv?.is_container &&
                             item.runtimeEnv &&
-                            !item.runtimeEnv.has_service_manager && (
+                            !item.runtimeEnv.has_service_manager &&
+                            item.runtimeEnv.launch_mode !== "direct" && (
                               <span className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0 text-[10px] text-warning">
                                 {t("agent.runtime.noServiceManager")}
                               </span>
@@ -1270,6 +1310,14 @@ function AgentUpgradeForm({
               </AlertTitle>
               <AlertDescription className="text-ui">
                 {t("agentUpgrade.containerWarningDesc")}
+              </AlertDescription>
+            </Alert>
+          )}
+          {directTargets.length > 0 && (
+            <Alert variant="info">
+              <InfoIcon />
+              <AlertDescription className="text-ui">
+                {t("agentUpgrade.directRestartHint")}
               </AlertDescription>
             </Alert>
           )}

@@ -30,6 +30,7 @@ type AgentMutation interface {
 	CreateAgent(models.UserInfo, *models.Agent) error
 	UpdateAgentState(models.UserInfo, int64, *models.Agent) error
 	UpdateAgentName(models.UserInfo, int64, *models.Agent) error
+	UpdateAgentIgnoredUpgradeVersion(user models.UserInfo, agentID, version string) error
 	DeleteAgent(models.UserInfo, string, int64) error
 	UpdateAgentLastSeenAt(string, time.Time) error
 	// UpdateAgentRegistration 保存注册时间和有效控制 IP。
@@ -231,6 +232,26 @@ func (m *agentMutationImpl) UpdateAgentName(user models.UserInfo, expectedVersio
 	agent.Name = name
 	agent.Version = expectedVersion + 1
 	return nil
+}
+
+func (m *agentMutationImpl) UpdateAgentIgnoredUpgradeVersion(user models.UserInfo, agentID, version string) error {
+	if user == nil || !user.Valid() || agentID == "" {
+		return fmt.Errorf("invalid agent ignore upgrade update")
+	}
+	trimmed := strings.TrimSpace(version)
+	if utf8.RuneCountInString(trimmed) > 64 {
+		return fmt.Errorf("invalid ignored upgrade version")
+	}
+	db := m.ctx.GetApp().GetDBManager().GetDefaultDB().WithContext(requestDBContext(m.ctx))
+	var existing models.Agent
+	if err := db.Select("agent_id").
+		Where("tenant_id = ? AND owner_user_id = ? AND agent_id = ?", user.GetTenantID(), user.GetUserID(), agentID).
+		First(&existing).Error; err != nil {
+		return err
+	}
+	return db.Model(&models.Agent{}).
+		Where("tenant_id = ? AND owner_user_id = ? AND agent_id = ?", user.GetTenantID(), user.GetUserID(), agentID).
+		Update("ignored_upgrade_version", trimmed).Error
 }
 
 var ErrAgentHasBindings error = &app.RespError{Code: pb.RespCode_RESP_CODE_HAS_DEPENDENTS, Message: "agent still has resource bindings"}

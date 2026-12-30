@@ -73,6 +73,7 @@ var tokenPermissionModules = []TokenPermissionModule{
 			{Method: http.MethodPost, Path: "^/api/v2/agent/start$"},
 			{Method: http.MethodPost, Path: "^/api/v2/agent/stop$"},
 			{Method: http.MethodPost, Path: "^/api/v2/agent/upgrade$"},
+			{Method: http.MethodPost, Path: "^/api/v2/agent/upgrade/ignore$"},
 			{Method: http.MethodPost, Path: "^/api/v2/agent/install_workerd$"},
 			{Method: http.MethodPost, Path: "^/api/v2/agent/install_wireguard$"},
 		},

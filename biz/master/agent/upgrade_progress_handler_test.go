@@ -30,6 +30,10 @@ func TestUpgradeProgressHandlers(t *testing.T) {
 		c.Set(defs.UserInfoKey, owner)
 		GetAgentUpgradeStatus(instance)(c)
 	})
+	router.POST("/api/v2/agent/upgrade/ignore", func(c *gin.Context) {
+		c.Set(defs.UserInfoKey, owner)
+		SetAgentUpgradeIgnore(instance)(c)
+	})
 
 	// Bad secret -> 401
 	badPayload, _ := json.Marshal(map[string]any{
@@ -191,4 +195,60 @@ func TestUpgradeProgressHandlers(t *testing.T) {
 	require.Contains(t, installStatusResp.Body.Installs, "upg-a1")
 	require.NotContains(t, installStatusResp.Body.Installs, "upg-a2")
 	require.Equal(t, 64, installStatusResp.Body.Installs["upg-a1"][bizupgrade.ComponentWorkerd].Percent)
+
+	// Upgrade ignore: missing agent_id -> 400
+	badIgnore, _ := json.Marshal(map[string]any{"agent_id": "", "version": "v0.2.6"})
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v2/agent/upgrade/ignore", bytes.NewReader(badIgnore))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+
+	// Upgrade ignore: foreign agent -> 404
+	foreignIgnore, _ := json.Marshal(map[string]any{"agent_id": "upg-a2", "version": "v0.2.6"})
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v2/agent/upgrade/ignore", bytes.NewReader(foreignIgnore))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusNotFound, rec.Code)
+
+	// Upgrade ignore: set v0.2.6 on owned agent -> persisted and returned in /upgrade/status
+	setIgnore, _ := json.Marshal(map[string]any{"agent_id": "upg-a1", "version": "v0.2.6"})
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v2/agent/upgrade/ignore", bytes.NewReader(setIgnore))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v2/agent/upgrade/status", bytes.NewReader(statusReq))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var ignoreStatusResp struct {
+		Code int `json:"code"`
+		Body struct {
+			IgnoredVersions map[string]string `json:"ignored_versions"`
+		} `json:"body"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &ignoreStatusResp))
+	require.Equal(t, "v0.2.6", ignoreStatusResp.Body.IgnoredVersions["upg-a1"])
+	require.NotContains(t, ignoreStatusResp.Body.IgnoredVersions, "upg-a2")
+
+	// Clear ignore with empty version
+	clearIgnore, _ := json.Marshal(map[string]any{"agent_id": "upg-a1", "version": ""})
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v2/agent/upgrade/ignore", bytes.NewReader(clearIgnore))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v2/agent/upgrade/status", bytes.NewReader(statusReq))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	ignoreStatusResp.Body.IgnoredVersions = nil
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &ignoreStatusResp))
+	require.NotContains(t, ignoreStatusResp.Body.IgnoredVersions, "upg-a1")
 }

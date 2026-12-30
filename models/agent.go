@@ -15,8 +15,9 @@ type Agent struct {
 	Secret       string               `json:"-" gorm:"type:varchar(64);not null"`
 	DesiredState pb.AgentDesiredState `gorm:"not null;default:1"`
 	Version      int64                `gorm:"not null;default:1"`
-	Ephemeral    bool                 `gorm:"not null;default:false"`
-	LastSeenAt   time.Time
+	Ephemeral             bool                 `gorm:"not null;default:false"`
+	IgnoredUpgradeVersion string               `gorm:"type:varchar(64);not null;default:''"`
+	LastSeenAt            time.Time
 	LastRemoteIP string `gorm:"type:varchar(64);not null;default:''"`
 	CreatedAt    time.Time
 	UpdatedAt    time.Time

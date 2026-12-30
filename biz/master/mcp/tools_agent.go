@@ -154,15 +154,15 @@ func registerAgentTools(r *Registry) {
 
 	r.Register(Tool{
 		Name:        "control_agent",
-		Description: "Control an Agent lifecycle or remote component installation: start, stop, upgrade, install_workerd, or install_wireguard.",
+		Description: "Control an Agent lifecycle, upgrade prompt mute state, or remote component installation: start, stop, upgrade, ignore_upgrade, install_workerd, or install_wireguard.",
 		Scope:       "agent:write",
 		Annotations: writeAnnotations("Control Agent", true),
 		InputSchema: objSchema(map[string]any{
-			"action":           enumProp("Operation to execute", "start", "stop", "upgrade", "install_workerd", "install_wireguard"),
-			"agent_id":         strProp("Agent ID (for start/stop/install_workerd/install_wireguard)"),
+			"action":           enumProp("Operation to execute", "start", "stop", "upgrade", "ignore_upgrade", "install_workerd", "install_wireguard"),
+			"agent_id":         strProp("Agent ID (for start/stop/ignore_upgrade/install_workerd/install_wireguard)"),
 			"expected_version": intProp("Current agent version (for start/stop)"),
 			"agent_ids":        arrStrProp("Agent IDs (for upgrade)"),
-			"version":          strProp("Target release version (for upgrade)"),
+			"version":          strProp("Target release version (for upgrade/ignore_upgrade; empty string clears ignore)"),
 			"download_url":     strProp("Optional download URL override"),
 			"github_proxy":     strProp("Optional GitHub proxy URL"),
 			"http_proxy":       strProp("Optional HTTP proxy URL"),
@@ -194,6 +194,13 @@ func registerAgentTools(r *Registry) {
 					GithubProxy: in.GithubProxy,
 					HttpProxy:   in.HTTPProxy,
 				})
+			case "ignore_upgrade":
+				ver := ""
+				if in.Version != nil {
+					ver = *in.Version
+				}
+				body, _, err := agent.SetAgentUpgradeIgnoreData(ctx, in.AgentID, ver)
+				return body, err
 			case "install_workerd":
 				dl := ""
 				if in.DownloadURL != nil {

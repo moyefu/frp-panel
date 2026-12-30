@@ -17,23 +17,39 @@ import (
 
 const upgraderServiceName = "frpp-upgrader-v02"
 
-var detectRuntimeEnvFunc = DetectRuntimeEnv
+var (
+	detectRuntimeEnvFunc         = DetectRuntimeEnv
+	isSystemServiceInstalledFunc = utils.IsSystemServiceInstalled
+	currentPIDFunc               = os.Getpid
+	scheduleSelfShutdownFunc     = func(d time.Duration) { time.AfterFunc(d, triggerGracefulShutdown) }
+)
 
-func checkServiceManagerSupport(goos string, restartService bool, serviceName string, env RuntimeEnv) error {
-	if goos != "linux" || !restartService || len(strings.TrimSpace(serviceName)) == 0 {
-		return nil
+type restartMode int
+
+const (
+	restartModeNone restartMode = iota
+	restartModeService
+	restartModeDirect
+)
+
+func resolveRestartMode(goos string, opt Options, env RuntimeEnv, pid int, isServiceInstalled func(string) bool) (restartMode, error) {
+	if !opt.RestartService {
+		return restartModeNone, nil
 	}
-	if env.HasServiceManager {
-		return nil
+	serviceName := strings.TrimSpace(opt.ServiceName)
+	if serviceName != "" && env.HasServiceManager && env.LaunchMode != "direct" {
+		if isServiceInstalled != nil && isServiceInstalled(serviceName) {
+			return restartModeService, nil
+		}
 	}
-	if env.IsContainer {
+	if goos == "linux" && env.IsContainer && pid == 1 {
 		runtimeName := strings.TrimSpace(env.ContainerRuntime)
 		if runtimeName == "" {
 			runtimeName = "container"
 		}
-		return fmt.Errorf("running inside %s container without a system service manager: please update the container image instead, or disable restart_service / clear service_name to replace the binary in-place", runtimeName)
+		return restartModeNone, fmt.Errorf("running as %s container PID 1 without a system service manager: please update the container image instead, or disable restart_service to replace the binary in-place", runtimeName)
 	}
-	return fmt.Errorf("no supported system service manager (systemd/openrc/procd/sysvinit) detected: disable restart_service or clear service_name to replace the binary without service control")
+	return restartModeDirect, nil
 }
 
 type StartResult struct {
@@ -118,13 +134,15 @@ func StartWithResult(ctx context.Context, opt Options) (res StartResult, retErr 
 		return StartResult{}, err
 	}
 	currentDownloadURL = downloadURL
-	if err := checkServiceManagerSupport(runtime.GOOS, opt.RestartService, opt.ServiceName, detectRuntimeEnvFunc()); err != nil {
+	runtimeEnv := detectRuntimeEnvFunc()
+	mode, err := resolveRestartMode(runtime.GOOS, opt, runtimeEnv, currentPIDFunc(), isSystemServiceInstalledFunc)
+	if err != nil {
 		return StartResult{}, err
 	}
 	emit(Progress{Phase: PhaseStarting, DownloadURL: downloadURL})
 
-	logger.Logger(ctx).Infof("upgrade: executable=%s, target=%s, restart_service=%v, service_name=%s",
-		realExe, opt.TargetPath, opt.RestartService, strings.TrimSpace(opt.ServiceName))
+	logger.Logger(ctx).Infof("upgrade: executable=%s, target=%s, restart_mode=%d, restart_service=%v, service_name=%s",
+		realExe, opt.TargetPath, mode, opt.RestartService, strings.TrimSpace(opt.ServiceName))
 	logger.Logger(ctx).Infof("upgrade: downloading version [%s], url: %s", opt.Version, downloadURL)
 	downloadStart := time.Now()
 	var lastEmit time.Time
@@ -173,9 +191,9 @@ func StartWithResult(ctx context.Context, opt Options) (res StartResult, retErr 
 		return StartResult{}, err
 	}
 
-	// Linux 场景：避免“远程升级递归依赖”（stop/restart frpp 会杀掉同 unit/cgroup 下的升级进程）
+	// Linux 服务托管场景：避免“远程升级递归依赖”（stop/restart frpp 会杀掉同 unit/cgroup 下的升级进程）
 	// 做法：写入固定 plan.json，然后启动独立的 upgrader service 去 stop→替换→start。
-	if runtime.GOOS == "linux" && opt.RestartService && len(strings.TrimSpace(opt.ServiceName)) > 0 {
+	if runtime.GOOS == "linux" && mode == restartModeService {
 		planPath, err := writePlan(opt.WorkDir, opt)
 		if err != nil {
 			return StartResult{}, err
@@ -190,15 +208,54 @@ func StartWithResult(ctx context.Context, opt Options) (res StartResult, retErr 
 		return StartResult{Dispatched: true, PlanPath: planPath, UpgraderService: upgraderServiceName}, nil
 	}
 
-	// Windows：无法覆盖正在运行的 exe，因此用独立 worker 来做服务 stop->replace->start
+	// 直接进程自升级（Windows：由独立拷贝出的 worker 停旧进程→替换→用原参数重启）
+	if runtime.GOOS == "windows" && mode == restartModeDirect {
+		workerExe := filepath.Join(opt.WorkDir, "frpp-upgrade-worker.exe")
+		_ = os.Remove(workerExe)
+		if err := copyFile(staged, workerExe, 0755); err != nil {
+			return StartResult{}, fmt.Errorf("prepare upgrade worker failed: %w", err)
+		}
+		cwd, _ := os.Getwd()
+		dr := &DirectRestartPlan{
+			OldPID:             currentPIDFunc(),
+			Executable:         opt.TargetPath,
+			Args:               append([]string(nil), os.Args[1:]...),
+			WorkDir:            cwd,
+			Env:                os.Environ(),
+			ReplaceBeforeStart: true,
+		}
+		planPath, err := writePlanWithDirectRestart(opt.WorkDir, opt, dr)
+		if err != nil {
+			return StartResult{}, err
+		}
+		emit(Progress{Phase: PhaseRestarting, Percent: 100})
+		if err := spawnWorkerWithStdio(workerExe, planPath, true); err != nil {
+			_ = os.Remove(planPath)
+			return StartResult{}, fmt.Errorf("start upgrade worker failed: %w", err)
+		}
+		logger.Logger(ctx).Info("upgrade worker started (windows direct restart). shutting down current process to unlock executable")
+		scheduleSelfShutdownFunc(500 * time.Millisecond)
+		return StartResult{Dispatched: true, PlanPath: planPath}, nil
+	}
+
+	// Windows 服务托管或不重启场景：用独立 worker 完成替换/服务控制
 	if runtime.GOOS == "windows" {
+		if mode != restartModeService {
+			opt.RestartService = false
+			opt.ServiceName = ""
+		}
+		workerExe := filepath.Join(opt.WorkDir, "frpp-upgrade-worker.exe")
+		_ = os.Remove(workerExe)
+		if err := copyFile(staged, workerExe, 0755); err != nil {
+			workerExe = mustExecutablePath()
+		}
 		planPath, err := writePlan(opt.WorkDir, opt)
 		if err != nil {
 			return StartResult{}, err
 		}
 		emit(Progress{Phase: PhaseRestarting, Percent: 100})
 		// 让 worker 复用已 stage 的文件：约定 staged 固定为 targetPath+".new"
-		if err := spawnWorker(mustExecutablePath(), planPath); err != nil {
+		if err := spawnWorker(workerExe, planPath); err != nil {
 			return StartResult{}, fmt.Errorf("start upgrade worker failed: %w", err)
 		}
 		logger.Logger(ctx).Info("upgrade worker started (windows). it will stop/replace/start service in background if configured")
@@ -225,7 +282,30 @@ func StartWithResult(ctx context.Context, opt Options) (res StartResult, retErr 
 
 	logger.Logger(ctx).Infof("upgrade: binary replaced successfully: %s", opt.TargetPath)
 
-	if opt.RestartService && len(strings.TrimSpace(opt.ServiceName)) > 0 {
+	if mode == restartModeDirect {
+		cwd, _ := os.Getwd()
+		dr := &DirectRestartPlan{
+			OldPID:             currentPIDFunc(),
+			Executable:         opt.TargetPath,
+			Args:               append([]string(nil), os.Args[1:]...),
+			WorkDir:            cwd,
+			Env:                os.Environ(),
+			ReplaceBeforeStart: false,
+		}
+		planPath, err := writePlanWithDirectRestart(opt.WorkDir, opt, dr)
+		if err != nil {
+			return StartResult{}, err
+		}
+		emit(Progress{Phase: PhaseRestarting, Percent: 100})
+		if err := spawnWorkerWithStdio(opt.TargetPath, planPath, true); err != nil {
+			_ = os.Remove(planPath)
+			return StartResult{}, fmt.Errorf("start direct restart worker failed: %w", err)
+		}
+		logger.Logger(ctx).Infof("upgrade: direct restart worker spawned for pid %d -> %s", dr.OldPID, dr.Executable)
+		return StartResult{Dispatched: true, PlanPath: planPath}, nil
+	}
+
+	if mode == restartModeService && len(strings.TrimSpace(opt.ServiceName)) > 0 {
 		logger.Logger(ctx).Infof("upgrade: restarting service: %s", opt.ServiceName)
 		emit(Progress{Phase: PhaseRestarting, Percent: 100})
 		res, err := restartUpgradedService(ctx, opt)
@@ -368,6 +448,11 @@ func RunWorker(ctx context.Context, planPath string) error {
 	}
 	opt := p.Options
 
+	if p.DirectRestart != nil {
+		defer os.Remove(planPath)
+		return runDirectRestartWorker(ctx, opt, p.DirectRestart)
+	}
+
 	target, err := resolveTargetPath(opt.TargetPath)
 	if err != nil {
 		return err
@@ -404,6 +489,56 @@ func RunWorker(ctx context.Context, planPath string) error {
 	}
 
 	_ = os.Remove(planPath) // 完成后清理 plan，避免开机自启误触发
+	_ = writeStatus(opt.WorkDir, true, "ok")
+	return nil
+}
+
+func runDirectRestartWorker(ctx context.Context, opt Options, dr *DirectRestartPlan) error {
+	target, err := resolveTargetPath(opt.TargetPath)
+	if err != nil {
+		_ = writeStatus(opt.WorkDir, false, err.Error())
+		return err
+	}
+	opt.TargetPath = target
+
+	time.Sleep(400 * time.Millisecond)
+
+	if err := stopProcessGracefully(dr.OldPID, 15*time.Second); err != nil {
+		_ = writeStatus(opt.WorkDir, false, err.Error())
+		return err
+	}
+
+	if dr.ReplaceBeforeStart {
+		staged := stagePathForTarget(opt.TargetPath)
+		if err := verifyBinary(staged); err != nil {
+			_ = os.Remove(staged)
+			_ = writeStatus(opt.WorkDir, false, err.Error())
+			return err
+		}
+		if err := replaceStagedToTarget(ctx, staged, opt.TargetPath, opt.Backup); err != nil {
+			_ = writeStatus(opt.WorkDir, false, err.Error())
+			return err
+		}
+	}
+
+	exe := dr.Executable
+	if len(exe) == 0 {
+		exe = opt.TargetPath
+	}
+	argv := append([]string{exe}, dr.Args...)
+	newPID, err := spawnDetachedProcess(exe, argv, dr.WorkDir, dr.Env, true)
+	if err != nil {
+		_ = writeStatus(opt.WorkDir, false, fmt.Sprintf("restart process failed: %v", err))
+		return err
+	}
+
+	time.Sleep(500 * time.Millisecond)
+	if !isProcessAlive(newPID) {
+		err := fmt.Errorf("restarted process (pid %d) exited immediately", newPID)
+		_ = writeStatus(opt.WorkDir, false, err.Error())
+		return err
+	}
+
 	_ = writeStatus(opt.WorkDir, true, "ok")
 	return nil
 }

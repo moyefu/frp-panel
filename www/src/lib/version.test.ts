@@ -4,6 +4,7 @@ import {
   compareSemver,
   formatUpgradePhaseLabel,
   isAgentUpgradeAvailable,
+  isAgentUpgradeIgnored,
   isBatchUpgradeCandidate,
   isLegacyRepoVersion,
   isPrereleaseTagName,
@@ -194,4 +195,16 @@ test("checks outdated targets, satisfied upgrades, and formats phase labels", ()
   assert.equal(formatUpgradePhaseLabel("升级失败", "v0.2.2"), "升级失败 v0.2.2")
   assert.equal(formatUpgradePhaseLabel("已下发"), "已下发")
   assert.equal(formatUpgradePhaseLabel("下载中", "", 30, true), "下载中 30%")
+})
+
+test("mutes upgrade prompts for equal or older versions and unmutes for newer releases", () => {
+  assert.equal(isAgentUpgradeIgnored("", "v0.2.6"), false)
+  assert.equal(isAgentUpgradeIgnored("v0.2.6", ""), false)
+  assert.equal(isAgentUpgradeIgnored("v0.2.6", "v0.2.6"), true)
+  assert.equal(isAgentUpgradeIgnored("0.2.6", "v0.2.6"), true)
+  assert.equal(isAgentUpgradeIgnored("v0.2.6", "v0.2.5"), true)
+  assert.equal(isAgentUpgradeIgnored("v0.2.6", "v0.2.7"), false)
+  assert.equal(isAgentUpgradeIgnored("v0.2.6", "v0.3.0"), false)
+  assert.equal(isAgentUpgradeIgnored("custom-tag", "custom-tag"), true)
+  assert.equal(isAgentUpgradeIgnored("custom-tag", "v0.2.7"), false)
 })

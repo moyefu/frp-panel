@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	bizupgrade "github.com/VaalaCat/frp-panel/biz/common/upgrade"
 	"github.com/VaalaCat/frp-panel/common"
@@ -40,6 +41,11 @@ type runtimeEnvReportBody struct {
 
 type upgradeStatusRequest struct {
 	AgentIDs []string `json:"agent_ids"`
+}
+
+type upgradeIgnoreRequest struct {
+	AgentID string `json:"agent_id"`
+	Version string `json:"version"`
 }
 
 // ReportAgentUpgradeProgress 接收节点上报的远程升级阶段与下载进度（使用节点 ID + Secret 鉴权）。
@@ -128,6 +134,7 @@ func GetAgentUpgradeStatusData(ctx *app.Context, agentIDs []string) (map[string]
 	}
 	q := dao.NewQuery(ctx)
 	owned := make([]string, 0, len(agentIDs))
+	ignoredVersions := make(map[string]string)
 	seen := make(map[string]struct{}, len(agentIDs))
 	for _, id := range agentIDs {
 		if id == "" {
@@ -137,8 +144,11 @@ func GetAgentUpgradeStatusData(ctx *app.Context, agentIDs []string) (map[string]
 			continue
 		}
 		seen[id] = struct{}{}
-		if _, err := q.GetAgent(user, id); err == nil {
+		if record, err := q.GetAgent(user, id); err == nil {
 			owned = append(owned, id)
+			if v := strings.TrimSpace(record.IgnoredUpgradeVersion); v != "" {
+				ignoredVersions[id] = v
+			}
 		}
 	}
 	appInstance := ctx.GetApp()
@@ -152,10 +162,54 @@ func GetAgentUpgradeStatusData(ctx *app.Context, agentIDs []string) (map[string]
 	runtimeEnvs := bizupgrade.DefaultTracker().GetManyRuntimeEnvs(owned)
 	installs := bizupgrade.DefaultTracker().GetManyInstalls(owned)
 	return map[string]any{
-		"items":        items,
-		"runtime_envs": runtimeEnvs,
-		"installs":     installs,
+		"items":            items,
+		"runtime_envs":     runtimeEnvs,
+		"installs":         installs,
+		"ignored_versions": ignoredVersions,
 	}, http.StatusOK, nil
+}
+
+// SetAgentUpgradeIgnoreData sets or clears (when version is empty) the muted upgrade target version for an owned agent.
+func SetAgentUpgradeIgnoreData(ctx *app.Context, agentID, version string) (map[string]any, int, error) {
+	agentID = strings.TrimSpace(agentID)
+	trimmedVersion := strings.TrimSpace(version)
+	if agentID == "" {
+		return nil, http.StatusBadRequest, fmt.Errorf("agent_id is required")
+	}
+	if len(trimmedVersion) > 64 {
+		return nil, http.StatusBadRequest, fmt.Errorf("version must be at most 64 characters")
+	}
+	user := common.GetUserInfo(ctx)
+	if user == nil || !user.Valid() {
+		return nil, http.StatusUnauthorized, fmt.Errorf("invalid user")
+	}
+	if _, err := dao.NewQuery(ctx).GetAgent(user, agentID); err != nil {
+		return nil, http.StatusNotFound, fmt.Errorf("agent not found")
+	}
+	if err := dao.NewMutation(ctx).UpdateAgentIgnoredUpgradeVersion(user, agentID, trimmedVersion); err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
+	return map[string]any{
+		"agent_id":        agentID,
+		"ignored_version": trimmedVersion,
+	}, http.StatusOK, nil
+}
+
+// SetAgentUpgradeIgnore 设置或清除单个节点被忽略的升级提示版本（version 为空时恢复提示）。
+func SetAgentUpgradeIgnore(appInstance app.Application) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req upgradeIgnoreRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "invalid upgrade ignore payload"})
+			return
+		}
+		body, status, err := SetAgentUpgradeIgnoreData(app.NewContext(c, appInstance), req.AgentID, req.Version)
+		if err != nil {
+			c.JSON(status, gin.H{"code": status, "msg": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "success", "body": body})
+	}
 }
 
 // GetAgentUpgradeStatus 查询当前用户所属节点的最近一次远程升级状态、下载进度与运行环境。

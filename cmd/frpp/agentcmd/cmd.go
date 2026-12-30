@@ -55,7 +55,7 @@ func ConfiguredRoot(cmds ...*cobra.Command) *cobra.Command {
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		// 1. 服务控制不依赖运行时配置，安装自行处理持久化。
 		switch cmd.Name() {
-		case "install", "uninstall", "start", "stop", "restart", utils.RestartWorkerSubcommand:
+		case "install", "uninstall", "start", "stop", "restart", utils.RestartWorkerSubcommand, "__upgrade-worker":
 			return nil
 		}
 

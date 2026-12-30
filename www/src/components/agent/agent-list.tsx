@@ -6,6 +6,8 @@ import { getReturnTarget } from "@/lib/return-path"
 import { useTranslation } from "react-i18next"
 import { updateOverflowTitle } from "@/lib/utils"
 import {
+  BellIcon,
+  BellOffIcon,
   PlayIcon,
   PlusIcon,
   RefreshCwIcon,
@@ -45,6 +47,7 @@ import {
   agentListOptions,
   agentMutationKey,
   agentReleasesOptions,
+  agentUpgradeIgnoreMutationOptions,
   agentUpgradeMutationKey,
   agentUpgradeStatusOptions,
   agentMutationOptions,
@@ -53,6 +56,7 @@ import { AgentRuntimeMeta } from "./agent-os-meta"
 import {
   formatUpgradePhaseLabel,
   isAgentUpgradeAvailable,
+  isAgentUpgradeIgnored,
   isBatchUpgradeCandidate,
   isUpgradeAlreadySatisfied,
   isUpgradeTargetOutdated,
@@ -125,6 +129,8 @@ export function AgentList() {
   )
   const releases = useQuery(agentReleasesOptions(visible))
   const latestVersion = releases.data?.latest_version
+  const client = useQueryClient()
+  const ignoreUpgrade = useMutation(agentUpgradeIgnoreMutationOptions(client))
   const progressMap = useMemo(
     () => upgradeStatus.data?.items ?? {},
     [upgradeStatus.data?.items]
@@ -133,6 +139,26 @@ export function AgentList() {
     () => upgradeStatus.data?.runtimeEnvs ?? {},
     [upgradeStatus.data?.runtimeEnvs]
   )
+  const ignoredVersionMap = useMemo(
+    () => upgradeStatus.data?.ignoredVersions ?? {},
+    [upgradeStatus.data?.ignoredVersions]
+  )
+  async function toggleIgnoreUpgrade(agent: AgentInfo, version: string) {
+    try {
+      await ignoreUpgrade.mutateAsync({ agentId: agent.agentId, version })
+      notifySuccess(
+        t(
+          version ? "agentUpgrade.ignoredToast" : "agentUpgrade.restoredToast",
+          {
+            name: agent.name,
+            version: version || latestVersion || "",
+          }
+        )
+      )
+    } catch (failure) {
+      notifyFailure(failure, t)
+    }
+  }
   const hasActiveUpgrade = useMemo(
     () =>
       Object.values(progressMap).some(
@@ -146,9 +172,10 @@ export function AgentList() {
       (agent) =>
         !!agent.connection?.online &&
         !!agent.connection.sessionId &&
-        isAgentUpgradeAvailable(agent.connection.programVersion, latestVersion)
+        isAgentUpgradeAvailable(agent.connection.programVersion, latestVersion) &&
+        !isAgentUpgradeIgnored(ignoredVersionMap[agent.agentId], latestVersion)
     )
-  }, [agents.data?.agents, latestVersion])
+  }, [agents.data?.agents, ignoredVersionMap, latestVersion])
   const pending = agents.isPending || agents.isFetching
   // 有关键字时升级弹窗仍列出全部节点，所以只在确实没有节点时禁用
   const noNodes = agents.data?.total === 0n && !keyword
@@ -262,12 +289,18 @@ export function AgentList() {
           (!showProgress ||
             progress.phase === "failed" ||
             isUpgradeTargetOutdated(progress.target_version, latestVersion))
+        const upgradeIgnored = isAgentUpgradeIgnored(
+          ignoredVersionMap[agent.agentId],
+          latestVersion
+        )
+        const isContainerPID1 =
+          !!runtimeEnv?.is_container && runtimeEnv.launch_mode !== "direct"
         return (
           <div className="flex flex-col items-start gap-0.5">
             <span>{currentVersion || "—"}</span>
             {showProgress && (
               <span
-                className={`text-[11px] ${
+                className={`text-ui ${
                   progress.phase === "failed"
                     ? "text-destructive"
                     : "text-primary"
@@ -282,14 +315,14 @@ export function AgentList() {
                 )}
               </span>
             )}
-            {upgradeAvailable && latestVersion && (
+            {upgradeAvailable && latestVersion && !upgradeIgnored && (
               <button
                 type="button"
-                className={`cursor-pointer text-[11px] underline-offset-2 hover:underline ${
-                  runtimeEnv?.is_container ? "text-warning" : "text-primary"
+                className={`cursor-pointer text-ui underline-offset-2 hover:underline ${
+                  isContainerPID1 ? "text-warning" : "text-primary"
                 }`}
                 title={t(
-                  runtimeEnv?.is_container
+                  isContainerPID1
                     ? "agentUpgrade.imageUpdateTooltip"
                     : "agentUpgrade.updateTooltip",
                   { version: latestVersion }
@@ -303,11 +336,24 @@ export function AgentList() {
                 }
               >
                 {t(
-                  runtimeEnv?.is_container
+                  isContainerPID1
                     ? "agentUpgrade.imageUpdateAvailable"
                     : "agentUpgrade.updateAvailable",
                   { version: latestVersion }
                 )}
+              </button>
+            )}
+            {upgradeAvailable && latestVersion && upgradeIgnored && (
+              <button
+                type="button"
+                disabled={ignoreUpgrade.isPending}
+                className="cursor-pointer text-ui text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+                title={t("agentUpgrade.ignoredTooltip", {
+                  version: latestVersion,
+                })}
+                onClick={() => void toggleIgnoreUpgrade(agent, "")}
+              >
+                {t("agentUpgrade.ignoredBadge", { version: latestVersion })}
               </button>
             )}
           </div>
@@ -336,7 +382,17 @@ export function AgentList() {
       header: t("agent.actions"),
       className: "w-px text-right",
       cell: (agent) => (
-        <AgentActions agent={agent} canMutate={agents.isSuccess && !pending} />
+        <AgentActions
+          agent={agent}
+          canMutate={agents.isSuccess && !pending}
+          latestVersion={latestVersion}
+          upgradeIgnored={isAgentUpgradeIgnored(
+            ignoredVersionMap[agent.agentId],
+            latestVersion
+          )}
+          ignorePending={ignoreUpgrade.isPending}
+          onToggleIgnore={(version) => void toggleIgnoreUpgrade(agent, version)}
+        />
       ),
     },
   ]
@@ -454,9 +510,13 @@ export function AgentList() {
               variant="outline"
               disabled={upgrading}
               onClick={() => {
+                const isUpgradableNode = (agent: AgentInfo) => {
+                  const env = runtimeEnvMap[agent.agentId]
+                  return !env?.is_container || env.launch_mode === "direct"
+                }
                 const eligibleNonContainers = outdatedOnlineAgents.filter(
                   (agent) =>
-                    !runtimeEnvMap[agent.agentId]?.is_container &&
+                    isUpgradableNode(agent) &&
                     isBatchUpgradeCandidate(
                       agent.connection?.programVersion,
                       latestVersion
@@ -469,7 +529,7 @@ export function AgentList() {
                   )
                 )
                 const nonContainers = outdatedOnlineAgents.filter(
-                  (agent) => !runtimeEnvMap[agent.agentId]?.is_container
+                  isUpgradableNode
                 )
                 setUpgradeDialog({
                   agents: eligibleNonContainers.length
@@ -516,9 +576,17 @@ export function AgentList() {
 function AgentActions({
   agent,
   canMutate,
+  latestVersion,
+  upgradeIgnored,
+  ignorePending,
+  onToggleIgnore,
 }: {
   agent: AgentInfo
   canMutate: boolean
+  latestVersion?: string
+  upgradeIgnored: boolean
+  ignorePending: boolean
+  onToggleIgnore: (version: string) => void
 }) {
   const { t } = useTranslation()
   const client = useQueryClient()
@@ -600,6 +668,26 @@ function AgentActions({
             <UploadIcon />
             {t("agentUpgrade.action")}
           </DropdownMenuItem>
+          {latestVersion &&
+            isAgentUpgradeAvailable(
+              agent.connection?.programVersion,
+              latestVersion
+            ) && (
+              <DropdownMenuItem
+                disabled={pending || !canMutate || ignorePending}
+                onClick={() =>
+                  onToggleIgnore(upgradeIgnored ? "" : latestVersion)
+                }
+              >
+                {upgradeIgnored ? <BellIcon /> : <BellOffIcon />}
+                {t(
+                  upgradeIgnored
+                    ? "agentUpgrade.restoreVersionAction"
+                    : "agentUpgrade.ignoreVersionAction",
+                  { version: latestVersion }
+                )}
+              </DropdownMenuItem>
+            )}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>

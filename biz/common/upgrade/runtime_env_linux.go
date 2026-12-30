@@ -6,9 +6,37 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 
 	"github.com/shirou/gopsutil/v4/host"
 )
+
+func detectLinuxManagedByService(isContainer bool, pid, ppid int, invocationID, rcSvcName, selfCgroup, ppidComm string) bool {
+	if strings.TrimSpace(invocationID) != "" || strings.TrimSpace(rcSvcName) != "" {
+		return true
+	}
+	if strings.Contains(selfCgroup, ".service") {
+		return true
+	}
+	if !isContainer && ppid > 0 && pid != 1 {
+		switch strings.ToLower(strings.TrimSpace(ppidComm)) {
+		case "runsv", "s6-supervise", "supervisord":
+			return true
+		}
+	}
+	return false
+}
+
+func detectLinuxLaunchMode(isContainer bool, pid int, managedByService bool) string {
+	if managedByService {
+		return "service"
+	}
+	if isContainer && pid == 1 {
+		return "container"
+	}
+	return "direct"
+}
 
 const maxProbeReadBytes = 32 * 1024
 
@@ -95,4 +123,20 @@ func detectPlatformRuntimeEnv(env *RuntimeEnv) {
 		HasS6:            findExecutable("s6-svc", "/usr/bin/s6-svc", "/sbin/s6-svc", "/bin/s6-svc") != "" && fileExists("/run/service"),
 	}
 	env.HasServiceManager, env.ServiceManager = detectLinuxServiceManagerFromProbes(probes)
+	ppid := os.Getppid()
+	ppidComm := ""
+	if ppid > 0 {
+		ppidComm = readSmallFile("/proc/" + strconv.Itoa(ppid) + "/comm")
+	}
+	selfCgroup := readSmallFile("/proc/self/cgroup")
+	env.ManagedByService = detectLinuxManagedByService(
+		env.IsContainer,
+		env.PID,
+		ppid,
+		os.Getenv("INVOCATION_ID"),
+		os.Getenv("RC_SVCNAME"),
+		selfCgroup,
+		ppidComm,
+	)
+	env.LaunchMode = detectLinuxLaunchMode(env.IsContainer, env.PID, env.ManagedByService)
 }

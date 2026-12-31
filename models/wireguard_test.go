@@ -236,3 +236,27 @@ func TestToPBRoundtripNewFields(t *testing.T) {
 		t.Fatalf("FromPB lost new fields: %+v", back.WireGuardEntity)
 	}
 }
+
+func TestAsBasePeerConfig_KeepaliveByEndpoint(t *testing.T) {
+	priv, err := wgtypes.GeneratePrivateKey()
+	require.NoError(t, err)
+
+	passive := &WireGuard{WireGuardEntity: &WireGuardEntity{
+		Name: "passive", PrivateKey: priv.String(), LocalAddress: "10.10.0.2/24",
+	}}
+	passiveCfg, err := passive.AsBasePeerConfig(nil)
+	require.NoError(t, err)
+	require.Nil(t, passiveCfg.GetEndpoint())
+	require.EqualValues(t, 0, passiveCfg.GetPersistentKeepalive())
+
+	active := &WireGuard{
+		WireGuardEntity: &WireGuardEntity{
+			Name: "active", PrivateKey: priv.String(), LocalAddress: "10.10.0.3/24",
+		},
+		AdvertisedEndpoints: []*Endpoint{{EndpointEntity: &EndpointEntity{Host: "192.0.2.1", Port: 51820, Type: "udp"}}},
+	}
+	activeCfg, err := active.AsBasePeerConfig(nil)
+	require.NoError(t, err)
+	require.NotNil(t, activeCfg.GetEndpoint())
+	require.EqualValues(t, 20, activeCfg.GetPersistentKeepalive())
+}

@@ -65,5 +65,22 @@ func TestPeerToWgtypesConfig(t *testing.T) {
 		if got.Endpoint != nil {
 			t.Fatal("ws endpoint (uri-only, empty type) must not be handed to kernel wireguard")
 		}
+		if got.PersistentKeepaliveInterval == nil || *got.PersistentKeepaliveInterval != 0 {
+			t.Fatalf("ws-dropped peer must disable keepalive, got %v", got.PersistentKeepaliveInterval)
+		}
+	})
+	t.Run("passive peer disables keepalive", func(t *testing.T) {
+		peer, _ := testPeerPB(t)
+		peer.Endpoint = nil
+		got, err := peerToWgtypesConfig(peer, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Endpoint != nil {
+			t.Fatal("passive peer must not have endpoint")
+		}
+		if got.PersistentKeepaliveInterval == nil || *got.PersistentKeepaliveInterval != 0 {
+			t.Fatalf("passive peer must disable keepalive, got %v", got.PersistentKeepaliveInterval)
+		}
 	})
 }

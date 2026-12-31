@@ -139,8 +139,10 @@ func buildPeerSection(peer *defs.WireGuardPeerConfig, extraHeader string) string
 		sb.WriteString(fmt.Sprintf("endpoint=%s\n", normalizeEndpoint(peer.Endpoint)))
 	}
 
-	if peer.GetPersistentKeepalive() > 0 {
+	if peer.Endpoint != nil && peer.GetPersistentKeepalive() > 0 {
 		sb.WriteString(fmt.Sprintf("persistent_keepalive_interval=%d\n", peer.GetPersistentKeepalive()))
+	} else {
+		sb.WriteString("persistent_keepalive_interval=0\n")
 	}
 
 	sb.WriteString("replace_allowed_ips=true\n")

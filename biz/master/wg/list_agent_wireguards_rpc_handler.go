@@ -194,6 +194,7 @@ func fillConnectablePeersAsPreconnect(r *pb.WireGuardConfig, localID uint32, idT
 		}
 		if l.GetDialMode() != pb.WireGuardLinkDialMode_WIRE_GUARD_LINK_DIAL_MODE_ACTIVE || specifiedEndpoint == nil {
 			base.Endpoint = nil
+			base.PersistentKeepalive = 0
 		}
 		base.AllowedIps = nil
 		r.Peers = append(r.Peers, base)

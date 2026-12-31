@@ -2,10 +2,13 @@ package wg
 
 import (
 	"net/netip"
+	"strings"
 	"testing"
 
+	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
 	"golang.zx2c4.com/wireguard/conn"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
 func TestNormalizeEndpoint(t *testing.T) {
@@ -134,5 +137,38 @@ func TestNormalizeEndpoint_UDPDomainPassesDefaultParser(t *testing.T) {
 	}
 	if address.Port() != wantPort {
 		t.Fatalf("parsed endpoint port = %d, want %d", address.Port(), wantPort)
+	}
+}
+
+func TestBuildPeerSectionKeepaliveByEndpoint(t *testing.T) {
+	priv, err := wgtypes.GeneratePrivateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := priv.PublicKey().String()
+
+	active := NewUAPIBuilder().AddPeerConfig(&defs.WireGuardPeerConfig{
+		WireGuardPeerConfig: &pb.WireGuardPeerConfig{
+			PublicKey:           pub,
+			PersistentKeepalive: 20,
+			Endpoint:            &pb.Endpoint{Host: "192.0.2.1", Port: 51820, Type: "udp"},
+		},
+	}).Build()
+	if !strings.Contains(active, "endpoint=192.0.2.1:51820\n") || !strings.Contains(active, "persistent_keepalive_interval=20\n") {
+		t.Fatalf("active peer should keep endpoint and keepalive=20, got:\n%s", active)
+	}
+
+	passive := NewUAPIBuilder().UpdatePeerConfig(&defs.WireGuardPeerConfig{
+		WireGuardPeerConfig: &pb.WireGuardPeerConfig{
+			PublicKey:           pub,
+			PersistentKeepalive: 20,
+			Endpoint:            nil,
+		},
+	}).Build()
+	if strings.Contains(passive, "endpoint=") {
+		t.Fatalf("passive peer must omit endpoint, got:\n%s", passive)
+	}
+	if !strings.Contains(passive, "persistent_keepalive_interval=0\n") {
+		t.Fatalf("passive peer must explicitly emit persistent_keepalive_interval=0, got:\n%s", passive)
 	}
 }

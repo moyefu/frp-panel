@@ -884,6 +884,7 @@ func computeAllowedIPs(
 			}
 			if info == nil || info.dialMode != pb.WireGuardLinkDialMode_WIRE_GUARD_LINK_DIAL_MODE_ACTIVE || picked == nil {
 				base.Endpoint = nil
+				base.PersistentKeepalive = 0
 			}
 
 			cidrs := make([]string, 0, len(cset))

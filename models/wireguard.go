@@ -177,6 +177,9 @@ func (w *WireGuard) AsBasePeerConfig(specifiedEndpoint *Endpoint) (*pb.WireGuard
 		// 否则使用第一个 AdvertisedEndpoint
 		resp.Endpoint = w.AdvertisedEndpoints[0].ToPB()
 	}
+	if resp.Endpoint == nil {
+		resp.PersistentKeepalive = 0
+	}
 
 	return resp, nil
 }

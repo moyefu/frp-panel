@@ -32,10 +32,6 @@ func peerToWgtypesConfig(peer *defs.WireGuardPeerConfig, replaceAllowedIPs bool)
 			Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen()),
 		})
 	}
-	if ka := peer.GetPersistentKeepalive(); ka > 0 {
-		d := time.Duration(ka) * time.Second
-		cfg.PersistentKeepaliveInterval = &d
-	}
 	if psk := peer.GetParsedPresharedKey(); psk != nil {
 		cfg.PresharedKey = psk
 	}
@@ -52,5 +48,10 @@ func peerToWgtypesConfig(peer *defs.WireGuardPeerConfig, replaceAllowedIPs bool)
 			cfg.Endpoint = addr
 		}
 	}
+	keepalive := time.Duration(0)
+	if cfg.Endpoint != nil && peer.GetPersistentKeepalive() > 0 {
+		keepalive = time.Duration(peer.GetPersistentKeepalive()) * time.Second
+	}
+	cfg.PersistentKeepaliveInterval = &keepalive
 	return cfg, nil
 }

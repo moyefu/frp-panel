@@ -144,7 +144,9 @@ func parseAndValidatePeerConfig(pCfg *defs.WireGuardPeerConfig) (*defs.WireGuard
 		}
 	}
 
-	if pCfg.PersistentKeepalive <= 0 {
+	if pCfg.GetEndpoint() == nil {
+		pCfg.PersistentKeepalive = 0
+	} else if pCfg.PersistentKeepalive <= 0 {
 		pCfg.PersistentKeepalive = defs.DefaultPersistentKeepalive
 	}
 

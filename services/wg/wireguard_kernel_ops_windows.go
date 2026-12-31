@@ -5,6 +5,7 @@ package wg
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -79,8 +80,55 @@ func (o *windowsKernelOps) postUp(ifce *defs.WireGuardConfig, log *logrus.Entry)
 	if err := os.Remove(o.confPath(ifce)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.WithError(err).Warn("remove tunnel conf after startup failed")
 	}
-	// Windows kernel 一期不做转发/中继(无 sysctl/iptables 等价实现)
-	return RelayCapability{Reason: "windows: relay/forwarding not supported in phase 1"}, nil
+	// 宣告子网:开启 IPv4 转发,按需用 WinNAT 对 overlay 源做 SNAT(等价 Linux MASQUERADE)
+	if len(ifce.GetAdvertisedRoutes()) > 0 {
+		if err := applyWindowsAdvertisedRoutes(ifce, log); err != nil {
+			log.WithError(err).Warn("apply windows advertised routes forwarding/nat failed")
+		}
+	}
+	// Windows kernel 一期不做中继
+	return RelayCapability{Reason: "windows: relay not supported in phase 1"}, nil
 }
 
-func (o *windowsKernelOps) preDown(ifce *defs.WireGuardConfig, log *logrus.Entry) {}
+func (o *windowsKernelOps) preDown(ifce *defs.WireGuardConfig, log *logrus.Entry) {
+	removeWindowsNat(ifce.GetInterfaceName(), log)
+}
+
+func windowsNatName(iface string) string { return "frpp-" + iface }
+
+func runPowerShell(script string) (string, error) {
+	out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput()
+	return string(out), err
+}
+
+func applyWindowsAdvertisedRoutes(ifce *defs.WireGuardConfig, log *logrus.Entry) error {
+	name := ifce.GetInterfaceName()
+	prefix, err := netip.ParsePrefix(ifce.GetLocalAddress())
+	if err != nil {
+		return fmt.Errorf("parse local address %q: %w", ifce.GetLocalAddress(), err)
+	}
+	cidr := prefix.Masked().String()
+
+	// 转发需在入口(wg)与出口(LAN)网卡同时开启;出口网卡未知,对所有 IPv4 接口开启
+	if out, err := runPowerShell("Get-NetIPInterface -AddressFamily IPv4 | Where-Object Forwarding -ne 'Enabled' | Set-NetIPInterface -Forwarding Enabled"); err != nil {
+		return fmt.Errorf("enable ip forwarding: %s: %w", out, err)
+	}
+
+	removeWindowsNat(name, log)
+	if !ifce.GetAdvertisedRoutesMasquerade() {
+		return nil
+	}
+	script := fmt.Sprintf("New-NetNat -Name '%s' -InternalIPInterfaceAddressPrefix '%s' | Out-Null", windowsNatName(name), cidr)
+	if out, err := runPowerShell(script); err != nil {
+		return fmt.Errorf("create netnat for %s: %s: %w", cidr, out, err)
+	}
+	log.Infof("windows netnat %s created for %s", windowsNatName(name), cidr)
+	return nil
+}
+
+func removeWindowsNat(iface string, log *logrus.Entry) {
+	script := fmt.Sprintf("Get-NetNat -Name '%s' -ErrorAction SilentlyContinue | Remove-NetNat -Confirm:$false", windowsNatName(iface))
+	if out, err := runPowerShell(script); err != nil {
+		log.WithError(err).Warnf("remove netnat %s: %s", windowsNatName(iface), out)
+	}
+}

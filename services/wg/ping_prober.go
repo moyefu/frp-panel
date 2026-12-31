@@ -29,6 +29,10 @@ type pingProber struct {
 	// 没有到对端 virtIP 的路由,探测必然失败(与原 wireGuard.useGvisorNet 语义一致)。
 	useGvisorNet bool
 
+	// snapshotPeerEndpoints 返回当前 WireGuard 设备运行时已学到 endpoint 的 peer 公钥集合
+	// （embedded 为小写 hex，kernel 为标准 base64）。为空时保持旧行为（兼容单测）。
+	snapshotPeerEndpoints func() map[string]struct{}
+
 	getIfceConfig func() (*defs.WireGuardConfig, error)
 	log           *logrus.Entry
 }

@@ -6,6 +6,7 @@ package wg
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
@@ -54,6 +55,7 @@ func NewWireGuard(ctx *app.Context, ifce defs.WireGuardConfig, logger *logrus.En
 	}
 	w.pingProber = newPingProber(w.snapshotIfceConfig, logger)
 	w.pingProber.useGvisorNet = useGvisorNet
+	w.pingProber.snapshotPeerEndpoints = w.snapshotRuntimePeerEndpoints
 
 	return w, nil
 }
@@ -645,6 +647,32 @@ func fillTransportRuntimeInfo(info *pb.WGDeviceRuntimeInfo, mbStats map[string]m
 		}
 		p.ActiveTransport = multibind.TransportNameForEndpoint(p.GetEndpoint())
 	}
+}
+
+// snapshotRuntimePeerEndpoints 返回 embedded 设备运行时已学到 endpoint 的 peer 公钥集合（小写 hex）。
+func (w *wireGuard) snapshotRuntimePeerEndpoints() map[string]struct{} {
+	w.RLock()
+	dev := w.wgDevice
+	w.RUnlock()
+	if dev == nil {
+		return nil
+	}
+	runningInfo, err := dev.IpcGet()
+	if err != nil {
+		return nil
+	}
+	runtimeInfo, err := ParseWGRunningInfo(runningInfo)
+	if err != nil {
+		return nil
+	}
+	known := make(map[string]struct{}, len(runtimeInfo.GetPeers()))
+	for _, peer := range runtimeInfo.GetPeers() {
+		if peer == nil || strings.TrimSpace(peer.GetEndpoint()) == "" || peer.GetPublicKey() == "" {
+			continue
+		}
+		known[strings.ToLower(strings.TrimSpace(peer.GetPublicKey()))] = struct{}{}
+	}
+	return known
 }
 
 // snapshotParsedPeers 在读锁下拷贝 peers 解析结果，避免与 PatchPeers 竞争。

@@ -1116,6 +1116,8 @@
     "protocol": "Version du protocole",
     "errno": "Code d’erreur",
     "relay": "Capacité de relais",
+    "relaySupported": "Pris en charge",
+    "relayUnsupported": "Non pris en charge",
     "relayReason": "Motif d’indisponibilité du relais",
     "keepalive": "Intervalle de maintien",
     "allowedIps": "AllowedIPs",
@@ -1229,6 +1231,19 @@
     "eventChanges": "Modifications des routes",
     "eventAdded": "Ajouté",
     "eventRemoved": "Retiré",
+    "eventNoEdgeChanges": "Aucun changement de lien (mise à jour de route)",
+    "errors": {
+      "relayWindowsUnsupported": "Windows ne prend pas encore en charge le rôle de nœud relais de routage",
+      "relayUnsupportedPlatform": "Le transfert d’interface n’est pas pris en charge sur cette plateforme",
+      "relayOpenWrtFw4Zone": "OpenWrt fw4 détecté : l’interface {{iface}} n’est rattachée à aucune zone de /etc/config/firewall ; ajoutez une zone contenant le périphérique {{iface}} pour éviter le blocage du trafic",
+      "relaySysctlWriteFailed": "Échec d’écriture du paramètre noyau {{path}} : {{detail}}",
+      "diagnosePermissionDenied": "Permission de sonde ICMP manquante (socket: permission denied) ; mettez à jour le nœud ou vérifiez les permissions système",
+      "diagnoseNoIcmpReply": "Aucune réponse ICMP reçue (pair inaccessible ou bloqué par le pare-feu)",
+      "diagnoseTargetNotRouted": "L’adresse cible n’est couverte par aucune route AllowedIPs d’un pair",
+      "diagnosePortRequired": "La sonde de port nécessite un numéro de port valide",
+      "diagnoseTimedOut": "Délai de diagnostic du nœud dépassé ({{duration}})",
+      "diagnoseInterfaceNotRunning": "L’interface mesh #{{id}} n’est pas en cours d’exécution sur ce nœud"
+    },
     "transportFields": {
       "txPackets": "Paquets TX",
       "txBytes": "Octets TX",

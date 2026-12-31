@@ -1,6 +1,7 @@
 package wg
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -15,6 +16,7 @@ import (
 	probing "github.com/prometheus-community/pro-bing"
 	"github.com/sirupsen/logrus"
 	"github.com/sourcegraph/conc"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
@@ -66,16 +68,34 @@ func runICMPPingerWithFallback(initialPrivileged bool, runAttempt func(privilege
 	return err
 }
 
-func runICMPPinger(host string, configure func(*probing.Pinger)) error {
-	return runICMPPingerWithFallback(defaultICMPPrivileged(), func(privileged bool) error {
+// RunICMPPinger 执行一次 ICMP 探测，按平台/权限选择默认模式并在失败时自动在
+// privileged raw-socket 与 unprivileged UDP-ICMP 间双向回退。
+func RunICMPPinger(host string, configure func(*probing.Pinger)) (*probing.Statistics, error) {
+	var stats *probing.Statistics
+	err := runICMPPingerWithFallback(defaultICMPPrivileged(), func(privileged bool) error {
 		pinger, err := probing.NewPinger(host)
 		if err != nil {
 			return err
 		}
 		pinger.SetPrivileged(privileged)
-		configure(pinger)
-		return pinger.Run()
+		if configure != nil {
+			configure(pinger)
+		}
+		if err := pinger.Run(); err != nil {
+			return err
+		}
+		stats = pinger.Statistics()
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return stats, nil
+}
+
+func runICMPPinger(host string, configure func(*probing.Pinger)) error {
+	_, err := RunICMPPinger(host, configure)
+	return err
 }
 
 func (p *pingProber) scheduleEndpointPings(log *logrus.Entry, ifceConfig *defs.WireGuardConfig, waitGroup *conc.WaitGroup) {
@@ -164,14 +184,37 @@ func (p *pingProber) scheduleEndpointPings(log *logrus.Entry, ifceConfig *defs.W
 	}
 }
 
-func (p *pingProber) scheduleVirtualAddrPings(log *logrus.Entry, ifceConfig *defs.WireGuardConfig, waitGroup *conc.WaitGroup) {
-	if p.useGvisorNet {
-		return
+func peerHasKnownRuntimeEndpoint(peer *pb.WireGuardPeerConfig, knownEndpoints map[string]struct{}) bool {
+	if peer == nil || len(knownEndpoints) == 0 {
+		return false
+	}
+	pk := strings.TrimSpace(peer.GetPublicKey())
+	if pk == "" {
+		return false
+	}
+	if _, ok := knownEndpoints[pk]; ok {
+		return true
+	}
+	parsed, err := wgtypes.ParseKey(pk)
+	if err != nil {
+		return false
+	}
+	_, ok := knownEndpoints[hex.EncodeToString(parsed[:])]
+	return ok
+}
+
+func (p *pingProber) collectVirtualAddrPingTargets(ifceConfig *defs.WireGuardConfig) []string {
+	if p.useGvisorNet || ifceConfig == nil {
+		return nil
 	}
 
-	peers := ifceConfig.Peers
-	for _, peer := range peers {
-		pr := peer
+	var (
+		knownEndpointsLoaded bool
+		knownEndpoints       map[string]struct{}
+		targets              []string
+	)
+
+	for _, pr := range ifceConfig.Peers {
 		// 没有 AllowedIPs 的 peer（例如仅用于保持连接/预连接的常驻 peer）不参与 virt addr 探测：
 		// - 此时本机通常没有到对端 virtIP 的路由，探测必然失败
 		// - 若失败写入不可达哨兵，会污染 master 的拓扑 cache，导致 SPF 误判为不可达，进而“完全不连通”
@@ -182,7 +225,26 @@ func (p *pingProber) scheduleVirtualAddrPings(log *logrus.Entry, ifceConfig *def
 		if addr == "" {
 			continue
 		}
+		if pr.GetEndpoint() == nil && p.snapshotPeerEndpoints != nil {
+			if !knownEndpointsLoaded {
+				knownEndpoints = p.snapshotPeerEndpoints()
+				knownEndpointsLoaded = true
+			}
+			if !peerHasKnownRuntimeEndpoint(pr, knownEndpoints) {
+				if p.log != nil {
+					p.log.Debugf("skip virtual address ping for %s: passive peer has no known runtime endpoint", addr)
+				}
+				continue
+			}
+		}
+		targets = append(targets, addr)
+	}
+	return targets
+}
 
+func (p *pingProber) scheduleVirtualAddrPings(log *logrus.Entry, ifceConfig *defs.WireGuardConfig, waitGroup *conc.WaitGroup) {
+	for _, target := range p.collectVirtualAddrPingTargets(ifceConfig) {
+		addr := target
 		waitGroup.Go(func() {
 			err := runICMPPinger(addr, func(pinger *probing.Pinger) {
 				pinger.Count = endpointPingCount

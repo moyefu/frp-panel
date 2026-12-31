@@ -1111,6 +1111,8 @@
     "protocol": "Protocol version",
     "errno": "Error code",
     "relay": "Relay capability",
+    "relaySupported": "Supported",
+    "relayUnsupported": "Unsupported",
     "relayReason": "Relay unavailable reason",
     "keepalive": "Keepalive interval",
     "allowedIps": "AllowedIPs",
@@ -1224,6 +1226,19 @@
     "eventChanges": "Route changes",
     "eventAdded": "Added",
     "eventRemoved": "Removed",
+    "eventNoEdgeChanges": "No link changes (route update)",
+    "errors": {
+      "relayWindowsUnsupported": "Windows does not support acting as a forwarding relay node yet",
+      "relayUnsupportedPlatform": "Interface forwarding is not supported on this platform",
+      "relayOpenWrtFw4Zone": "OpenWrt fw4 detected: interface {{iface}} is not assigned to a /etc/config/firewall zone; add a firewall zone containing device {{iface}} so tunnel traffic is not blocked",
+      "relaySysctlWriteFailed": "Failed to write kernel forwarding parameter {{path}}: {{detail}}",
+      "diagnosePermissionDenied": "Missing ICMP probe permission (socket: permission denied); upgrade the node or check system permissions",
+      "diagnoseNoIcmpReply": "No ICMP reply received (peer unreachable or blocked by firewall)",
+      "diagnoseTargetNotRouted": "Target address is not covered by any peer AllowedIPs route",
+      "diagnosePortRequired": "Port probe requires a valid port number",
+      "diagnoseTimedOut": "Node diagnostics timed out ({{duration}})",
+      "diagnoseInterfaceNotRunning": "Mesh interface #{{id}} is not running on this node"
+    },
     "transportFields": {
       "txPackets": "TX packets",
       "txBytes": "TX bytes",

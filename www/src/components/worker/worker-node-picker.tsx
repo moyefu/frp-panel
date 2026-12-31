@@ -77,7 +77,8 @@ export function WorkerNodePicker({
         >
           {selected.map((id, index) => {
             const record = records[index]
-            const node = record.data?.agent
+            const node =
+              record.data?.agent ?? options?.find((item) => item.agentId === id)
             return (
               <li
                 key={id}
@@ -86,11 +87,17 @@ export function WorkerNodePicker({
                 <span className="min-w-0 flex-1 wrap-anywhere">
                   {node?.name ?? id}
                 </span>
-                <ResourceStatusBadge
-                  status={getAgentConnectionStatus(
-                    record.error ? undefined : node
-                  )}
-                />
+                {record.isPending && !node ? (
+                  <span className="text-ui color-muted">
+                    {t("common.loading")}
+                  </span>
+                ) : (
+                  <ResourceStatusBadge
+                    status={getAgentConnectionStatus(
+                      record.error ? undefined : node
+                    )}
+                  />
+                )}
                 <Button
                   variant="ghost"
                   size="icon-sm"

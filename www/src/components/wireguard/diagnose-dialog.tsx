@@ -21,6 +21,7 @@ import { InterfacePicker } from "./controls"
 import { ExpandableTable } from "@/components/base/expandable-table"
 import { StatusBadge } from "@/components/base/status-badge"
 import { memberName } from "@/lib/wireguard-connections"
+import { formatWireGuardDiagnoseError } from "@/lib/wireguard-error"
 import { RuntimeGraphField } from "@/components/base/runtime-graph"
 import {
   Collapsible,
@@ -190,7 +191,7 @@ export function DiagnoseDialog({
                         role="alert"
                         className="text-ui wrap-anywhere color-destructive"
                       >
-                        {hop.error}
+                        {formatWireGuardDiagnoseError(hop.error, t)}
                       </p>
                     )}
                     {hop.results.map((result) => (
@@ -202,7 +203,7 @@ export function DiagnoseDialog({
                           {t(result.ok ? "wg.passed" : "wg.failed")}
                           {result.error && (
                             <span className="ml-1 color-destructive">
-                              {result.error}
+                              {formatWireGuardDiagnoseError(result.error, t)}
                             </span>
                           )}
                         </RuntimeGraphField>

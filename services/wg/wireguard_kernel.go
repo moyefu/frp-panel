@@ -76,6 +76,7 @@ func NewKernelWireGuard(parent *app.Context, ifce defs.WireGuardConfig, logger *
 		cancel:          cancel,
 	}
 	k.pingProber = newPingProber(k.snapshotIfceConfig, k.svcLogger)
+	k.pingProber.snapshotPeerEndpoints = k.snapshotRuntimePeerEndpoints
 	return k, nil
 }
 
@@ -493,6 +494,27 @@ func (k *kernelWireGuard) NeedRecreate(newCfg *defs.WireGuardConfig) bool {
 // panic，因为 kernel 侧确实“可能”被误调用到（没有其内部前置保证）。
 func (k *kernelWireGuard) GenWGConfig() (string, error) {
 	return "", errors.New("unimplemented")
+}
+
+// snapshotRuntimePeerEndpoints 返回 kernel 设备运行时已学到 endpoint 的 peer 公钥集合（base64）。
+func (k *kernelWireGuard) snapshotRuntimePeerEndpoints() map[string]struct{} {
+	k.RLock()
+	defer k.RUnlock()
+	if !k.running || k.wgClient == nil || k.ifce == nil {
+		return nil
+	}
+	dev, err := k.wgClient.Device(k.ifce.GetInterfaceName())
+	if err != nil || dev == nil {
+		return nil
+	}
+	known := make(map[string]struct{}, len(dev.Peers))
+	for _, peer := range dev.Peers {
+		if peer.Endpoint == nil {
+			continue
+		}
+		known[peer.PublicKey.String()] = struct{}{}
+	}
+	return known
 }
 
 // GetWGRuntimeInfo implements app.WireGuard. 用 wgctrl 查询设备状态替代 embedded 的

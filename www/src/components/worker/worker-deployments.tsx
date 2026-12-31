@@ -51,13 +51,16 @@ export function WorkerDeployments({
         {
           id: "connection",
           header: t("worker.connectionColumn"),
-          cell: (node) => (
-            <ResourceStatusBadge
-              status={getAgentConnectionStatus(
-                node.agentError ? undefined : node.agent
-              )}
-            />
-          ),
+          cell: (node) =>
+            node.agentPending && !node.agent ? (
+              <span className="text-ui color-muted">{t("common.loading")}</span>
+            ) : (
+              <ResourceStatusBadge
+                status={getAgentConnectionStatus(
+                  node.agentError ? undefined : node.agent
+                )}
+              />
+            ),
         },
         {
           id: "status",

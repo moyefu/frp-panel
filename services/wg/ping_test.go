@@ -3,7 +3,18 @@ package wg
 import (
 	"math"
 	"testing"
+
+	"github.com/VaalaCat/frp-panel/utils"
 )
+
+func newPingTestWG() *pingProber {
+	return &pingProber{
+		endpointPingMap:  &utils.SyncMap[uint32, uint32]{},
+		virtAddrPingMap:  &utils.SyncMap[string, uint32]{},
+		endpointPingEWMA: make(map[uint32]float64),
+		virtAddrPingEWMA: make(map[string]float64),
+	}
+}
 
 // 分桶必须发生在限幅之前：先 clamp 到 [1,1500] 再四舍五入到 5ms 桶，会把 clamp 刚保住的
 // 下限重新打回 0（(1+2)/5*5 = 0），于是同机房/容器/局域网这类 ≤2ms 的链路延迟一律记成 0。

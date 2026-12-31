@@ -1,12 +1,15 @@
 package agent
 
 import (
+	"errors"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
+	probing "github.com/prometheus-community/pro-bing"
 )
 
 // fakeWG 实现 app.WireGuard 中 runDiagnose 用到的最小方法(GetIfceConfig)，
@@ -99,6 +102,70 @@ func TestRunDiagnosePath(t *testing.T) {
 		resp := runDiagnose(svc, &pb.WGDiagnoseRequest{Kinds: []string{"bogus"}})
 		if resp.GetResults()[0].GetOk() {
 			t.Fatal("unknown kind must produce error result, not silent skip")
+		}
+	})
+}
+
+func TestRunDiagnosePing(t *testing.T) {
+	orig := runDiagnoseICMPPinger
+	t.Cleanup(func() {
+		runDiagnoseICMPPinger = orig
+	})
+
+	svc := fakeWGWithPeers(t, map[string][]string{
+		"peer-a": {"10.10.0.2/32"},
+	})
+
+	t.Run("success configures count and timeout and returns avg rtt", func(t *testing.T) {
+		var (
+			gotTarget  string
+			gotCount   int
+			gotTimeout time.Duration
+		)
+		runDiagnoseICMPPinger = func(host string, configure func(*probing.Pinger)) (*probing.Statistics, error) {
+			gotTarget = host
+			p := &probing.Pinger{}
+			configure(p)
+			gotCount = p.Count
+			gotTimeout = p.Timeout
+			return &probing.Statistics{
+				PacketsRecv: 3,
+				AvgRtt:      12 * time.Millisecond,
+			}, nil
+		}
+
+		resp := runDiagnose(svc, &pb.WGDiagnoseRequest{TargetVirtualIp: "10.10.0.2", Kinds: []string{"ping"}})
+		r := resp.GetResults()[0]
+		if gotTarget != "10.10.0.2" || gotCount != 3 || gotTimeout != 3*time.Second {
+			t.Fatalf("unexpected probe params: target=%q count=%d timeout=%v", gotTarget, gotCount, gotTimeout)
+		}
+		if !r.GetOk() || r.GetRttMs() != 12 || r.GetError() != "" {
+			t.Fatalf("unexpected result: %+v", r)
+		}
+	})
+
+	t.Run("zero packets received reports no icmp reply", func(t *testing.T) {
+		runDiagnoseICMPPinger = func(host string, configure func(*probing.Pinger)) (*probing.Statistics, error) {
+			return &probing.Statistics{PacketsRecv: 0}, nil
+		}
+
+		resp := runDiagnose(svc, &pb.WGDiagnoseRequest{TargetVirtualIp: "10.10.0.2", Kinds: []string{"ping"}})
+		r := resp.GetResults()[0]
+		if r.GetOk() || r.GetError() != "no icmp reply" {
+			t.Fatalf("unexpected result: %+v", r)
+		}
+	})
+
+	t.Run("probe error is propagated", func(t *testing.T) {
+		wantErr := errors.New("socket: permission denied")
+		runDiagnoseICMPPinger = func(host string, configure func(*probing.Pinger)) (*probing.Statistics, error) {
+			return nil, wantErr
+		}
+
+		resp := runDiagnose(svc, &pb.WGDiagnoseRequest{TargetVirtualIp: "10.10.0.2", Kinds: []string{"ping"}})
+		r := resp.GetResults()[0]
+		if r.GetOk() || r.GetError() != wantErr.Error() {
+			t.Fatalf("unexpected result: %+v", r)
 		}
 	})
 }

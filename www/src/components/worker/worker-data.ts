@@ -24,6 +24,7 @@ export function useWorkerDeployments(worker: Worker, active: boolean) {
   return worker.agentIds.map((id, index) => ({
     id,
     agent: agents[index].data?.agent,
+    agentPending: agents[index].isPending,
     agentError: agents[index].error,
     report: reports[index].data,
     status: getWorkerRuntimeStatus(

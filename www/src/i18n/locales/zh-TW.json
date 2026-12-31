@@ -1106,6 +1106,8 @@
     "protocol": "協議版本",
     "errno": "錯誤程式碼",
     "relay": "轉發能力",
+    "relaySupported": "支援",
+    "relayUnsupported": "不支援",
     "relayReason": "無法轉發原因",
     "keepalive": "保活間隔",
     "allowedIps": "AllowedIPs",
@@ -1219,6 +1221,19 @@
     "eventChanges": "路由變更",
     "eventAdded": "新增",
     "eventRemoved": "移除",
+    "eventNoEdgeChanges": "無連線變更（路由表更新）",
+    "errors": {
+      "relayWindowsUnsupported": "Windows 暫不支援作為轉發中繼節點",
+      "relayUnsupportedPlatform": "目前平台不支援開啟介面轉發",
+      "relayOpenWrtFw4Zone": "偵測到 OpenWrt fw4：介面 {{iface}} 未加入 /etc/config/firewall 區域，請新增包含裝置 {{iface}} 的防火牆區域以免流量被攔截",
+      "relaySysctlWriteFailed": "寫入核心轉發參數 {{path}} 失敗：{{detail}}",
+      "diagnosePermissionDenied": "無 ICMP 探測權限（socket: permission denied），請升級節點或檢查系統權限",
+      "diagnoseNoIcmpReply": "未收到 ICMP 回應（對端無法連線或被防火牆攔截）",
+      "diagnoseTargetNotRouted": "目標位址未命中任何對端的 AllowedIPs 路由",
+      "diagnosePortRequired": "連接埠探測需要指定有效連接埠號",
+      "diagnoseTimedOut": "節點診斷逾時（{{duration}}）",
+      "diagnoseInterfaceNotRunning": "節點上未執行組網介面 #{{id}}"
+    },
     "transportFields": {
       "txPackets": "傳送資料包",
       "txBytes": "傳送位元組",

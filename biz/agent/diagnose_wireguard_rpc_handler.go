@@ -8,8 +8,11 @@ import (
 
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
+	"github.com/VaalaCat/frp-panel/services/wg"
 	probing "github.com/prometheus-community/pro-bing"
 )
+
+var runDiagnoseICMPPinger = wg.RunICMPPinger
 
 // WGDiagnoseEvent 处理 master 下发的诊断指令(spec §8)。
 // 按 wireguard_id 定位本机接口,逐 kind 执行并汇总;单 kind 失败不影响其余 kind。
@@ -52,20 +55,15 @@ func runDiagnose(svc app.WireGuard, req *pb.WGDiagnoseRequest) *pb.WGDiagnoseRes
 }
 
 func diagnosePing(target string, r *pb.WGDiagnoseResult) {
-	pinger, err := probing.NewPinger(target)
+	stats, err := runDiagnoseICMPPinger(target, func(pinger *probing.Pinger) {
+		pinger.Count = 3
+		pinger.Timeout = 3 * time.Second
+	})
 	if err != nil {
 		r.Error = err.Error()
 		return
 	}
-	pinger.Count = 3
-	pinger.Timeout = 3 * time.Second
-	// 使用 pro-bing 默认的非特权 UDP 探测模式，Agent 进程无需额外的原始套接字权限。
-	if err := pinger.Run(); err != nil {
-		r.Error = err.Error()
-		return
-	}
-	stats := pinger.Statistics()
-	if stats.PacketsRecv == 0 {
+	if stats == nil || stats.PacketsRecv == 0 {
 		r.Error = "no icmp reply"
 		return
 	}

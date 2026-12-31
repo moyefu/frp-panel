@@ -43,29 +43,38 @@ export function RouteEvents({ networkId }: { networkId: string }) {
               cell: (event) => {
                 try {
                   const summary = JSON.parse(event.changeSummaryJson ?? "")
-                  return ["added", "removed"].map((kind) => (
+                  const groups = (["added", "removed"] as const)
+                    .map((kind) => ({
+                      kind,
+                      edges: Array.isArray(summary?.[kind])
+                        ? (summary[kind] as { from: number; to: number }[])
+                        : [],
+                    }))
+                    .filter((group) => group.edges.length > 0)
+                  if (groups.length === 0) {
+                    return (
+                      <span className="color-muted">
+                        {t("wg.eventNoEdgeChanges")}
+                      </span>
+                    )
+                  }
+                  return groups.map(({ kind, edges }) => (
                     <div key={kind} className="flex flex-col gap-1">
-                      {Array.isArray(summary[kind]) &&
-                        summary[kind].map(
-                          (
-                            edge: { from: number; to: number },
-                            index: number
-                          ) => (
-                            <span key={index}>
-                              {t(
-                                kind === "added"
-                                  ? "wg.eventAdded"
-                                  : "wg.eventRemoved"
-                              )}{" "}
-                              ·{" "}
-                              {query.data?.wireguardDisplayNames[edge.from] ||
-                                edge.from}{" "}
-                              →{" "}
-                              {query.data?.wireguardDisplayNames[edge.to] ||
-                                edge.to}
-                            </span>
-                          )
-                        )}
+                      {edges.map((edge, index) => (
+                        <span key={index}>
+                          {t(
+                            kind === "added"
+                              ? "wg.eventAdded"
+                              : "wg.eventRemoved"
+                          )}{" "}
+                          ·{" "}
+                          {query.data?.wireguardDisplayNames[edge.from] ||
+                            edge.from}{" "}
+                          →{" "}
+                          {query.data?.wireguardDisplayNames[edge.to] ||
+                            edge.to}
+                        </span>
+                      ))}
                     </div>
                   ))
                 } catch {

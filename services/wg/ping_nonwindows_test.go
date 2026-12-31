@@ -12,18 +12,7 @@ import (
 	"math"
 	"testing"
 	"time"
-
-	"github.com/VaalaCat/frp-panel/utils"
 )
-
-func newPingTestWG() *pingProber {
-	return &pingProber{
-		endpointPingMap:  &utils.SyncMap[uint32, uint32]{},
-		virtAddrPingMap:  &utils.SyncMap[string, uint32]{},
-		endpointPingEWMA: make(map[uint32]float64),
-		virtAddrPingEWMA: make(map[string]float64),
-	}
-}
 
 // behavior change: 探测(endpoint / virt)只做延迟采样,不再单独判死。失败一律 keep-last——
 // 保留上次平滑值,永不写不可达哨兵。判死改由传输无关的握手年龄权威判定(见 planner

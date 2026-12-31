@@ -20,6 +20,7 @@ import {
   memberName,
   memberURL,
 } from "@/lib/wireguard-connections"
+import { formatWireGuardRelayReason } from "@/lib/wireguard-error"
 import { OverviewSection } from "@/components/base/detail-overview"
 import {
   InformationField,
@@ -253,9 +254,14 @@ export function InterfaceRuntime({
       t("wg.relay"),
       info.relayCapable === undefined
         ? t("wg.unknown")
-        : String(info.relayCapable),
+        : t(info.relayCapable ? "wg.relaySupported" : "wg.relayUnsupported"),
     ],
-    [t("wg.relayReason"), info.relayIncapableReason || "—"],
+    [
+      t("wg.relayReason"),
+      info.relayIncapableReason
+        ? formatWireGuardRelayReason(info.relayIncapableReason, t)
+        : "—",
+    ],
     ["Agent ID", info.agentId ? <DataTableId value={info.agentId} /> : "—"],
     [t("wg.privateKey"), t(info.privateKey ? "wg.keyPresent" : "wg.keyAbsent")],
   ]

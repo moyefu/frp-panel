@@ -56,11 +56,20 @@ export function ExpandableTable<T>({
   const frame = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) =>
-      setWidth(entry.contentRect.width)
-    )
+    let rafId = 0
+    const observer = new ResizeObserver(([entry]) => {
+      const next = entry.contentRect.width
+      if (rafId) cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => {
+        rafId = 0
+        setWidth((prev) => (prev === next ? prev : next))
+      })
+    })
     observer.observe(frame.current!)
-    return () => observer.disconnect()
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId)
+      observer.disconnect()
+    }
   }, [])
   const toggle = (key: string, index?: number) =>
     setExpanded((before) => {

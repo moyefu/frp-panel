@@ -1106,6 +1106,8 @@
     "protocol": "协议版本",
     "errno": "错误代码",
     "relay": "转发能力",
+    "relaySupported": "支持",
+    "relayUnsupported": "不支持",
     "relayReason": "无法转发原因",
     "keepalive": "保活间隔",
     "allowedIps": "AllowedIPs",
@@ -1219,6 +1221,19 @@
     "eventChanges": "路由变更",
     "eventAdded": "新增",
     "eventRemoved": "移除",
+    "eventNoEdgeChanges": "无链路变更（路由表更新）",
+    "errors": {
+      "relayWindowsUnsupported": "Windows 暂不支持作为转发中继节点",
+      "relayUnsupportedPlatform": "当前平台不支持开启接口转发",
+      "relayOpenWrtFw4Zone": "检测到 OpenWrt fw4：接口 {{iface}} 未加入 /etc/config/firewall 区域，请添加包含设备 {{iface}} 的防火墙区域以免流量被拦截",
+      "relaySysctlWriteFailed": "写入内核转发参数 {{path}} 失败：{{detail}}",
+      "diagnosePermissionDenied": "无 ICMP 探测权限（socket: permission denied），请升级节点或检查系统权限",
+      "diagnoseNoIcmpReply": "未收到 ICMP 回包（对端不可达或被防火墙拦截）",
+      "diagnoseTargetNotRouted": "目标地址未命中任何对端的 AllowedIPs 路由",
+      "diagnosePortRequired": "端口探测需要指定有效端口号",
+      "diagnoseTimedOut": "节点诊断超时（{{duration}}）",
+      "diagnoseInterfaceNotRunning": "节点上未运行组网接口 #{{id}}"
+    },
     "transportFields": {
       "txPackets": "发送数据包",
       "txBytes": "发送字节",

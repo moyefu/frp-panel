@@ -147,7 +147,10 @@ function WorkerDetailEditor({
   const deployments = useWorkerDeployments(
     saved,
     visible &&
-      (tab === "overview" || !!redeployIds || confirmation === "remove")
+      (tab === "overview" ||
+        tab === "configuration" ||
+        !!redeployIds ||
+        confirmation === "remove")
   )
   const deploymentAgentIds = deployments.map((node) => node.id)
   const upgradeStatus = useQuery(

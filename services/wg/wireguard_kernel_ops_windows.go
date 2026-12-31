@@ -80,14 +80,24 @@ func (o *windowsKernelOps) postUp(ifce *defs.WireGuardConfig, log *logrus.Entry)
 	if err := os.Remove(o.confPath(ifce)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.WithError(err).Warn("remove tunnel conf after startup failed")
 	}
-	// 宣告子网:开启 IPv4 转发,按需用 WinNAT 对 overlay 源做 SNAT(等价 Linux MASQUERADE)
+	// 开启 IPv4 转发(中继与宣告子网均依赖),成功则上报 IPv4 中继能力
+	relayCap := RelayCapability{}
+	if out, err := runPowerShell("Get-NetIPInterface -AddressFamily IPv4 | Where-Object Forwarding -ne 'Enabled' | Set-NetIPInterface -Forwarding Enabled"); err != nil {
+		log.WithError(err).Warnf("enable windows ip forwarding: %s", out)
+		relayCap.Reason = "windows: enable ip forwarding failed (run as administrator?)"
+	} else {
+		relayCap.IPv4Capable = true
+		relayCap.Reason = "windows: ipv6 forwarding not managed"
+	}
+	// 宣告子网:按需用 WinNAT 对 overlay 源做 SNAT(等价 Linux MASQUERADE)
 	if len(ifce.GetAdvertisedRoutes()) > 0 {
 		if err := applyWindowsAdvertisedRoutes(ifce, log); err != nil {
-			log.WithError(err).Warn("apply windows advertised routes forwarding/nat failed")
+			log.WithError(err).Warn("apply windows advertised routes nat failed")
 		}
+	} else {
+		removeWindowsNat(ifce.GetInterfaceName(), log)
 	}
-	// Windows kernel 一期不做中继
-	return RelayCapability{Reason: "windows: relay not supported in phase 1"}, nil
+	return relayCap, nil
 }
 
 func (o *windowsKernelOps) preDown(ifce *defs.WireGuardConfig, log *logrus.Entry) {
@@ -108,11 +118,6 @@ func applyWindowsAdvertisedRoutes(ifce *defs.WireGuardConfig, log *logrus.Entry)
 		return fmt.Errorf("parse local address %q: %w", ifce.GetLocalAddress(), err)
 	}
 	cidr := prefix.Masked().String()
-
-	// 转发需在入口(wg)与出口(LAN)网卡同时开启;出口网卡未知,对所有 IPv4 接口开启
-	if out, err := runPowerShell("Get-NetIPInterface -AddressFamily IPv4 | Where-Object Forwarding -ne 'Enabled' | Set-NetIPInterface -Forwarding Enabled"); err != nil {
-		return fmt.Errorf("enable ip forwarding: %s: %w", out, err)
-	}
 
 	removeWindowsNat(name, log)
 	if !ifce.GetAdvertisedRoutesMasquerade() {
